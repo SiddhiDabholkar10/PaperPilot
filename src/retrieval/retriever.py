@@ -1,33 +1,20 @@
 import json
 import pickle
 import sqlite3
-import os
 import time
 import numpy as np
-from pathlib import Path
 from dataclasses import dataclass
 from typing import Optional
 from sentence_transformers import SentenceTransformer
 from pinecone import Pinecone
-from dotenv import load_dotenv
-from retriever_utils import tokenize
-import torch
+from src.config import (
+    INDEX_DIR, DB_PATH, PINECONE_API_KEY, PINECONE_INDEX,
+    EMBED_MODEL, BGE_QUERY_PREFIX, get_device,
+    TOP_K_DENSE, TOP_K_BM25, TOP_K_FINAL, RRF_K,
+)
+from src.retrieval.retriever_utils import tokenize
 
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
-load_dotenv(BASE_DIR / ".env")
-
-INDEX_DIR = BASE_DIR / "data/index"
-DB_PATH = BASE_DIR / "data/paperpilot.db"
-
-PINECONE_API_KEY = os.getenv("PINECONE_API_KEY")
-PINECONE_INDEX = os.getenv("PINECONE_INDEX_NAME", "paperpilot")
-EMBED_MODEL = "BAAI/bge-large-en-v1.5"
-DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
-
-TOP_K_DENSE = 15   
-TOP_K_BM25  = 10  
-TOP_K_FINAL = 12    
-RRF_K       = 60   
+DEVICE = get_device()
 
 
 @dataclass
@@ -85,7 +72,7 @@ class HybridRetriever:
 
     def _embed_query(self, query: str) -> np.ndarray:
         """Embed a query with BGE query prefix."""
-        bge_query = f"BGE query: {query}"
+        bge_query = f"{BGE_QUERY_PREFIX}{query}"
         return self.model.encode(
             bge_query,
             normalize_embeddings=True,

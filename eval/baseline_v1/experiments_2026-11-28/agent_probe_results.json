@@ -1,0 +1,1721 @@
+{
+  "runs": [
+    {
+      "id": "Q001",
+      "type": "bridge",
+      "synth_failed_again": false,
+      "verification_status": "needs_revision",
+      "iterations_used": 2,
+      "citations": 5,
+      "answer_chars": 1779,
+      "secs": 99
+    },
+    {
+      "id": "Q032",
+      "type": "comparison",
+      "synth_failed_again": false,
+      "verification_status": "needs_revision",
+      "iterations_used": 2,
+      "citations": 12,
+      "answer_chars": 2425,
+      "secs": 189
+    },
+    {
+      "id": "Q059",
+      "type": "aggregation",
+      "synth_failed_again": true,
+      "verification_status": "needs_revision",
+      "iterations_used": 2,
+      "citations": 0,
+      "answer_chars": 390,
+      "secs": 110
+    },
+    {
+      "id": "Q067",
+      "type": "causal",
+      "synth_failed_again": true,
+      "verification_status": "needs_revision",
+      "iterations_used": 2,
+      "citations": 0,
+      "answer_chars": 505,
+      "secs": 129
+    },
+    {
+      "id": "Q081",
+      "type": "definition",
+      "synth_failed_again": false,
+      "verification_status": "needs_revision",
+      "iterations_used": 2,
+      "citations": 12,
+      "answer_chars": 2312,
+      "secs": 190
+    }
+  ],
+  "shadow_critic": [
+    {
+      "qid": "Q001",
+      "retrieval_iteration": 1,
+      "baseline": "insufficient",
+      "baseline_per_sq": {
+        "How do failure-associated features identified in a sparse-feature audit of GPT-2 small on the indirect object identification task correspond to the n-gram heads that support in-context language learning, and how could rank-stabilized LoRA fine-tuning specifically target these features to improve task accuracy?": "insufficient"
+      },
+      "baseline_reasons": {
+        "How do failure-associated features identified in a sparse-feature audit of GPT-2 small on the indirect object identification task correspond to the n-gram heads that support in-context language learning, and how could rank-stabilized LoRA fine-tuning specifically target these features to improve task accuracy?": "No direct evidence found for failure-associated features in GPT-2 small on the indirect object identification task, nor for how rank-stabilized LoRA fine-tuning could target these features to improve task accuracy."
+      },
+      "shadow": "insufficient",
+      "shadow_per_sq": {
+        "How do failure-associated features identified in a sparse-feature audit of GPT-2 small on the indirect object identification task correspond to the n-gram heads that support in-context language learning, and how could rank-stabilized LoRA fine-tuning specifically target these features to improve task accuracy?": "insufficient"
+      },
+      "shadow_reasons": {
+        "How do failure-associated features identified in a sparse-feature audit of GPT-2 small on the indirect object identification task correspond to the n-gram heads that support in-context language learning, and how could rank-stabilized LoRA fine-tuning specifically target these features to improve task accuracy?": "No direct evidence found linking failure-associated features in GPT-2 small on the IOI task to n-gram heads supporting in-context learning, or how rank-stabilized LoRA could target these features. Chunks discuss LoRA and sparse-feature audits separately but do not connect these concepts."
+      }
+    },
+    {
+      "qid": "Q001",
+      "retrieval_iteration": 2,
+      "baseline": "insufficient",
+      "baseline_per_sq": {
+        "How do failure-associated features identified in a sparse-feature audit of GPT-2 small on the indirect object identification task correspond to the n-gram heads that support in-context language learning, and how could rank-stabilized LoRA fine-tuning specifically target these features to improve task accuracy?": "insufficient"
+      },
+      "baseline_reasons": {
+        "How do failure-associated features identified in a sparse-feature audit of GPT-2 small on the indirect object identification task correspond to the n-gram heads that support in-context language learning, and how could rank-stabilized LoRA fine-tuning specifically target these features to improve task accuracy?": "No direct evidence found regarding failure-associated features in sparse-feature audits of GPT-2 small on the indirect object identification task, their correspondence to n-gram heads supporting in-context learning, or how rank-stabilized LoRA fine-tuning could target these features."
+      },
+      "shadow": "insufficient",
+      "shadow_per_sq": {
+        "How do failure-associated features identified in a sparse-feature audit of GPT-2 small on the indirect object identification task correspond to the n-gram heads that support in-context language learning, and how could rank-stabilized LoRA fine-tuning specifically target these features to improve task accuracy?": "insufficient"
+      },
+      "shadow_reasons": {
+        "How do failure-associated features identified in a sparse-feature audit of GPT-2 small on the indirect object identification task correspond to the n-gram heads that support in-context language learning, and how could rank-stabilized LoRA fine-tuning specifically target these features to improve task accuracy?": "No direct evidence found linking failure-associated features in GPT-2 small's IOI task to n-gram heads supporting in-context learning, or how rank-stabilized LoRA could target these features. Chunks provide background on sparse-feature audits and LoRA but lack specific connections."
+      }
+    },
+    {
+      "qid": "Q001",
+      "retrieval_iteration": 3,
+      "baseline": "insufficient",
+      "baseline_per_sq": {
+        "How do failure-associated features identified in a sparse-feature audit of GPT-2 small on the indirect object identification task correspond to the n-gram heads that support in-context language learning, and how could rank-stabilized LoRA fine-tuning specifically target these features to improve task accuracy?": "insufficient"
+      },
+      "baseline_reasons": {
+        "How do failure-associated features identified in a sparse-feature audit of GPT-2 small on the indirect object identification task correspond to the n-gram heads that support in-context language learning, and how could rank-stabilized LoRA fine-tuning specifically target these features to improve task accuracy?": "No direct evidence found in the chunks regarding failure-associated features in GPT-2 small, n-gram heads supporting in-context learning, or rank-stabilized LoRA fine-tuning targeting these features."
+      },
+      "shadow": "insufficient",
+      "shadow_per_sq": {
+        "How do failure-associated features identified in a sparse-feature audit of GPT-2 small on the indirect object identification task correspond to the n-gram heads that support in-context language learning, and how could rank-stabilized LoRA fine-tuning specifically target these features to improve task accuracy?": "insufficient"
+      },
+      "shadow_reasons": {
+        "How do failure-associated features identified in a sparse-feature audit of GPT-2 small on the indirect object identification task correspond to the n-gram heads that support in-context language learning, and how could rank-stabilized LoRA fine-tuning specifically target these features to improve task accuracy?": "No direct evidence found regarding failure-associated features in GPT-2 small on the IOI task, n-gram heads supporting in-context learning, or rank-stabilized LoRA fine-tuning targeting these features."
+      }
+    },
+    {
+      "qid": "Q032",
+      "retrieval_iteration": 1,
+      "baseline": "insufficient",
+      "baseline_per_sq": {
+        "What methodological approach does SegCompass use to balance transparency and flexibility in its task?": "insufficient",
+        "What methodological approach does SDPM use to balance transparency and flexibility in its task?": "insufficient",
+        "How do the transparency-flexibility trade-offs in SegCompass compare to those in SDPM?": "insufficient"
+      },
+      "baseline_reasons": {
+        "What methodological approach does SegCompass use to balance transparency and flexibility in its task?": "Critic evaluation failed — defaulting to insufficient",
+        "What methodological approach does SDPM use to balance transparency and flexibility in its task?": "Critic evaluation failed — defaulting to insufficient",
+        "How do the transparency-flexibility trade-offs in SegCompass compare to those in SDPM?": "Critic evaluation failed — defaulting to insufficient"
+      },
+      "shadow": "insufficient",
+      "shadow_per_sq": {
+        "What methodological approach does SegCompass use to balance transparency and flexibility in its task?": "insufficient",
+        "What methodological approach does SDPM use to balance transparency and flexibility in its task?": "insufficient",
+        "How do the transparency-flexibility trade-offs in SegCompass compare to those in SDPM?": "insufficient"
+      },
+      "shadow_reasons": {
+        "What methodological approach does SegCompass use to balance transparency and flexibility in its task?": "No direct evidence found in the chunks about SegCompass's methodological approach to balancing transparency and flexibility. The chunks discuss performance and comparisons but not the specific methods used for balancing these aspects.",
+        "What methodological approach does SDPM use to balance transparency and flexibility in its task?": "No direct evidence found in the chunks about SDPM's methodological approach to balancing transparency and flexibility. The chunks discuss general topics like LLMs and explainability but not SDPM specifically.",
+        "How do the transparency-flexibility trade-offs in SegCompass compare to those in SDPM?": "No direct evidence found in the chunks comparing the transparency-flexibility trade-offs in SegCompass and SDPM. The chunks discuss performance and general trade-offs but not a direct comparison between these two models."
+      }
+    },
+    {
+      "qid": "Q032",
+      "retrieval_iteration": 2,
+      "baseline": "insufficient",
+      "baseline_per_sq": {
+        "What methodological approach does SegCompass use to balance transparency and flexibility in its task?": "insufficient",
+        "What methodological approach does SDPM use to balance transparency and flexibility in its task?": "insufficient",
+        "How do the transparency-flexibility trade-offs in SegCompass compare to those in SDPM?": "insufficient"
+      },
+      "baseline_reasons": {
+        "What methodological approach does SegCompass use to balance transparency and flexibility in its task?": "The chunks provided do not discuss the methodological approach SegCompass uses to balance transparency and flexibility. They focus on performance evaluation and benchmarks, which do not address the core claim.",
+        "What methodological approach does SDPM use to balance transparency and flexibility in its task?": "The chunks provided do not discuss SDPM or its methodological approach to balancing transparency and flexibility. They focus on LLMs and interpretable models or TaskMix, which are unrelated to SDPM.",
+        "How do the transparency-flexibility trade-offs in SegCompass compare to those in SDPM?": "The chunks provided do not compare the transparency-flexibility trade-offs in SegCompass and SDPM. They discuss ArGen and AQUA, which are unrelated to the specific comparison requested."
+      },
+      "shadow": "insufficient",
+      "shadow_per_sq": {
+        "What methodological approach does SegCompass use to balance transparency and flexibility in its task?": "insufficient",
+        "What methodological approach does SDPM use to balance transparency and flexibility in its task?": "insufficient",
+        "How do the transparency-flexibility trade-offs in SegCompass compare to those in SDPM?": "insufficient"
+      },
+      "shadow_reasons": {
+        "What methodological approach does SegCompass use to balance transparency and flexibility in its task?": "The chunks provided do not contain direct evidence about SegCompass's methodological approach to balancing transparency and flexibility. The chunks focus on performance evaluations and comparisons with other models, but do not address the specific mechanisms or methods used to achieve transparency and flexibility.",
+        "What methodological approach does SDPM use to balance transparency and flexibility in its task?": "The chunks provided do not contain any direct evidence about SDPM's methodological approach to balancing transparency and flexibility. The chunks discuss LLMs, interpretable models, and task mixing, but do not address SDPM specifically or its approach to transparency and flexibility.",
+        "How do the transparency-flexibility trade-offs in SegCompass compare to those in SDPM?": "The chunks provided do not contain any direct evidence comparing the transparency-flexibility trade-offs in SegCompass and SDPM. The chunks discuss performance evaluations, attention mechanisms, and state expansion, but do not address the specific trade-offs or comparisons between the two models."
+      }
+    },
+    {
+      "qid": "Q032",
+      "retrieval_iteration": 3,
+      "baseline": "insufficient",
+      "baseline_per_sq": {
+        "What methodological approach does SegCompass use to balance transparency and flexibility in its task?": "insufficient",
+        "What methodological approach does SDPM use to balance transparency and flexibility in its task?": "insufficient",
+        "How do the transparency-flexibility trade-offs in SegCompass compare to those in SDPM?": "insufficient"
+      },
+      "baseline_reasons": {
+        "What methodological approach does SegCompass use to balance transparency and flexibility in its task?": "The chunks provided discuss the performance evaluation of SegCompass on benchmarks but do not mention any methodological approach to balance transparency and flexibility.",
+        "What methodological approach does SDPM use to balance transparency and flexibility in its task?": "The chunks provided discuss LLMs and interpretable models or TaskMix data augmentation but do not mention SDPM or its approach to balancing transparency and flexibility.",
+        "How do the transparency-flexibility trade-offs in SegCompass compare to those in SDPM?": "The chunks provided discuss ArGen framework comparison and SegCompass performance but do not compare transparency-flexibility trade-offs between SegCompass and SDPM."
+      },
+      "shadow": "insufficient",
+      "shadow_per_sq": {
+        "What methodological approach does SegCompass use to balance transparency and flexibility in its task?": "insufficient",
+        "What methodological approach does SDPM use to balance transparency and flexibility in its task?": "insufficient",
+        "How do the transparency-flexibility trade-offs in SegCompass compare to those in SDPM?": "insufficient"
+      },
+      "shadow_reasons": {
+        "What methodological approach does SegCompass use to balance transparency and flexibility in its task?": "The chunks provided do not directly address the methodological approach SegCompass uses to balance transparency and flexibility. They focus on performance evaluation and comparisons with other models, but do not discuss transparency or flexibility mechanisms.",
+        "What methodological approach does SDPM use to balance transparency and flexibility in its task?": "The chunks provided do not mention SDPM or its methodological approach to balancing transparency and flexibility. The content is unrelated to SDPM, focusing instead on other models and methodologies.",
+        "How do the transparency-flexibility trade-offs in SegCompass compare to those in SDPM?": "The chunks provided do not compare the transparency-flexibility trade-offs in SegCompass and SDPM. They focus on performance evaluations and unrelated methodologies, but do not address the specific comparison requested."
+      }
+    },
+    {
+      "qid": "Q059",
+      "retrieval_iteration": 1,
+      "baseline": "insufficient",
+      "baseline_per_sq": {
+        "What methods or mechanisms have been identified for understanding or improving the capabilities of large language models, as illustrated by analyses of feature-level failure patterns, data augmentation strategies, and architectural designs for in-context learning?": "insufficient"
+      },
+      "baseline_reasons": {
+        "What methods or mechanisms have been identified for understanding or improving the capabilities of large language models, as illustrated by analyses of feature-level failure patterns, data augmentation strategies, and architectural designs for in-context learning?": "The chunks provide general background on large language models and their training methods but do not directly address specific methods or mechanisms for understanding or improving their capabilities, such as feature-level failure patterns, data augmentation strategies, or architectural designs for in-context learning."
+      },
+      "shadow": "sufficient",
+      "shadow_per_sq": {
+        "What methods or mechanisms have been identified for understanding or improving the capabilities of large language models, as illustrated by analyses of feature-level failure patterns, data augmentation strategies, and architectural designs for in-context learning?": "sufficient"
+      },
+      "shadow_reasons": {
+        "What methods or mechanisms have been identified for understanding or improving the capabilities of large language models, as illustrated by analyses of feature-level failure patterns, data augmentation strategies, and architectural designs for in-context learning?": "Chunk 1 provides direct evidence on in-context learning (ICL) as a method for improving LLM capabilities without fine-tuning, and Chunk 3 discusses analyzing in-context learning dynamics to understand latent concepts in LLMs."
+      }
+    },
+    {
+      "qid": "Q059",
+      "retrieval_iteration": 2,
+      "baseline": "insufficient",
+      "baseline_per_sq": {
+        "What methods or mechanisms have been identified for understanding or improving the capabilities of large language models, as illustrated by analyses of feature-level failure patterns, data augmentation strategies, and architectural designs for in-context learning?": "insufficient"
+      },
+      "baseline_reasons": {
+        "What methods or mechanisms have been identified for understanding or improving the capabilities of large language models, as illustrated by analyses of feature-level failure patterns, data augmentation strategies, and architectural designs for in-context learning?": "No direct evidence found for feature-level failure patterns, data augmentation strategies, or architectural designs for in-context learning. The chunks mention in-context learning and Transformers but do not provide specific methods or mechanisms."
+      },
+      "shadow": "sufficient",
+      "shadow_per_sq": {
+        "What methods or mechanisms have been identified for understanding or improving the capabilities of large language models, as illustrated by analyses of feature-level failure patterns, data augmentation strategies, and architectural designs for in-context learning?": "sufficient"
+      },
+      "shadow_reasons": {
+        "What methods or mechanisms have been identified for understanding or improving the capabilities of large language models, as illustrated by analyses of feature-level failure patterns, data augmentation strategies, and architectural designs for in-context learning?": "Chunk 1 provides direct evidence by discussing the identification of in-context n-gram heads in Transformers and their role in improving in-context learning and language modeling abilities. Chunk 2 discusses in-context learning (ICL) as a method for improving LLM capabilities without fine-tuning, which is relevant to the sub-question."
+      }
+    },
+    {
+      "qid": "Q059",
+      "retrieval_iteration": 3,
+      "baseline": "insufficient",
+      "baseline_per_sq": {
+        "What methods or mechanisms have been identified for understanding or improving the capabilities of large language models, as illustrated by analyses of feature-level failure patterns, data augmentation strategies, and architectural designs for in-context learning?": "insufficient"
+      },
+      "baseline_reasons": {
+        "What methods or mechanisms have been identified for understanding or improving the capabilities of large language models, as illustrated by analyses of feature-level failure patterns, data augmentation strategies, and architectural designs for in-context learning?": "The chunks provided do not directly address the specific methods or mechanisms for understanding or improving large language models through analyses of feature-level failure patterns, data augmentation strategies, and architectural designs for in-context learning. Chunk 1 discusses Transformers' success in in-context learning but does not detail specific mechanisms or methods. Chunk 2 focuses on the cost and fine-tuning of LLMs but does not address the specific sub-question."
+      },
+      "shadow": "sufficient",
+      "shadow_per_sq": {
+        "What methods or mechanisms have been identified for understanding or improving the capabilities of large language models, as illustrated by analyses of feature-level failure patterns, data augmentation strategies, and architectural designs for in-context learning?": "sufficient"
+      },
+      "shadow_reasons": {
+        "What methods or mechanisms have been identified for understanding or improving the capabilities of large language models, as illustrated by analyses of feature-level failure patterns, data augmentation strategies, and architectural designs for in-context learning?": "Chunk 1 provides direct evidence by identifying specific mechanisms (in-context n-gram heads) that improve in-context learning in Transformers, and demonstrates how inserting these into architectures enhances performance."
+      }
+    },
+    {
+      "qid": "Q067",
+      "retrieval_iteration": 1,
+      "baseline": "insufficient",
+      "baseline_per_sq": {
+        "What are the specific limitations of language models in tasks like Indirect Object Identification (IOI) that reveal their reasoning failures?": "sufficient",
+        "How did these limitations motivate the development of automated tool generation from REST API documentation?": "insufficient",
+        "How do specialized 'n-gram heads' in transformer architectures enable in-context learning capabilities?": "insufficient",
+        "Why does the architectural capacity for in-context learning necessitate external tool integration in language models?": "insufficient"
+      },
+      "baseline_reasons": {
+        "What are the specific limitations of language models in tasks like Indirect Object Identification (IOI) that reveal their reasoning failures?": "Chunk 1 provides direct evidence by describing the IOI task and identifying specific attention heads ('name-mover heads') that reveal reasoning failures in language models.",
+        "How did these limitations motivate the development of automated tool generation from REST API documentation?": "Neither chunk directly links the limitations of language models to the development of automated tool generation from REST API documentation. The chunks discuss tool generation but do not address the specific motivation from language model limitations.",
+        "How do specialized 'n-gram heads' in transformer architectures enable in-context learning capabilities?": "Neither chunk mentions 'n-gram heads' or explains how they enable in-context learning capabilities. The chunks discuss in-context learning broadly but lack specific details on 'n-gram heads'.",
+        "Why does the architectural capacity for in-context learning necessitate external tool integration in language models?": "Neither chunk explicitly explains why the architectural capacity for in-context learning necessitates external tool integration. The chunks discuss in-context learning but do not address the need for external tools."
+      },
+      "shadow": "insufficient",
+      "shadow_per_sq": {
+        "What are the specific limitations of language models in tasks like Indirect Object Identification (IOI) that reveal their reasoning failures?": "sufficient",
+        "How did these limitations motivate the development of automated tool generation from REST API documentation?": "sufficient",
+        "How do specialized 'n-gram heads' in transformer architectures enable in-context learning capabilities?": "sufficient",
+        "Why does the architectural capacity for in-context learning necessitate external tool integration in language models?": "insufficient"
+      },
+      "shadow_reasons": {
+        "What are the specific limitations of language models in tasks like Indirect Object Identification (IOI) that reveal their reasoning failures?": "Chunk 1 provides direct evidence about the limitations of language models in the IOI task, including specific attention heads and accuracy rates.",
+        "How did these limitations motivate the development of automated tool generation from REST API documentation?": "Chunk 1 directly addresses the motivation for developing automated tool generation from REST API documentation, citing specific limitations and the need for generalizability.",
+        "How do specialized 'n-gram heads' in transformer architectures enable in-context learning capabilities?": "Chunk 1 provides direct evidence about how specialized 'n-gram heads' in transformer architectures enable in-context learning capabilities.",
+        "Why does the architectural capacity for in-context learning necessitate external tool integration in language models?": "No chunk directly explains why the architectural capacity for in-context learning necessitates external tool integration in language models."
+      }
+    },
+    {
+      "qid": "Q067",
+      "retrieval_iteration": 2,
+      "baseline": "insufficient",
+      "baseline_per_sq": {
+        "What are the specific limitations of language models in tasks like Indirect Object Identification (IOI) that reveal their reasoning failures?": "sufficient",
+        "How did these limitations motivate the development of automated tool generation from REST API documentation?": "sufficient",
+        "How do specialized 'n-gram heads' in transformer architectures enable in-context learning capabilities?": "insufficient",
+        "Why does the architectural capacity for in-context learning necessitate external tool integration in language models?": "insufficient"
+      },
+      "baseline_reasons": {
+        "What are the specific limitations of language models in tasks like Indirect Object Identification (IOI) that reveal their reasoning failures?": "Chunk 1 provides direct evidence about the IOI task and specific attention heads ('name-mover heads') that reveal reasoning failures in language models.",
+        "How did these limitations motivate the development of automated tool generation from REST API documentation?": "Chunk 1 directly addresses the motivation for automated tool generation by describing the limitations in tool agent development and the proposed solution (ToolFactory).",
+        "How do specialized 'n-gram heads' in transformer architectures enable in-context learning capabilities?": "Neither chunk provides direct evidence about specialized 'n-gram heads' or their role in enabling in-context learning capabilities.",
+        "Why does the architectural capacity for in-context learning necessitate external tool integration in language models?": "The chunks discuss in-context learning but do not explain why it necessitates external tool integration in language models."
+      },
+      "shadow": "insufficient",
+      "shadow_per_sq": {
+        "What are the specific limitations of language models in tasks like Indirect Object Identification (IOI) that reveal their reasoning failures?": "sufficient",
+        "How did these limitations motivate the development of automated tool generation from REST API documentation?": "sufficient",
+        "How do specialized 'n-gram heads' in transformer architectures enable in-context learning capabilities?": "sufficient",
+        "Why does the architectural capacity for in-context learning necessitate external tool integration in language models?": "insufficient"
+      },
+      "shadow_reasons": {
+        "What are the specific limitations of language models in tasks like Indirect Object Identification (IOI) that reveal their reasoning failures?": "Chunk 1 provides direct evidence about the limitations of language models in the IOI task, specifically mentioning the accuracy rates and the identification of specific attention heads responsible for correct and incorrect answers.",
+        "How did these limitations motivate the development of automated tool generation from REST API documentation?": "Chunk 1 directly addresses the motivation behind automated tool generation from REST API documentation, detailing the challenges and the approach taken by ToolFactory to automate this process.",
+        "How do specialized 'n-gram heads' in transformer architectures enable in-context learning capabilities?": "Chunk 1 provides direct evidence about how specialized 'n-gram heads' in transformer architectures enable in-context learning capabilities, specifically mentioning the implementation of in-context n-gram heads and their impact on performance.",
+        "Why does the architectural capacity for in-context learning necessitate external tool integration in language models?": "The chunks provided do not directly explain why the architectural capacity for in-context learning necessitates external tool integration in language models. They discuss in-context learning and its capabilities but do not link this to the need for external tools."
+      }
+    },
+    {
+      "qid": "Q067",
+      "retrieval_iteration": 3,
+      "baseline": "insufficient",
+      "baseline_per_sq": {
+        "What are the specific limitations of language models in tasks like Indirect Object Identification (IOI) that reveal their reasoning failures?": "sufficient",
+        "How did these limitations motivate the development of automated tool generation from REST API documentation?": "insufficient",
+        "How do specialized 'n-gram heads' in transformer architectures enable in-context learning capabilities?": "sufficient",
+        "Why does the architectural capacity for in-context learning necessitate external tool integration in language models?": "insufficient"
+      },
+      "baseline_reasons": {
+        "What are the specific limitations of language models in tasks like Indirect Object Identification (IOI) that reveal their reasoning failures?": "Chunk 1 provides direct evidence of limitations in the Indirect Object Identification (IOI) task, specifically mentioning attention heads ('name-mover heads') and the model's failure to correctly identify the indirect object.",
+        "How did these limitations motivate the development of automated tool generation from REST API documentation?": "The chunks discuss automated tool generation from REST API documentation but do not explicitly link these developments to the limitations of language models in tasks like IOI.",
+        "How do specialized 'n-gram heads' in transformer architectures enable in-context learning capabilities?": "Chunk 2 directly discusses 'n-gram heads' in transformer architectures and their role in enabling in-context learning capabilities, providing specific evidence.",
+        "Why does the architectural capacity for in-context learning necessitate external tool integration in language models?": "The chunks discuss in-context learning and tool generation but do not explicitly explain why architectural capacity for in-context learning necessitates external tool integration."
+      },
+      "shadow": "insufficient",
+      "shadow_per_sq": {
+        "What are the specific limitations of language models in tasks like Indirect Object Identification (IOI) that reveal their reasoning failures?": "sufficient",
+        "How did these limitations motivate the development of automated tool generation from REST API documentation?": "sufficient",
+        "How do specialized 'n-gram heads' in transformer architectures enable in-context learning capabilities?": "sufficient",
+        "Why does the architectural capacity for in-context learning necessitate external tool integration in language models?": "insufficient"
+      },
+      "shadow_reasons": {
+        "What are the specific limitations of language models in tasks like Indirect Object Identification (IOI) that reveal their reasoning failures?": "Chunk 1 provides direct evidence of limitations in language models for the IOI task, including specific attention heads and accuracy rates.",
+        "How did these limitations motivate the development of automated tool generation from REST API documentation?": "Chunk 1 directly addresses the motivation for automated tool generation from REST API documentation, detailing the challenges and solutions.",
+        "How do specialized 'n-gram heads' in transformer architectures enable in-context learning capabilities?": "Chunk 1 and Chunk 2 provide direct evidence of how n-gram heads in transformers enable in-context learning capabilities.",
+        "Why does the architectural capacity for in-context learning necessitate external tool integration in language models?": "No chunk directly explains why architectural capacity for in-context learning necessitates external tool integration."
+      }
+    },
+    {
+      "qid": "Q081",
+      "retrieval_iteration": 1,
+      "baseline": "insufficient",
+      "baseline_per_sq": {
+        "What is the text-to-text transfer learning paradigm in NLP and how does it differ from other transfer learning approaches?": "sufficient",
+        "How have large language models been adapted for medical text classification tasks?": "insufficient",
+        "What specific techniques are used to classify mild cognitive impairment from discharge summaries using text-to-text transfer learning?": "insufficient"
+      },
+      "baseline_reasons": {
+        "What is the text-to-text transfer learning paradigm in NLP and how does it differ from other transfer learning approaches?": "Chunk 1 and Chunk 2 both provide direct evidence about the text-to-text transfer learning paradigm in NLP. Chunk 1 explains how T5 recasts all NLP tasks into a text-to-text format, while Chunk 2 introduces a unified framework that converts all text-based language problems into a text-to-text format, highlighting its difference from other transfer learning approaches.",
+        "How have large language models been adapted for medical text classification tasks?": "The chunks provide information about biomedical NLP tasks and model training but do not specifically address how large language models have been adapted for medical text classification tasks. The evidence is too generic and lacks specific methods or results related to medical text classification.",
+        "What specific techniques are used to classify mild cognitive impairment from discharge summaries using text-to-text transfer learning?": "The chunks discuss mild cognitive impairment (MCI) and NLP techniques but do not provide specific techniques using text-to-text transfer learning for classifying MCI from discharge summaries. The evidence is related to MCI detection but does not address the specific method of text-to-text transfer learning."
+      },
+      "shadow": "insufficient",
+      "shadow_per_sq": {
+        "What is the text-to-text transfer learning paradigm in NLP and how does it differ from other transfer learning approaches?": "sufficient",
+        "How have large language models been adapted for medical text classification tasks?": "sufficient",
+        "What specific techniques are used to classify mild cognitive impairment from discharge summaries using text-to-text transfer learning?": "insufficient"
+      },
+      "shadow_reasons": {
+        "What is the text-to-text transfer learning paradigm in NLP and how does it differ from other transfer learning approaches?": "Chunk 1 and Chunk 2 provide direct evidence about the text-to-text transfer learning paradigm, specifically describing the T5 model's approach of recasting all NLP tasks into a text-to-text format and comparing it with other transfer learning techniques.",
+        "How have large language models been adapted for medical text classification tasks?": "Chunk 1, Chunk 2, and Chunk 3 provide direct evidence of how large language models like PubMedBERT and Umberto have been fine-tuned for medical text classification tasks, including specific methodologies and applications.",
+        "What specific techniques are used to classify mild cognitive impairment from discharge summaries using text-to-text transfer learning?": "No chunks provide direct evidence of specific techniques using text-to-text transfer learning for classifying mild cognitive impairment from discharge summaries. The chunks discuss NLP techniques and MCI detection but not the specific text-to-text transfer learning approach."
+      }
+    },
+    {
+      "qid": "Q081",
+      "retrieval_iteration": 2,
+      "baseline": "insufficient",
+      "baseline_per_sq": {
+        "What is the text-to-text transfer learning paradigm in NLP and how does it differ from other transfer learning approaches?": "sufficient",
+        "How have large language models been adapted for medical text classification tasks?": "sufficient",
+        "What specific techniques are used to classify mild cognitive impairment from discharge summaries using text-to-text transfer learning?": "insufficient"
+      },
+      "baseline_reasons": {
+        "What is the text-to-text transfer learning paradigm in NLP and how does it differ from other transfer learning approaches?": "Chunk 1 provides direct evidence by describing the Text-to-Text-Transfer-Transformer (T5) paradigm, which recasts all NLP tasks into a single text-to-text format, differentiating it from other transfer learning approaches by its unified format.",
+        "How have large language models been adapted for medical text classification tasks?": "Chunk 1 and Chunk 2 both provide direct evidence of adapting large language models for medical text classification. Chunk 1 discusses fine-tuning PubMedBERT for clinical term descriptions, and Chunk 2 examines the performance of PLMs like BERT, BioBERT, and ClinicalBERT on clinical information extraction tasks.",
+        "What specific techniques are used to classify mild cognitive impairment from discharge summaries using text-to-text transfer learning?": "The chunks provided do not directly address the use of text-to-text transfer learning for classifying mild cognitive impairment from discharge summaries. Chunk 1 discusses the challenge of identifying MCI from clinical text but does not mention text-to-text transfer learning. Chunk 2 describes a Transformer-based framework for MCI detection but does not specify the use of text-to-text transfer learning techniques."
+      },
+      "shadow": "insufficient",
+      "shadow_per_sq": {
+        "What is the text-to-text transfer learning paradigm in NLP and how does it differ from other transfer learning approaches?": "sufficient",
+        "How have large language models been adapted for medical text classification tasks?": "sufficient",
+        "What specific techniques are used to classify mild cognitive impairment from discharge summaries using text-to-text transfer learning?": "insufficient"
+      },
+      "shadow_reasons": {
+        "What is the text-to-text transfer learning paradigm in NLP and how does it differ from other transfer learning approaches?": "Chunk 1 provides direct evidence by explaining the Text-to-Text-Transfer-Transformer (T5) paradigm, which recasts all NLP tasks into a text-to-text format. This directly addresses the core claim of the sub-question.",
+        "How have large language models been adapted for medical text classification tasks?": "Chunk 1 provides direct evidence by describing the fine-tuning of PubMedBERT for medical text classification tasks, specifically for clinical term descriptions. This directly addresses the core claim of the sub-question.",
+        "What specific techniques are used to classify mild cognitive impairment from discharge summaries using text-to-text transfer learning?": "No chunk provides direct evidence of specific techniques used to classify mild cognitive impairment from discharge summaries using text-to-text transfer learning. The chunks discuss general NLP tools and Transformer-based modules but do not specifically address text-to-text transfer learning for this task."
+      }
+    },
+    {
+      "qid": "Q081",
+      "retrieval_iteration": 3,
+      "baseline": "insufficient",
+      "baseline_per_sq": {
+        "What is the text-to-text transfer learning paradigm in NLP and how does it differ from other transfer learning approaches?": "insufficient",
+        "How have large language models been adapted for medical text classification tasks?": "insufficient",
+        "What specific techniques are used to classify mild cognitive impairment from discharge summaries using text-to-text transfer learning?": "insufficient"
+      },
+      "baseline_reasons": {
+        "What is the text-to-text transfer learning paradigm in NLP and how does it differ from other transfer learning approaches?": "Critic evaluation failed — defaulting to insufficient",
+        "How have large language models been adapted for medical text classification tasks?": "Critic evaluation failed — defaulting to insufficient",
+        "What specific techniques are used to classify mild cognitive impairment from discharge summaries using text-to-text transfer learning?": "Critic evaluation failed — defaulting to insufficient"
+      },
+      "shadow": "insufficient",
+      "shadow_per_sq": {
+        "What is the text-to-text transfer learning paradigm in NLP and how does it differ from other transfer learning approaches?": "sufficient",
+        "How have large language models been adapted for medical text classification tasks?": "insufficient",
+        "What specific techniques are used to classify mild cognitive impairment from discharge summaries using text-to-text transfer learning?": "insufficient"
+      },
+      "shadow_reasons": {
+        "What is the text-to-text transfer learning paradigm in NLP and how does it differ from other transfer learning approaches?": "Chunk 1 provides direct evidence by explaining the T5 paradigm, which recasts all NLP tasks into a text-to-text format, distinguishing it from other transfer learning approaches.",
+        "How have large language models been adapted for medical text classification tasks?": "The chunks discuss general applications of language models in medical contexts but do not specifically address how large language models have been adapted for medical text classification tasks.",
+        "What specific techniques are used to classify mild cognitive impairment from discharge summaries using text-to-text transfer learning?": "The chunks discuss general NLP applications and MCI detection but do not provide specific techniques using text-to-text transfer learning for classifying MCI from discharge summaries."
+      }
+    }
+  ],
+  "llm_log": [
+    {
+      "qid": "Q001",
+      "node": "critic",
+      "tag": "baseline",
+      "prompt_chars": 4771,
+      "content": "```json\n{\n  \"results\": [\n    {\n      \"sub_question_index\": 0,\n      \"decision\": \"insufficient\",\n      \"reason\": \"No direct evidence found for failure-associated features in GPT-2 small on the indirect object identification task, nor for how rank-stabilized LoRA fine-tuning could target these features to improve task accuracy.\",\n      \"missing_evidence\": [\n        \"failure-associated features in GPT-2 small on the indirect object identification task\",\n        \"n-gram heads that support in-context language learning\",\n        \"rank-stabilized LoRA fine-tuning targeting these features\"\n      ]\n    }\n  ],\n  \"overall_decision\": \"insufficient\"\n}\n```",
+      "content_chars": 650,
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 146,
+        "prompt_tokens": 1163,
+        "total_tokens": 1309,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": null,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": null,
+          "image_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost": 0.0004495464,
+        "is_byok": false,
+        "cost_details": {
+          "upstream_inference_cost": 0.0004495464,
+          "upstream_inference_prompt_cost": 0.0002993562,
+          "upstream_inference_completions_cost": 0.0001501902
+        }
+      },
+      "model": "deepseek/deepseek-chat",
+      "secs": 3.5
+    },
+    {
+      "qid": "Q001",
+      "node": "critic",
+      "tag": "shadow_5x1500",
+      "prompt_chars": 9017,
+      "content": "```json\n{\n  \"results\": [\n    {\n      \"sub_question_index\": 0,\n      \"decision\": \"insufficient\",\n      \"reason\": \"No direct evidence found linking failure-associated features in GPT-2 small on the IOI task to n-gram heads supporting in-context learning, or how rank-stabilized LoRA could target these features. Chunks discuss LoRA and sparse-feature audits separately but do not connect these concepts.\",\n      \"missing_evidence\": [\n        \"correspondence between failure-associated features and n-gram heads\",\n        \"mechanism for rank-stabilized LoRA to target specific features\"\n      ]\n    }\n  ],\n  \"overall_decision\": \"insufficient\"\n}\n```",
+      "content_chars": 645,
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 152,
+        "prompt_tokens": 2085,
+        "total_tokens": 2237,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": null,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": null,
+          "image_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost": 0.0006930414,
+        "is_byok": false,
+        "cost_details": {
+          "upstream_inference_cost": 0.0006930414,
+          "upstream_inference_prompt_cost": 0.000536679,
+          "upstream_inference_completions_cost": 0.0001563624
+        }
+      },
+      "model": "deepseek/deepseek-chat",
+      "secs": 5.7
+    },
+    {
+      "qid": "Q001",
+      "node": "critic",
+      "tag": "baseline",
+      "prompt_chars": 7024,
+      "content": "```json\n{\n  \"results\": [\n    {\n      \"sub_question_index\": 0,\n      \"decision\": \"insufficient\",\n      \"reason\": \"No direct evidence found regarding failure-associated features in sparse-feature audits of GPT-2 small on the indirect object identification task, their correspondence to n-gram heads supporting in-context learning, or how rank-stabilized LoRA fine-tuning could target these features.\",\n      \"missing_evidence\": [\n        \"failure-associated features in sparse-feature audits of GPT-2 small\",\n        \"correspondence to n-gram heads supporting in-context learning\",\n        \"rank-stabilized LoRA fine-tuning targeting these features\"\n      ]\n    }\n  ],\n  \"overall_decision\": \"insufficient\"\n}\n```",
+      "content_chars": 709,
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 160,
+        "prompt_tokens": 1771,
+        "total_tokens": 1931,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": null,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": null,
+          "image_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 384,
+          "cache_write_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost": 0.0006204474,
+        "is_byok": false,
+        "cost_details": {
+          "upstream_inference_cost": 0.0006204474,
+          "upstream_inference_prompt_cost": 0.0004558554,
+          "upstream_inference_completions_cost": 0.000164592
+        }
+      },
+      "model": "deepseek/deepseek-chat",
+      "secs": 4.9
+    },
+    {
+      "qid": "Q001",
+      "node": "critic",
+      "tag": "shadow_5x1500",
+      "prompt_chars": 10645,
+      "content": "```json\n{\n  \"results\": [\n    {\n      \"sub_question_index\": 0,\n      \"decision\": \"insufficient\",\n      \"reason\": \"No direct evidence found linking failure-associated features in GPT-2 small's IOI task to n-gram heads supporting in-context learning, or how rank-stabilized LoRA could target these features. Chunks provide background on sparse-feature audits and LoRA but lack specific connections.\",\n      \"missing_evidence\": [\n        \"correspondence between failure-associated features and n-gram heads\",\n        \"mechanism for rank-stabilized LoRA to target these features\"\n      ]\n    }\n  ],\n  \"overall_decision\": \"insufficient\"\n}\n```",
+      "content_chars": 636,
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 150,
+        "prompt_tokens": 2571,
+        "total_tokens": 2721,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": null,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": null,
+          "image_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 448,
+          "cache_write_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost": 0.0008160804,
+        "is_byok": false,
+        "cost_details": {
+          "upstream_inference_cost": 0.0008160804,
+          "upstream_inference_prompt_cost": 0.0006617754,
+          "upstream_inference_completions_cost": 0.000154305
+        }
+      },
+      "model": "deepseek/deepseek-chat",
+      "secs": 5.4
+    },
+    {
+      "qid": "Q001",
+      "node": "critic",
+      "tag": "baseline",
+      "prompt_chars": 8797,
+      "content": "{\n  \"results\": [\n    {\n      \"sub_question_index\": 0,\n      \"decision\": \"insufficient\",\n      \"reason\": \"No direct evidence found in the chunks regarding failure-associated features in GPT-2 small, n-gram heads supporting in-context learning, or rank-stabilized LoRA fine-tuning targeting these features.\",\n      \"missing_evidence\": [\"failure-associated features in GPT-2 small\", \"n-gram heads supporting in-context learning\", \"rank-stabilized LoRA fine-tuning\"]\n    }\n  ],\n  \"overall_decision\": \"insufficient\"\n}",
+      "content_chars": 512,
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 126,
+        "prompt_tokens": 2239,
+        "total_tokens": 2365,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": null,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": null,
+          "image_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost": 0.00082862,
+        "is_byok": false,
+        "cost_details": {
+          "upstream_inference_cost": 0.00082862,
+          "upstream_inference_prompt_cost": 0.00071648,
+          "upstream_inference_completions_cost": 0.00011214
+        }
+      },
+      "model": "deepseek/deepseek-chat",
+      "secs": 9.4
+    },
+    {
+      "qid": "Q001",
+      "node": "critic",
+      "tag": "shadow_5x1500",
+      "prompt_chars": 12463,
+      "content": "```json\n{\n  \"results\": [\n    {\n      \"sub_question_index\": 0,\n      \"decision\": \"insufficient\",\n      \"reason\": \"No direct evidence found regarding failure-associated features in GPT-2 small on the IOI task, n-gram heads supporting in-context learning, or rank-stabilized LoRA fine-tuning targeting these features.\",\n      \"missing_evidence\": [\n        \"failure-associated features in GPT-2 small on IOI task\",\n        \"n-gram heads supporting in-context learning\",\n        \"rank-stabilized LoRA fine-tuning targeting these features\"\n      ]\n    }\n  ],\n  \"overall_decision\": \"insufficient\"\n}\n```",
+      "content_chars": 595,
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 145,
+        "prompt_tokens": 3058,
+        "total_tokens": 3203,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": null,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": null,
+          "image_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost": 0.00110761,
+        "is_byok": false,
+        "cost_details": {
+          "upstream_inference_cost": 0.00110761,
+          "upstream_inference_prompt_cost": 0.00097856,
+          "upstream_inference_completions_cost": 0.00012905
+        }
+      },
+      "model": "deepseek/deepseek-chat",
+      "secs": 24.3
+    },
+    {
+      "qid": "Q001",
+      "node": "synthesizer",
+      "tag": "main",
+      "prompt_chars": 7648,
+      "content": "{\n  \"answer\": \"The sparse-feature audit of GPT-2 small on the indirect object identification (IOI) task investigates whether failure-associated features can be distinguished from success-associated features using a trained sparse autoencoder (SAE) [2605.22719]. This study builds on the IOI benchmark, which has been mechanistically characterized in prior work, and asks if the failure subset has a distinguishable feature profile, and whether any discriminating features have a documented semantic role that suggests a causal story [2605.22719]. The n-gram heads that support in-context language learning are not explicitly discussed in the retrieved evidence, but the IOI task itself is a canonical interpretability benchmark for GPT-2 small [2605.22719]. Low-rank adaptation (LoRA) is a parameter-efficient fine-tuning method that inserts trainable rank-decomposition matrices into model weight updates, reducing computational costs while maintaining performance [2506.11402]. LoRA has been applied to adapt key, query, value, and output layers of self-attention mechanisms, as well as feedforward and embedding layers [2307.11795, 2510.09051]. Extensions such as Chain of LoRA (COLA) use iterative low-rank residual learning to approximate optimal weight updates, outperforming previous baselines with similar or fewer computational resources [2401.04151]. Rank-stabilized LoRA fine-tuning could potentially target failure-associated features by adjusting the low-rank adapters in specific layers, though the retrieved evidence does not provide direct experimental results on this application. The robustness of LoRA to spurious correlations in training data has been examined, highlighting the need for careful consideration of how fine-tuning interacts with learned features [2506.11402].\",\n  \"citations\": [\"2605.22719\", \"2307.11795\", \"2510.09051\", \"2506.11402\", \"2401.04151\"]\n}",
+      "content_chars": 1884,
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 398,
+        "prompt_tokens": 1662,
+        "total_tokens": 2060,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": null,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": null,
+          "image_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost": 0.0002671,
+        "is_byok": false,
+        "cost_details": {
+          "upstream_inference_cost": 0.0002671,
+          "upstream_inference_prompt_cost": 0.00019944,
+          "upstream_inference_completions_cost": 6.766e-05
+        }
+      },
+      "model": "deepseek/deepseek-v4-flash",
+      "secs": 2.5
+    },
+    {
+      "qid": "Q032",
+      "node": "critic",
+      "tag": "baseline",
+      "prompt_chars": 10809,
+      "error": "RateLimitError(\"Error code: 429 - {'error': {'message': 'Provider returned error', 'code': 429, 'metadata': {'raw': 'deepseek/deepseek-chat is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/workspaces/default/byok', 'provider_name': 'StreamLake', 'is_byok': False, 'limit_source': 'upstream_provider_shared_pool', 'remedy_hint': 'Retry shortly, add your own provider key to use your own limits (https://openrouter.ai/workspaces/default/byok), or route to another provider with provider routing: https://openrouter.ai/docs/features/provider-routing.', 'previous_errors': [{'code': 429, 'message': 'Provider returned error', 'provider_name': 'DeepInfra', 'raw': 'deepseek/deepseek-chat is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/workspaces/default/byok'}]}}, 'user_id': '<redacted>'}\")"
+    },
+    {
+      "qid": "Q032",
+      "node": "critic",
+      "tag": "baseline",
+      "prompt_chars": 10889,
+      "error": "RateLimitError(\"Error code: 429 - {'error': {'message': 'Provider returned error', 'code': 429, 'metadata': {'raw': 'deepseek/deepseek-chat is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/workspaces/default/byok', 'provider_name': 'StreamLake', 'is_byok': False, 'limit_source': 'upstream_provider_shared_pool', 'remedy_hint': 'Retry shortly, add your own provider key to use your own limits (https://openrouter.ai/workspaces/default/byok), or route to another provider with provider routing: https://openrouter.ai/docs/features/provider-routing.', 'previous_errors': [{'code': 429, 'message': 'Provider returned error', 'provider_name': 'DeepInfra', 'raw': 'deepseek/deepseek-chat is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/workspaces/default/byok'}]}}, 'user_id': '<redacted>'}\")"
+    },
+    {
+      "qid": "Q032",
+      "node": "critic",
+      "tag": "shadow_5x1500",
+      "prompt_chars": 22132,
+      "content": "```json\n{\n  \"results\": [\n    {\n      \"sub_question_index\": 0,\n      \"decision\": \"insufficient\",\n      \"reason\": \"No direct evidence found in the chunks about SegCompass's methodological approach to balancing transparency and flexibility. The chunks discuss performance and comparisons but not the specific methods used for balancing these aspects.\",\n      \"missing_evidence\": [\"methodological approach\", \"transparency\", \"flexibility\"]\n    },\n    {\n      \"sub_question_index\": 1,\n      \"decision\": \"insufficient\",\n      \"reason\": \"No direct evidence found in the chunks about SDPM's methodological approach to balancing transparency and flexibility. The chunks discuss general topics like LLMs and explainability but not SDPM specifically.\",\n      \"missing_evidence\": [\"SDPM\", \"methodological approach\", \"transparency\", \"flexibility\"]\n    },\n    {\n      \"sub_question_index\": 2,\n      \"decision\": \"insufficient\",\n      \"reason\": \"No direct evidence found in the chunks comparing the transparency-flexibility trade-offs in SegCompass and SDPM. The chunks discuss performance and general trade-offs but not a direct comparison between these two models.\",\n      \"missing_evidence\": [\"SegCompass\", \"SDPM\", \"transparency-flexibility trade-offs\", \"comparison\"]\n    }\n  ],\n  \"overall_decision\": \"insufficient\"\n}\n```",
+      "content_chars": 1307,
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 289,
+        "prompt_tokens": 5076,
+        "total_tokens": 5365,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": null,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": null,
+          "image_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost": 0.00188153,
+        "is_byok": false,
+        "cost_details": {
+          "upstream_inference_cost": 0.00188153,
+          "upstream_inference_prompt_cost": 0.00162432,
+          "upstream_inference_completions_cost": 0.00025721
+        }
+      },
+      "model": "deepseek/deepseek-chat",
+      "secs": 21.0
+    },
+    {
+      "qid": "Q032",
+      "node": "critic",
+      "tag": "baseline",
+      "prompt_chars": 16555,
+      "content": "```json\n{\n  \"results\": [\n    {\n      \"sub_question_index\": 0,\n      \"decision\": \"insufficient\",\n      \"reason\": \"The chunks provided do not discuss the methodological approach SegCompass uses to balance transparency and flexibility. They focus on performance evaluation and benchmarks, which do not address the core claim.\",\n      \"missing_evidence\": [\"methodological approach\", \"transparency-flexibility balance\"]\n    },\n    {\n      \"sub_question_index\": 1,\n      \"decision\": \"insufficient\",\n      \"reason\": \"The chunks provided do not discuss SDPM or its methodological approach to balancing transparency and flexibility. They focus on LLMs and interpretable models or TaskMix, which are unrelated to SDPM.\",\n      \"missing_evidence\": [\"SDPM\", \"transparency-flexibility balance\"]\n    },\n    {\n      \"sub_question_index\": 2,\n      \"decision\": \"insufficient\",\n      \"reason\": \"The chunks provided do not compare the transparency-flexibility trade-offs in SegCompass and SDPM. They discuss ArGen and AQUA, which are unrelated to the specific comparison requested.\",\n      \"missing_evidence\": [\"SegCompass\", \"SDPM\", \"transparency-flexibility trade-offs\"]\n    }\n  ],\n  \"overall_decision\": \"insufficient\"\n}\n```",
+      "content_chars": 1206,
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 276,
+        "prompt_tokens": 4374,
+        "total_tokens": 4650,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": null,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": null,
+          "image_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost": 0.00164532,
+        "is_byok": false,
+        "cost_details": {
+          "upstream_inference_cost": 0.00164532,
+          "upstream_inference_prompt_cost": 0.00139968,
+          "upstream_inference_completions_cost": 0.00024564
+        }
+      },
+      "model": "deepseek/deepseek-chat",
+      "secs": 23.2
+    },
+    {
+      "qid": "Q032",
+      "node": "critic",
+      "tag": "shadow_5x1500",
+      "prompt_chars": 25311,
+      "content": "```json\n{\n  \"results\": [\n    {\n      \"sub_question_index\": 0,\n      \"decision\": \"insufficient\",\n      \"reason\": \"The chunks provided do not contain direct evidence about SegCompass's methodological approach to balancing transparency and flexibility. The chunks focus on performance evaluations and comparisons with other models, but do not address the specific mechanisms or methods used to achieve transparency and flexibility.\",\n      \"missing_evidence\": [\"specific methods for transparency\", \"specific methods for flexibility\"]\n    },\n    {\n      \"sub_question_index\": 1,\n      \"decision\": \"insufficient\",\n      \"reason\": \"The chunks provided do not contain any direct evidence about SDPM's methodological approach to balancing transparency and flexibility. The chunks discuss LLMs, interpretable models, and task mixing, but do not address SDPM specifically or its approach to transparency and flexibility.\",\n      \"missing_evidence\": [\"specific methods for transparency\", \"specific methods for flexibility\"]\n    },\n    {\n      \"sub_question_index\": 2,\n      \"decision\": \"insufficient\",\n      \"reason\": \"The chunks provided do not contain any direct evidence comparing the transparency-flexibility trade-offs in SegCompass and SDPM. The chunks discuss performance evaluations, attention mechanisms, and state expansion, but do not address the specific trade-offs or comparisons between the two models.\",\n      \"missing_evidence\": [\"comparison of transparency mechanisms\", \"comparison of flexibility mechanisms\"]\n    }\n  ],\n  \"overall_decision\": \"insufficient\"\n}\n```",
+      "content_chars": 1569,
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 314,
+        "prompt_tokens": 6311,
+        "total_tokens": 6625,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": null,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": null,
+          "image_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost": 0.00229898,
+        "is_byok": false,
+        "cost_details": {
+          "upstream_inference_cost": 0.00229898,
+          "upstream_inference_prompt_cost": 0.00201952,
+          "upstream_inference_completions_cost": 0.00027946
+        }
+      },
+      "model": "deepseek/deepseek-chat",
+      "secs": 25.9
+    },
+    {
+      "qid": "Q032",
+      "node": "critic",
+      "tag": "baseline",
+      "prompt_chars": 19943,
+      "content": "```json\n{\n  \"results\": [\n    {\n      \"sub_question_index\": 0,\n      \"decision\": \"insufficient\",\n      \"reason\": \"The chunks provided discuss the performance evaluation of SegCompass on benchmarks but do not mention any methodological approach to balance transparency and flexibility.\",\n      \"missing_evidence\": [\"methodological approach\", \"transparency\", \"flexibility\"]\n    },\n    {\n      \"sub_question_index\": 1,\n      \"decision\": \"insufficient\",\n      \"reason\": \"The chunks provided discuss LLMs and interpretable models or TaskMix data augmentation but do not mention SDPM or its approach to balancing transparency and flexibility.\",\n      \"missing_evidence\": [\"SDPM\", \"transparency\", \"flexibility\"]\n    },\n    {\n      \"sub_question_index\": 2,\n      \"decision\": \"insufficient\",\n      \"reason\": \"The chunks provided discuss ArGen framework comparison and SegCompass performance but do not compare transparency-flexibility trade-offs between SegCompass and SDPM.\",\n      \"missing_evidence\": [\"transparency-flexibility trade-offs\", \"SegCompass\", \"SDPM\"]\n    }\n  ],\n  \"overall_decision\": \"insufficient\"\n}\n```",
+      "content_chars": 1108,
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 253,
+        "prompt_tokens": 5288,
+        "total_tokens": 5541,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": null,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": null,
+          "image_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost": 0.00191733,
+        "is_byok": false,
+        "cost_details": {
+          "upstream_inference_cost": 0.00191733,
+          "upstream_inference_prompt_cost": 0.00169216,
+          "upstream_inference_completions_cost": 0.00022517
+        }
+      },
+      "model": "deepseek/deepseek-chat",
+      "secs": 13.7
+    },
+    {
+      "qid": "Q032",
+      "node": "critic",
+      "tag": "shadow_5x1500",
+      "prompt_chars": 30636,
+      "content": "```json\n{\n  \"results\": [\n    {\n      \"sub_question_index\": 0,\n      \"decision\": \"insufficient\",\n      \"reason\": \"The chunks provided do not directly address the methodological approach SegCompass uses to balance transparency and flexibility. They focus on performance evaluation and comparisons with other models, but do not discuss transparency or flexibility mechanisms.\",\n      \"missing_evidence\": [\"transparency mechanisms\", \"flexibility mechanisms\"]\n    },\n    {\n      \"sub_question_index\": 1,\n      \"decision\": \"insufficient\",\n      \"reason\": \"The chunks provided do not mention SDPM or its methodological approach to balancing transparency and flexibility. The content is unrelated to SDPM, focusing instead on other models and methodologies.\",\n      \"missing_evidence\": [\"SDPM methodology\", \"transparency mechanisms\", \"flexibility mechanisms\"]\n    },\n    {\n      \"sub_question_index\": 2,\n      \"decision\": \"insufficient\",\n      \"reason\": \"The chunks provided do not compare the transparency-flexibility trade-offs in SegCompass and SDPM. They focus on performance evaluations and unrelated methodologies, but do not address the specific comparison requested.\",\n      \"missing_evidence\": [\"SegCompass transparency-flexibility trade-offs\", \"SDPM transparency-flexibility trade-offs\", \"comparison between SegCompass and SDPM\"]\n    }\n  ],\n  \"overall_decision\": \"insufficient\"\n}\n```",
+      "content_chars": 1385,
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 292,
+        "prompt_tokens": 7541,
+        "total_tokens": 7833,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": null,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": null,
+          "image_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost": 0.002673,
+        "is_byok": false,
+        "cost_details": {
+          "upstream_inference_cost": 0.002673,
+          "upstream_inference_prompt_cost": 0.00241312,
+          "upstream_inference_completions_cost": 0.00025988
+        }
+      },
+      "model": "deepseek/deepseek-chat",
+      "secs": 28.3
+    },
+    {
+      "qid": "Q032",
+      "node": "synthesizer",
+      "tag": "main",
+      "prompt_chars": 16875,
+      "content": "{\n  \"answer\": \"The methodological approaches of SegCompass and SDPM differ in their strategies for balancing transparency and flexibility, though the available evidence provides limited direct comparison. SegCompass, as described in [2605.22658], employs sparse autoencoders to achieve interpretable alignment in reasoning segmentation tasks. Its approach focuses on performance improvements through sparse feature design, as demonstrated by its superior results on benchmarks like RefCOCO, gRefCOCO, and ReasonSeg compared to methods such as Seg-Zero, SAM-R1, and VisionReasoner [2605.22658]. This suggests that SegCompass prioritizes transparency via interpretable sparse features while maintaining flexibility through effective task performance. In contrast, SDPM, as discussed in [2402.14474], explores synergies between large language models (LLMs) and interpretable models, leveraging glass-box models to assist data scientists. The work highlights that LLMs can effectively interact with interpretable models, though it notes that post-hoc methods like Shapley Values may offer alternative pathways for transparency [2402.14474]. This indicates that SDPM balances transparency by using inherently interpretable models while retaining flexibility through LLM integration. Additionally, the ArGen framework [2509.07006] introduces a \\\"policy-as-code\\\" architecture that shifts from post-hoc explanation to proactive structural transparency, offering a compelling alternative for balancing transparency and flexibility in generative AI systems. While the evidence does not directly compare SegCompass and SDPM, it shows that SegCompass relies on sparse autoencoders for interpretability [2605.22658], whereas SDPM combines LLMs with interpretable models [2402.14474], and ArGen provides a policy-driven approach to transparency [2509.07006]. Other retrieved papers, such as [2210.06341] on TaskMix for meta-learning, [2605.22719] on sparse-feature audit, [2509.11155] on AQUA for attention efficiency, [2311.11077] on adapter composition, [2012.05403] on differentially private text generation, [2303.00855] on grounded decoding, [2310.18538] on cross-domain text-to-SQL, [2507.16577] on sparse state expansion, and [2312.02251] on fine-tuning for SQL, do not directly address the transparency-flexibility trade-off in SegCompass or SDPM, but they contribute to the broader context of methodological diversity in machine learning systems.\",\n  \"citations\": [\"2605.22658\", \"2402.14474\", \"2509.07006\", \"2210.06341\", \"2605.22719\", \"2509.11155\", \"2311.11077\", \"2012.05403\", \"2303.00855\", \"2310.18538\", \"2507.16577\", \"2312.02251\"]\n}",
+      "content_chars": 2630,
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 607,
+        "prompt_tokens": 3699,
+        "total_tokens": 4306,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": null,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": null,
+          "image_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost": 0.00054707,
+        "is_byok": false,
+        "cost_details": {
+          "upstream_inference_cost": 0.00054707,
+          "upstream_inference_prompt_cost": 0.00044388,
+          "upstream_inference_completions_cost": 0.00010319
+        }
+      },
+      "model": "deepseek/deepseek-v4-flash",
+      "secs": 4.2
+    },
+    {
+      "qid": "Q059",
+      "node": "critic",
+      "tag": "baseline",
+      "prompt_chars": 4710,
+      "content": "{\n  \"results\": [\n    {\n      \"sub_question_index\": 0,\n      \"decision\": \"insufficient\",\n      \"reason\": \"The chunks provide general background on large language models and their training methods but do not directly address specific methods or mechanisms for understanding or improving their capabilities, such as feature-level failure patterns, data augmentation strategies, or architectural designs for in-context learning.\",\n      \"missing_evidence\": [\"feature-level failure patterns\", \"data augmentation strategies\", \"architectural designs for in-context learning\"]\n    }\n  ],\n  \"overall_decision\": \"insufficient\"\n}",
+      "content_chars": 618,
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 126,
+        "prompt_tokens": 1128,
+        "total_tokens": 1254,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": null,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": null,
+          "image_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost": 0.0004731,
+        "is_byok": false,
+        "cost_details": {
+          "upstream_inference_cost": 0.0004731,
+          "upstream_inference_prompt_cost": 0.00036096,
+          "upstream_inference_completions_cost": 0.00011214
+        }
+      },
+      "model": "deepseek/deepseek-chat",
+      "secs": 21.2
+    },
+    {
+      "qid": "Q059",
+      "node": "critic",
+      "tag": "shadow_5x1500",
+      "prompt_chars": 9828,
+      "content": "```json\n{\n  \"results\": [\n    {\n      \"sub_question_index\": 0,\n      \"decision\": \"sufficient\",\n      \"reason\": \"Chunk 1 provides direct evidence on in-context learning (ICL) as a method for improving LLM capabilities without fine-tuning, and Chunk 3 discusses analyzing in-context learning dynamics to understand latent concepts in LLMs.\",\n      \"missing_evidence\": []\n    }\n  ],\n  \"overall_decision\": \"sufficient\"\n}\n```",
+      "content_chars": 419,
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 107,
+        "prompt_tokens": 2160,
+        "total_tokens": 2267,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": null,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": null,
+          "image_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost": 0.0006660549,
+        "is_byok": false,
+        "cost_details": {
+          "upstream_inference_cost": 0.0006660549,
+          "upstream_inference_prompt_cost": 0.000555984,
+          "upstream_inference_completions_cost": 0.0001100709
+        }
+      },
+      "model": "deepseek/deepseek-chat",
+      "secs": 4.3
+    },
+    {
+      "qid": "Q059",
+      "node": "critic",
+      "tag": "baseline",
+      "prompt_chars": 6835,
+      "content": "```json\n{\n  \"results\": [\n    {\n      \"sub_question_index\": 0,\n      \"decision\": \"insufficient\",\n      \"reason\": \"No direct evidence found for feature-level failure patterns, data augmentation strategies, or architectural designs for in-context learning. The chunks mention in-context learning and Transformers but do not provide specific methods or mechanisms.\",\n      \"missing_evidence\": [\"feature-level failure patterns\", \"data augmentation strategies\", \"architectural designs for in-context learning\"]\n    }\n  ],\n  \"overall_decision\": \"insufficient\"\n}\n```",
+      "content_chars": 558,
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 122,
+        "prompt_tokens": 1677,
+        "total_tokens": 1799,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": null,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": null,
+          "image_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 384,
+          "cache_write_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost": 0.0005571612,
+        "is_byok": false,
+        "cost_details": {
+          "upstream_inference_cost": 0.0005571612,
+          "upstream_inference_prompt_cost": 0.0004316598,
+          "upstream_inference_completions_cost": 0.0001255014
+        }
+      },
+      "model": "deepseek/deepseek-chat",
+      "secs": 5.1
+    },
+    {
+      "qid": "Q059",
+      "node": "critic",
+      "tag": "shadow_5x1500",
+      "prompt_chars": 11713,
+      "content": "```json\n{\n  \"results\": [\n    {\n      \"sub_question_index\": 0,\n      \"decision\": \"sufficient\",\n      \"reason\": \"Chunk 1 provides direct evidence by discussing the identification of in-context n-gram heads in Transformers and their role in improving in-context learning and language modeling abilities. Chunk 2 discusses in-context learning (ICL) as a method for improving LLM capabilities without fine-tuning, which is relevant to the sub-question.\",\n      \"missing_evidence\": []\n    }\n  ],\n  \"overall_decision\": \"sufficient\"\n}\n```",
+      "content_chars": 530,
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 129,
+        "prompt_tokens": 2691,
+        "total_tokens": 2820,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": null,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": null,
+          "image_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost": 0.0008253657,
+        "is_byok": false,
+        "cost_details": {
+          "upstream_inference_cost": 0.0008253657,
+          "upstream_inference_prompt_cost": 0.0006926634,
+          "upstream_inference_completions_cost": 0.0001327023
+        }
+      },
+      "model": "deepseek/deepseek-chat",
+      "secs": 4.1
+    },
+    {
+      "qid": "Q059",
+      "node": "critic",
+      "tag": "baseline",
+      "prompt_chars": 7972,
+      "content": "{\n  \"results\": [\n    {\n      \"sub_question_index\": 0,\n      \"decision\": \"insufficient\",\n      \"reason\": \"The chunks provided do not directly address the specific methods or mechanisms for understanding or improving large language models through analyses of feature-level failure patterns, data augmentation strategies, and architectural designs for in-context learning. Chunk 1 discusses Transformers' success in in-context learning but does not detail specific mechanisms or methods. Chunk 2 focuses on the cost and fine-tuning of LLMs but does not address the specific sub-question.\",\n      \"missing_evidence\": [\"feature-level failure patterns\", \"data augmentation strategies\", \"architectural designs for in-context learning\"]\n    }\n  ],\n  \"overall_decision\": \"insufficient\"\n}",
+      "content_chars": 778,
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 164,
+        "prompt_tokens": 1985,
+        "total_tokens": 2149,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": null,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": null,
+          "image_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost": 0.00078116,
+        "is_byok": false,
+        "cost_details": {
+          "upstream_inference_cost": 0.00078116,
+          "upstream_inference_prompt_cost": 0.0006352,
+          "upstream_inference_completions_cost": 0.00014596
+        }
+      },
+      "model": "deepseek/deepseek-chat",
+      "secs": 22.3
+    },
+    {
+      "qid": "Q059",
+      "node": "critic",
+      "tag": "shadow_5x1500",
+      "prompt_chars": 12850,
+      "content": "```json\n{\n  \"results\": [\n    {\n      \"sub_question_index\": 0,\n      \"decision\": \"sufficient\",\n      \"reason\": \"Chunk 1 provides direct evidence by identifying specific mechanisms (in-context n-gram heads) that improve in-context learning in Transformers, and demonstrates how inserting these into architectures enhances performance.\",\n      \"missing_evidence\": []\n    }\n  ],\n  \"overall_decision\": \"sufficient\"\n}\n```",
+      "content_chars": 415,
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 99,
+        "prompt_tokens": 3000,
+        "total_tokens": 3099,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": null,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": null,
+          "image_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost": 0.0008740413,
+        "is_byok": false,
+        "cost_details": {
+          "upstream_inference_cost": 0.0008740413,
+          "upstream_inference_prompt_cost": 0.0007722,
+          "upstream_inference_completions_cost": 0.0001018413
+        }
+      },
+      "model": "deepseek/deepseek-chat",
+      "secs": 2.6
+    },
+    {
+      "qid": "Q059",
+      "node": "synthesizer",
+      "tag": "main",
+      "prompt_chars": 7886,
+      "content": "",
+      "content_chars": 0,
+      "finish_reason": "length",
+      "usage": {
+        "completion_tokens": 800,
+        "prompt_tokens": 1731,
+        "total_tokens": 2531,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": null,
+          "audio_tokens": 0,
+          "reasoning_tokens": 991,
+          "rejected_prediction_tokens": null,
+          "image_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost": 0.0004034481,
+        "is_byok": false,
+        "cost_details": {
+          "upstream_inference_cost": 0.0004034481,
+          "upstream_inference_prompt_cost": 4.34481e-05,
+          "upstream_inference_completions_cost": 0.00036
+        }
+      },
+      "model": "deepseek/deepseek-v4-flash",
+      "secs": 5.8
+    },
+    {
+      "qid": "Q059",
+      "node": "synthesizer",
+      "tag": "main",
+      "prompt_chars": 7953,
+      "content": "{\n  \"answer\": \"Research into understanding and improving large language models has yielded several complementary methods spanning architectural analysis, data augmentation, and self-evolution. The in-context language learning (ICLL) framework reveals that Transformers excel at in-context learning by implementing in-context n-gram heads (higher-order induction heads), and inserting simple induction heads into neural architectures significantly boosts both ICLL performance and language modeling on natural data [2401.12973]. To avoid the expense and instability of full fine-tuning, linear probe calibration has been proposed as a lightweight method to enhance in-context learning without modifying model weights [2401.12406]. In the realm of data augmentation, large language models such as GPT-4 and Llama2, built on transformer architectures, are themselves used to generate diverse synthetic data, addressing limitations of traditional augmentation techniques [2401.15422]. A further self-evolution approach enables models to improve reasoning without external supervision by generating and learning",
+      "content_chars": 1106,
+      "finish_reason": "length",
+      "usage": {
+        "completion_tokens": 800,
+        "prompt_tokens": 1665,
+        "total_tokens": 2465,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": null,
+          "audio_tokens": 0,
+          "reasoning_tokens": 603,
+          "rejected_prediction_tokens": null,
+          "image_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost": 9.142e-05,
+        "is_byok": false,
+        "cost_details": {
+          "upstream_inference_cost": 9.142e-05,
+          "upstream_inference_prompt_cost": 4.662e-05,
+          "upstream_inference_completions_cost": 4.48e-05
+        }
+      },
+      "model": "deepseek/deepseek-v4-flash",
+      "secs": 10.1
+    },
+    {
+      "qid": "Q067",
+      "node": "critic",
+      "tag": "baseline",
+      "prompt_chars": 11679,
+      "content": "```json\n{\n  \"results\": [\n    {\n      \"sub_question_index\": 0,\n      \"decision\": \"sufficient\",\n      \"reason\": \"Chunk 1 provides direct evidence by describing the IOI task and identifying specific attention heads ('name-mover heads') that reveal reasoning failures in language models.\",\n      \"missing_evidence\": []\n    },\n    {\n      \"sub_question_index\": 1,\n      \"decision\": \"insufficient\",\n      \"reason\": \"Neither chunk directly links the limitations of language models to the development of automated tool generation from REST API documentation. The chunks discuss tool generation but do not address the specific motivation from language model limitations.\",\n      \"missing_evidence\": [\"link between language model limitations and REST API tool generation\"]\n    },\n    {\n      \"sub_question_index\": 2,\n      \"decision\": \"insufficient\",\n      \"reason\": \"Neither chunk mentions 'n-gram heads' or explains how they enable in-context learning capabilities. The chunks discuss in-context learning broadly but lack specific details on 'n-gram heads'.\",\n      \"missing_evidence\": [\"n-gram heads\", \"mechanism enabling in-context learning\"]\n    },\n    {\n      \"sub_question_index\": 3,\n      \"decision\": \"insufficient\",\n      \"reason\": \"Neither chunk explicitly explains why the architectural capacity for in-context learning necessitates external tool integration. The chunks discuss in-context learning but do not address the need for external tools.\",\n      \"missing_evidence\": [\"necessity of external tool integration\", \"link to in-context learning\"]\n    }\n  ],\n  \"overall_decision\": \"insufficient\"\n}\n```",
+      "content_chars": 1603,
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 347,
+        "prompt_tokens": 2747,
+        "total_tokens": 3094,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": null,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": null,
+          "image_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost": 0.00118787,
+        "is_byok": false,
+        "cost_details": {
+          "upstream_inference_cost": 0.00118787,
+          "upstream_inference_prompt_cost": 0.00087904,
+          "upstream_inference_completions_cost": 0.00030883
+        }
+      },
+      "model": "deepseek/deepseek-chat",
+      "secs": 18.6
+    },
+    {
+      "qid": "Q067",
+      "node": "critic",
+      "tag": "shadow_5x1500",
+      "prompt_chars": 27021,
+      "error": "RateLimitError(\"Error code: 429 - {'error': {'message': 'Provider returned error', 'code': 429, 'metadata': {'raw': 'deepseek/deepseek-chat is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/workspaces/default/byok', 'provider_name': 'StreamLake', 'is_byok': False, 'limit_source': 'upstream_provider_shared_pool', 'remedy_hint': 'Retry shortly, add your own provider key to use your own limits (https://openrouter.ai/workspaces/default/byok), or route to another provider with provider routing: https://openrouter.ai/docs/features/provider-routing.', 'previous_errors': [{'code': 429, 'message': 'Provider returned error', 'provider_name': 'DeepInfra', 'raw': 'deepseek/deepseek-chat is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/workspaces/default/byok'}]}}, 'user_id': '<redacted>'}\")"
+    },
+    {
+      "qid": "Q067",
+      "node": "critic",
+      "tag": "shadow_5x1500",
+      "prompt_chars": 27101,
+      "content": "```json\n{\n  \"results\": [\n    {\n      \"sub_question_index\": 0,\n      \"decision\": \"sufficient\",\n      \"reason\": \"Chunk 1 provides direct evidence about the limitations of language models in the IOI task, including specific attention heads and accuracy rates.\",\n      \"missing_evidence\": []\n    },\n    {\n      \"sub_question_index\": 1,\n      \"decision\": \"sufficient\",\n      \"reason\": \"Chunk 1 directly addresses the motivation for developing automated tool generation from REST API documentation, citing specific limitations and the need for generalizability.\",\n      \"missing_evidence\": []\n    },\n    {\n      \"sub_question_index\": 2,\n      \"decision\": \"sufficient\",\n      \"reason\": \"Chunk 1 provides direct evidence about how specialized 'n-gram heads' in transformer architectures enable in-context learning capabilities.\",\n      \"missing_evidence\": []\n    },\n    {\n      \"sub_question_index\": 3,\n      \"decision\": \"insufficient\",\n      \"reason\": \"No chunk directly explains why the architectural capacity for in-context learning necessitates external tool integration in language models.\",\n      \"missing_evidence\": [\"explanation of necessity for external tool integration\"]\n    }\n  ],\n  \"overall_decision\": \"insufficient\"\n}\n```",
+      "content_chars": 1227,
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 273,
+        "prompt_tokens": 5798,
+        "total_tokens": 6071,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": null,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": null,
+          "image_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost": 0.0017732403,
+        "is_byok": false,
+        "cost_details": {
+          "upstream_inference_cost": 0.0017732403,
+          "upstream_inference_prompt_cost": 0.0014924052,
+          "upstream_inference_completions_cost": 0.0002808351
+        }
+      },
+      "model": "deepseek/deepseek-chat",
+      "secs": 4.8
+    },
+    {
+      "qid": "Q067",
+      "node": "critic",
+      "tag": "baseline",
+      "prompt_chars": 17642,
+      "content": "```json\n{\n  \"results\": [\n    {\n      \"sub_question_index\": 0,\n      \"decision\": \"sufficient\",\n      \"reason\": \"Chunk 1 provides direct evidence about the IOI task and specific attention heads ('name-mover heads') that reveal reasoning failures in language models.\",\n      \"missing_evidence\": []\n    },\n    {\n      \"sub_question_index\": 1,\n      \"decision\": \"sufficient\",\n      \"reason\": \"Chunk 1 directly addresses the motivation for automated tool generation by describing the limitations in tool agent development and the proposed solution (ToolFactory).\",\n      \"missing_evidence\": []\n    },\n    {\n      \"sub_question_index\": 2,\n      \"decision\": \"insufficient\",\n      \"reason\": \"Neither chunk provides direct evidence about specialized 'n-gram heads' or their role in enabling in-context learning capabilities.\",\n      \"missing_evidence\": [\"n-gram heads\", \"in-context learning mechanisms\"]\n    },\n    {\n      \"sub_question_index\": 3,\n      \"decision\": \"insufficient\",\n      \"reason\": \"The chunks discuss in-context learning but do not explain why it necessitates external tool integration in language models.\",\n      \"missing_evidence\": [\"external tool integration necessity\", \"architectural limitations\"]\n    }\n  ],\n  \"overall_decision\": \"insufficient\"\n}\n```",
+      "content_chars": 1263,
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 289,
+        "prompt_tokens": 4321,
+        "total_tokens": 4610,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": null,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": null,
+          "image_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost": 0.0014095197,
+        "is_byok": false,
+        "cost_details": {
+          "upstream_inference_cost": 0.0014095197,
+          "upstream_inference_prompt_cost": 0.0011122254,
+          "upstream_inference_completions_cost": 0.0002972943
+        }
+      },
+      "model": "deepseek/deepseek-chat",
+      "secs": 3.7
+    },
+    {
+      "qid": "Q067",
+      "node": "critic",
+      "tag": "shadow_5x1500",
+      "prompt_chars": 37477,
+      "content": "```json\n{\n  \"results\": [\n    {\n      \"sub_question_index\": 0,\n      \"decision\": \"sufficient\",\n      \"reason\": \"Chunk 1 provides direct evidence about the limitations of language models in the IOI task, specifically mentioning the accuracy rates and the identification of specific attention heads responsible for correct and incorrect answers.\",\n      \"missing_evidence\": []\n    },\n    {\n      \"sub_question_index\": 1,\n      \"decision\": \"sufficient\",\n      \"reason\": \"Chunk 1 directly addresses the motivation behind automated tool generation from REST API documentation, detailing the challenges and the approach taken by ToolFactory to automate this process.\",\n      \"missing_evidence\": []\n    },\n    {\n      \"sub_question_index\": 2,\n      \"decision\": \"sufficient\",\n      \"reason\": \"Chunk 1 provides direct evidence about how specialized 'n-gram heads' in transformer architectures enable in-context learning capabilities, specifically mentioning the implementation of in-context n-gram heads and their impact on performance.\",\n      \"missing_evidence\": []\n    },\n    {\n      \"sub_question_index\": 3,\n      \"decision\": \"insufficient\",\n      \"reason\": \"The chunks provided do not directly explain why the architectural capacity for in-context learning necessitates external tool integration in language models. They discuss in-context learning and its capabilities but do not link this to the need for external tools.\",\n      \"missing_evidence\": [\"link between in-context learning and external tool integration\", \"specific examples or mechanisms necessitating tool use\"]\n    }\n  ],\n  \"overall_decision\": \"insufficient\"\n}\n```",
+      "content_chars": 1624,
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 342,
+        "prompt_tokens": 8476,
+        "total_tokens": 8818,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": null,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": null,
+          "image_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 320,
+          "cache_write_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost": 0.0025335378,
+        "is_byok": false,
+        "cost_details": {
+          "upstream_inference_cost": 0.0025335378,
+          "upstream_inference_prompt_cost": 0.0021817224,
+          "upstream_inference_completions_cost": 0.0003518154
+        }
+      },
+      "model": "deepseek/deepseek-chat",
+      "secs": 8.9
+    },
+    {
+      "qid": "Q067",
+      "node": "critic",
+      "tag": "baseline",
+      "prompt_chars": 20650,
+      "content": "```json\n{\n  \"results\": [\n    {\n      \"sub_question_index\": 0,\n      \"decision\": \"sufficient\",\n      \"reason\": \"Chunk 1 provides direct evidence of limitations in the Indirect Object Identification (IOI) task, specifically mentioning attention heads ('name-mover heads') and the model's failure to correctly identify the indirect object.\",\n      \"missing_evidence\": []\n    },\n    {\n      \"sub_question_index\": 1,\n      \"decision\": \"insufficient\",\n      \"reason\": \"The chunks discuss automated tool generation from REST API documentation but do not explicitly link these developments to the limitations of language models in tasks like IOI.\",\n      \"missing_evidence\": [\"connection between IOI limitations and tool generation\"]\n    },\n    {\n      \"sub_question_index\": 2,\n      \"decision\": \"sufficient\",\n      \"reason\": \"Chunk 2 directly discusses 'n-gram heads' in transformer architectures and their role in enabling in-context learning capabilities, providing specific evidence.\",\n      \"missing_evidence\": []\n    },\n    {\n      \"sub_question_index\": 3,\n      \"decision\": \"insufficient\",\n      \"reason\": \"The chunks discuss in-context learning and tool generation but do not explicitly explain why architectural capacity for in-context learning necessitates external tool integration.\",\n      \"missing_evidence\": [\"explanation of necessity for external tool integration\"]\n    }\n  ],\n  \"overall_decision\": \"insufficient\"\n}\n```",
+      "content_chars": 1426,
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 309,
+        "prompt_tokens": 5090,
+        "total_tokens": 5399,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": null,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": null,
+          "image_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost": 0.00190381,
+        "is_byok": false,
+        "cost_details": {
+          "upstream_inference_cost": 0.00190381,
+          "upstream_inference_prompt_cost": 0.0016288,
+          "upstream_inference_completions_cost": 0.00027501
+        }
+      },
+      "model": "deepseek/deepseek-chat",
+      "secs": 18.9
+    },
+    {
+      "qid": "Q067",
+      "node": "critic",
+      "tag": "shadow_5x1500",
+      "prompt_chars": 39503,
+      "error": "RateLimitError(\"Error code: 429 - {'error': {'message': 'Provider returned error', 'code': 429, 'metadata': {'raw': 'deepseek/deepseek-chat is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/workspaces/default/byok', 'provider_name': 'StreamLake', 'is_byok': False, 'limit_source': 'upstream_provider_shared_pool', 'remedy_hint': 'Retry shortly, add your own provider key to use your own limits (https://openrouter.ai/workspaces/default/byok), or route to another provider with provider routing: https://openrouter.ai/docs/features/provider-routing.', 'previous_errors': [{'code': 429, 'message': 'Provider returned error', 'provider_name': 'DeepInfra', 'raw': 'deepseek/deepseek-chat is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/workspaces/default/byok'}]}}, 'user_id': '<redacted>'}\")"
+    },
+    {
+      "qid": "Q067",
+      "node": "critic",
+      "tag": "shadow_5x1500",
+      "prompt_chars": 39583,
+      "content": "```json\n{\n  \"results\": [\n    {\n      \"sub_question_index\": 0,\n      \"decision\": \"sufficient\",\n      \"reason\": \"Chunk 1 provides direct evidence of limitations in language models for the IOI task, including specific attention heads and accuracy rates.\",\n      \"missing_evidence\": []\n    },\n    {\n      \"sub_question_index\": 1,\n      \"decision\": \"sufficient\",\n      \"reason\": \"Chunk 1 directly addresses the motivation for automated tool generation from REST API documentation, detailing the challenges and solutions.\",\n      \"missing_evidence\": []\n    },\n    {\n      \"sub_question_index\": 2,\n      \"decision\": \"sufficient\",\n      \"reason\": \"Chunk 1 and Chunk 2 provide direct evidence of how n-gram heads in transformers enable in-context learning capabilities.\",\n      \"missing_evidence\": []\n    },\n    {\n      \"sub_question_index\": 3,\n      \"decision\": \"insufficient\",\n      \"reason\": \"No chunk directly explains why architectural capacity for in-context learning necessitates external tool integration.\",\n      \"missing_evidence\": [\"specific mechanisms linking in-context learning to tool integration\"]\n    }\n  ],\n  \"overall_decision\": \"insufficient\"\n}\n```",
+      "content_chars": 1158,
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 266,
+        "prompt_tokens": 8995,
+        "total_tokens": 9261,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": null,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": null,
+          "image_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost": 0.00311514,
+        "is_byok": false,
+        "cost_details": {
+          "upstream_inference_cost": 0.00311514,
+          "upstream_inference_prompt_cost": 0.0028784,
+          "upstream_inference_completions_cost": 0.00023674
+        }
+      },
+      "model": "deepseek/deepseek-chat",
+      "secs": 22.8
+    },
+    {
+      "qid": "Q067",
+      "node": "synthesizer",
+      "tag": "main",
+      "prompt_chars": 19584,
+      "content": "",
+      "content_chars": 0,
+      "finish_reason": "length",
+      "usage": {
+        "completion_tokens": 800,
+        "prompt_tokens": 4198,
+        "total_tokens": 4998,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": null,
+          "audio_tokens": 0,
+          "reasoning_tokens": 762,
+          "rejected_prediction_tokens": null,
+          "image_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost": 0.0004653698,
+        "is_byok": false,
+        "cost_details": {
+          "upstream_inference_cost": 0.0004653698,
+          "upstream_inference_prompt_cost": 0.0001053698,
+          "upstream_inference_completions_cost": 0.00036
+        }
+      },
+      "model": "deepseek/deepseek-v4-flash",
+      "secs": 9.2
+    },
+    {
+      "qid": "Q067",
+      "node": "synthesizer",
+      "tag": "main",
+      "prompt_chars": 19651,
+      "content": "",
+      "content_chars": 0,
+      "finish_reason": "length",
+      "usage": {
+        "completion_tokens": 800,
+        "prompt_tokens": 4132,
+        "total_tokens": 4932,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": null,
+          "audio_tokens": 0,
+          "reasoning_tokens": 800,
+          "rejected_prediction_tokens": null,
+          "image_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost": 0.000160496,
+        "is_byok": false,
+        "cost_details": {
+          "upstream_inference_cost": 0.000160496,
+          "upstream_inference_prompt_cost": 0.000115696,
+          "upstream_inference_completions_cost": 4.48e-05
+        }
+      },
+      "model": "deepseek/deepseek-v4-flash",
+      "secs": 6.9
+    },
+    {
+      "qid": "Q081",
+      "node": "critic",
+      "tag": "baseline",
+      "prompt_chars": 10853,
+      "content": "{\n  \"results\": [\n    {\n      \"sub_question_index\": 0,\n      \"decision\": \"sufficient\",\n      \"reason\": \"Chunk 1 and Chunk 2 both provide direct evidence about the text-to-text transfer learning paradigm in NLP. Chunk 1 explains how T5 recasts all NLP tasks into a text-to-text format, while Chunk 2 introduces a unified framework that converts all text-based language problems into a text-to-text format, highlighting its difference from other transfer learning approaches.\",\n      \"missing_evidence\": []\n    },\n    {\n      \"sub_question_index\": 1,\n      \"decision\": \"insufficient\",\n      \"reason\": \"The chunks provide information about biomedical NLP tasks and model training but do not specifically address how large language models have been adapted for medical text classification tasks. The evidence is too generic and lacks specific methods or results related to medical text classification.\",\n      \"missing_evidence\": [\"specific methods for medical text classification\", \"results or comparisons in medical text classification\"]\n    },\n    {\n      \"sub_question_index\": 2,\n      \"decision\": \"insufficient\",\n      \"reason\": \"The chunks discuss mild cognitive impairment (MCI) and NLP techniques but do not provide specific techniques using text-to-text transfer learning for classifying MCI from discharge summaries. The evidence is related to MCI detection but does not address the specific method of text-to-text transfer learning.\",\n      \"missing_evidence\": [\"specific techniques using text-to-text transfer learning\", \"application to discharge summaries\"]\n    }\n  ],\n  \"overall_decision\": \"insufficient\"\n}",
+      "content_chars": 1615,
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 332,
+        "prompt_tokens": 2587,
+        "total_tokens": 2919,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": null,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": null,
+          "image_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost": 0.00112332,
+        "is_byok": false,
+        "cost_details": {
+          "upstream_inference_cost": 0.00112332,
+          "upstream_inference_prompt_cost": 0.00082784,
+          "upstream_inference_completions_cost": 0.00029548
+        }
+      },
+      "model": "deepseek/deepseek-chat",
+      "secs": 25.6
+    },
+    {
+      "qid": "Q081",
+      "node": "critic",
+      "tag": "shadow_5x1500",
+      "prompt_chars": 21558,
+      "content": "```json\n{\n  \"results\": [\n    {\n      \"sub_question_index\": 0,\n      \"decision\": \"sufficient\",\n      \"reason\": \"Chunk 1 and Chunk 2 provide direct evidence about the text-to-text transfer learning paradigm, specifically describing the T5 model's approach of recasting all NLP tasks into a text-to-text format and comparing it with other transfer learning techniques.\",\n      \"missing_evidence\": []\n    },\n    {\n      \"sub_question_index\": 1,\n      \"decision\": \"sufficient\",\n      \"reason\": \"Chunk 1, Chunk 2, and Chunk 3 provide direct evidence of how large language models like PubMedBERT and Umberto have been fine-tuned for medical text classification tasks, including specific methodologies and applications.\",\n      \"missing_evidence\": []\n    },\n    {\n      \"sub_question_index\": 2,\n      \"decision\": \"insufficient\",\n      \"reason\": \"No chunks provide direct evidence of specific techniques using text-to-text transfer learning for classifying mild cognitive impairment from discharge summaries. The chunks discuss NLP techniques and MCI detection but not the specific text-to-text transfer learning approach.\",\n      \"missing_evidence\": [\"text-to-text transfer learning techniques for MCI classification\", \"specific methods applied to discharge summaries\"]\n    }\n  ],\n  \"overall_decision\": \"insufficient\"\n}\n```",
+      "content_chars": 1315,
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 286,
+        "prompt_tokens": 4711,
+        "total_tokens": 4997,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": null,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": null,
+          "image_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost": 0.0015068196,
+        "is_byok": false,
+        "cost_details": {
+          "upstream_inference_cost": 0.0015068196,
+          "upstream_inference_prompt_cost": 0.0012126114,
+          "upstream_inference_completions_cost": 0.0002942082
+        }
+      },
+      "model": "deepseek/deepseek-chat",
+      "secs": 7.2
+    },
+    {
+      "qid": "Q081",
+      "node": "critic",
+      "tag": "baseline",
+      "prompt_chars": 14377,
+      "content": "```json\n{\n  \"results\": [\n    {\n      \"sub_question_index\": 0,\n      \"decision\": \"sufficient\",\n      \"reason\": \"Chunk 1 provides direct evidence by describing the Text-to-Text-Transfer-Transformer (T5) paradigm, which recasts all NLP tasks into a single text-to-text format, differentiating it from other transfer learning approaches by its unified format.\",\n      \"missing_evidence\": []\n    },\n    {\n      \"sub_question_index\": 1,\n      \"decision\": \"sufficient\",\n      \"reason\": \"Chunk 1 and Chunk 2 both provide direct evidence of adapting large language models for medical text classification. Chunk 1 discusses fine-tuning PubMedBERT for clinical term descriptions, and Chunk 2 examines the performance of PLMs like BERT, BioBERT, and ClinicalBERT on clinical information extraction tasks.\",\n      \"missing_evidence\": []\n    },\n    {\n      \"sub_question_index\": 2,\n      \"decision\": \"insufficient\",\n      \"reason\": \"The chunks provided do not directly address the use of text-to-text transfer learning for classifying mild cognitive impairment from discharge summaries. Chunk 1 discusses the challenge of identifying MCI from clinical text but does not mention text-to-text transfer learning. Chunk 2 describes a Transformer-based framework for MCI detection but does not specify the use of text-to-text transfer learning techniques.\",\n      \"missing_evidence\": [\"text-to-text transfer learning techniques for MCI classification\", \"application of T5 or similar models to discharge summaries\"]\n    }\n  ],\n  \"overall_decision\": \"insufficient\"\n}\n```",
+      "content_chars": 1549,
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 340,
+        "prompt_tokens": 3521,
+        "total_tokens": 3861,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": null,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": null,
+          "image_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost": 0.0012560634,
+        "is_byok": false,
+        "cost_details": {
+          "upstream_inference_cost": 0.0012560634,
+          "upstream_inference_prompt_cost": 0.0009063054,
+          "upstream_inference_completions_cost": 0.000349758
+        }
+      },
+      "model": "deepseek/deepseek-chat",
+      "secs": 5.7
+    },
+    {
+      "qid": "Q081",
+      "node": "critic",
+      "tag": "shadow_5x1500",
+      "prompt_chars": 26623,
+      "content": "```json\n{\n  \"results\": [\n    {\n      \"sub_question_index\": 0,\n      \"decision\": \"sufficient\",\n      \"reason\": \"Chunk 1 provides direct evidence by explaining the Text-to-Text-Transfer-Transformer (T5) paradigm, which recasts all NLP tasks into a text-to-text format. This directly addresses the core claim of the sub-question.\",\n      \"missing_evidence\": []\n    },\n    {\n      \"sub_question_index\": 1,\n      \"decision\": \"sufficient\",\n      \"reason\": \"Chunk 1 provides direct evidence by describing the fine-tuning of PubMedBERT for medical text classification tasks, specifically for clinical term descriptions. This directly addresses the core claim of the sub-question.\",\n      \"missing_evidence\": []\n    },\n    {\n      \"sub_question_index\": 2,\n      \"decision\": \"insufficient\",\n      \"reason\": \"No chunk provides direct evidence of specific techniques used to classify mild cognitive impairment from discharge summaries using text-to-text transfer learning. The chunks discuss general NLP tools and Transformer-based modules but do not specifically address text-to-text transfer learning for this task.\",\n      \"missing_evidence\": [\"specific text-to-text transfer learning techniques\", \"application to mild cognitive impairment classification\"]\n    }\n  ],\n  \"overall_decision\": \"insufficient\"\n}\n```",
+      "content_chars": 1301,
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 279,
+        "prompt_tokens": 6015,
+        "total_tokens": 6294,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": null,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": null,
+          "image_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost": 0.00217311,
+        "is_byok": false,
+        "cost_details": {
+          "upstream_inference_cost": 0.00217311,
+          "upstream_inference_prompt_cost": 0.0019248,
+          "upstream_inference_completions_cost": 0.00024831
+        }
+      },
+      "model": "deepseek/deepseek-chat",
+      "secs": 18.2
+    },
+    {
+      "qid": "Q081",
+      "node": "critic",
+      "tag": "baseline",
+      "prompt_chars": 15040,
+      "error": "RateLimitError(\"Error code: 429 - {'error': {'message': 'Provider returned error', 'code': 429, 'metadata': {'raw': 'deepseek/deepseek-chat is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/workspaces/default/byok', 'provider_name': 'StreamLake', 'is_byok': False, 'limit_source': 'upstream_provider_shared_pool', 'remedy_hint': 'Retry shortly, add your own provider key to use your own limits (https://openrouter.ai/workspaces/default/byok), or route to another provider with provider routing: https://openrouter.ai/docs/features/provider-routing.', 'previous_errors': [{'code': 429, 'message': 'Provider returned error', 'provider_name': 'DeepInfra', 'raw': 'deepseek/deepseek-chat is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/workspaces/default/byok'}]}}, 'user_id': '<redacted>'}\")"
+    },
+    {
+      "qid": "Q081",
+      "node": "critic",
+      "tag": "baseline",
+      "prompt_chars": 15120,
+      "error": "RateLimitError(\"Error code: 429 - {'error': {'message': 'Provider returned error', 'code': 429, 'metadata': {'raw': 'deepseek/deepseek-chat is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/workspaces/default/byok', 'provider_name': 'StreamLake', 'is_byok': False, 'limit_source': 'upstream_provider_shared_pool', 'remedy_hint': 'Retry shortly, add your own provider key to use your own limits (https://openrouter.ai/workspaces/default/byok), or route to another provider with provider routing: https://openrouter.ai/docs/features/provider-routing.', 'previous_errors': [{'code': 429, 'message': 'Provider returned error', 'provider_name': 'DeepInfra', 'raw': 'deepseek/deepseek-chat is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/workspaces/default/byok'}]}}, 'user_id': '<redacted>'}\")"
+    },
+    {
+      "qid": "Q081",
+      "node": "critic",
+      "tag": "shadow_5x1500",
+      "prompt_chars": 26663,
+      "error": "RateLimitError(\"Error code: 429 - {'error': {'message': 'Provider returned error', 'code': 429, 'metadata': {'raw': 'deepseek/deepseek-chat is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/workspaces/default/byok', 'provider_name': 'StreamLake', 'is_byok': False, 'limit_source': 'upstream_provider_shared_pool', 'remedy_hint': 'Retry shortly, add your own provider key to use your own limits (https://openrouter.ai/workspaces/default/byok), or route to another provider with provider routing: https://openrouter.ai/docs/features/provider-routing.', 'previous_errors': [{'code': 429, 'message': 'Provider returned error', 'provider_name': 'DeepInfra', 'raw': 'deepseek/deepseek-chat is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/workspaces/default/byok'}]}}, 'user_id': '<redacted>'}\")"
+    },
+    {
+      "qid": "Q081",
+      "node": "critic",
+      "tag": "shadow_5x1500",
+      "prompt_chars": 26743,
+      "content": "{\n  \"results\": [\n    {\n      \"sub_question_index\": 0,\n      \"decision\": \"sufficient\",\n      \"reason\": \"Chunk 1 provides direct evidence by explaining the T5 paradigm, which recasts all NLP tasks into a text-to-text format, distinguishing it from other transfer learning approaches.\",\n      \"missing_evidence\": []\n    },\n    {\n      \"sub_question_index\": 1,\n      \"decision\": \"insufficient\",\n      \"reason\": \"The chunks discuss general applications of language models in medical contexts but do not specifically address how large language models have been adapted for medical text classification tasks.\",\n      \"missing_evidence\": [\"specific adaptations\", \"medical text classification techniques\"]\n    },\n    {\n      \"sub_question_index\": 2,\n      \"decision\": \"insufficient\",\n      \"reason\": \"The chunks discuss general NLP applications and MCI detection but do not provide specific techniques using text-to-text transfer learning for classifying MCI from discharge summaries.\",\n      \"missing_evidence\": [\"specific text-to-text transfer learning techniques\", \"MCI classification from discharge summaries\"]\n    }\n  ],\n  \"overall_decision\": \"insufficient\"\n}",
+      "content_chars": 1155,
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 243,
+        "prompt_tokens": 6069,
+        "total_tokens": 6312,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": null,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": null,
+          "image_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost": 0.00215835,
+        "is_byok": false,
+        "cost_details": {
+          "upstream_inference_cost": 0.00215835,
+          "upstream_inference_prompt_cost": 0.00194208,
+          "upstream_inference_completions_cost": 0.00021627
+        }
+      },
+      "model": "deepseek/deepseek-chat",
+      "secs": 25.4
+    },
+    {
+      "qid": "Q081",
+      "node": "synthesizer",
+      "tag": "main",
+      "prompt_chars": 17364,
+      "content": "{\n  \"answer\": \"The text-to-text transfer learning paradigm, exemplified by the Text-to-Text-Transfer-Transformer (T5), reframes all natural language processing tasks into a unified format where both input and output are text strings [2212.05702]. This approach, as described in the foundational T5 work, involves pre-training on a large corpus by introducing noise to input-output pairs and then fine-tuning on specific tasks [1910.10683]. The T5 model, with its unsupervised pre-training corpus of roughly 750 GB and a variant containing 11 billion parameters, achieved state-of-the-art results on benchmarks like GLUE and SuperGLUE, demonstrating the importance of model capacity in transfer learning [2007.16008]. Transfer learning has become widespread in NLP, with common practices including fine-tuning pre-trained models like BERT on domain-specific datasets [2201.01997]. In the medical domain, large language models have been adapted for text classification through techniques such as fine-tuning pre-trained models like PubMedBERT on clinical data using masked-language modeling [2211.17121]. Models like BERT have been fine-tuned on medical documents for tasks like clustering sentences from discharge summaries [2501.14701]. Active learning and LLM-based approaches have been proposed to enhance medical information extraction without extensive model parameter tuning [2312.02296]. For classifying mild cognitive impairment (MCI) from discharge summaries, large language models have been applied to analyze clinical narratives, offering scalability and speed for early detection [2312.14184]. Frameworks using Transformer-based modules, such as Sentence Embedding and Sentence Cross Attention, have been developed to capture linguistic features from transcripts for MCI classification [2402.01690]. Retrieval-based models incorporating similarity weighting and attention mechanisms have shown improved performance in dementia classification tasks [2504.09354]. Transfer learning has also been extended to entity modifier classification in clinical texts, using multi-task training with distinct classification heads to outperform existing benchmarks [2401.15222]. Additionally, recurrent architectures like GRU have been employed to capture temporal information from patient features in clinical notes [2011.12349].\",\n  \"citations\": [\n    \"2212.05702\",\n    \"1910.10683\",\n    \"2007.16008\",\n    \"2201.01997\",\n    \"2211.17121\",\n    \"2501.14701\",\n    \"2312.02296\",\n    \"2312.14184\",\n    \"2402.01690\",\n    \"2504.09354\",\n    \"2401.15222\",\n    \"2011.12349\"\n  ]\n}",
+      "content_chars": 2567,
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 544,
+        "prompt_tokens": 3742,
+        "total_tokens": 4286,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": null,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": null,
+          "image_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost": 0.00054152,
+        "is_byok": false,
+        "cost_details": {
+          "upstream_inference_cost": 0.00054152,
+          "upstream_inference_prompt_cost": 0.00044904,
+          "upstream_inference_completions_cost": 9.248e-05
+        }
+      },
+      "model": "deepseek/deepseek-v4-flash",
+      "secs": 2.8
+    }
+  ]
+}

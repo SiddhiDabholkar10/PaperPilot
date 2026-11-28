@@ -1,18 +1,13 @@
-import sys
 import json
 import time
 import sqlite3
-from pathlib import Path
 
-BASE_DIR = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(BASE_DIR / "src" / "agents"))
-sys.path.insert(0, str(BASE_DIR / "src" / "retrieval"))
-
-from graph import run_agent
+from src.config import DB_PATH, EVAL_DIR, GOLD_QUESTIONS_FILE, GOLD_QUESTIONS_EXPANDED_FILE
+from src.agents.graph import run_agent
 
 # ── Corpus inventory ──────────────────────────────────────────────────────────
 def load_corpus_ids() -> set[str]:
-    db_path = BASE_DIR / "data" / "paperpilot.db"
+    db_path = DB_PATH
     conn = sqlite3.connect(db_path)
     cursor = conn.cursor()
     cursor.execute("SELECT arxiv_id FROM papers")
@@ -24,8 +19,8 @@ corpus_ids = load_corpus_ids()
 print(f"Corpus size: {len(corpus_ids)} papers")
 
 # ── Gold questions ─────────────────────────────────────────────────────────────
-expanded_path = BASE_DIR / "eval" / "gold_questions_expanded.json"
-original_path = BASE_DIR / "eval" / "gold_questions.json"
+expanded_path = GOLD_QUESTIONS_EXPANDED_FILE
+original_path = GOLD_QUESTIONS_FILE
 
 if expanded_path.exists():
     gold_path = expanded_path
@@ -41,7 +36,7 @@ def get_query(item: dict) -> str:
     return item.get("question") or item.get("query", "")
 
 # ── Resume from existing results ───────────────────────────────────────────────
-out_path = BASE_DIR / "eval" / "agent_eval_results.json"
+out_path = EVAL_DIR / "agent_eval_results.json"
 completed_ids = set()
 
 passed = 0

@@ -12,6 +12,7 @@ Model: cross-encoder/ms-marco-MiniLM-L-6-v2
 import torch
 from pathlib import Path
 from transformers import AutoTokenizer, AutoModelForSequenceClassification
+from src.config import get_device
 
 MODEL_NAME = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 MAX_LENGTH = 512
@@ -28,7 +29,7 @@ class CrossEncoderReranker:
 
     def __init__(self, model_name: str = MODEL_NAME, device: str = None):
         if device is None:
-            self.device = "cuda" if torch.cuda.is_available() else "cpu"
+            self.device = get_device()
         else:
             self.device = device
 

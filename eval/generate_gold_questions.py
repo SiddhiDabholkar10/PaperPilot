@@ -1,22 +1,16 @@
-import os
-import sys
 import json
 import time
 import sqlite3
 import random
 from pathlib import Path
-from dotenv import load_dotenv
 from langchain_openai import ChatOpenAI
 from langchain_core.messages import SystemMessage, HumanMessage
 
-BASE_DIR = Path(__file__).resolve().parent.parent
-load_dotenv(BASE_DIR / ".env")
-
-sys.path.insert(0, str(BASE_DIR / "src" / "agents"))
-from agent_utils import parse_json_robust
-
-OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
-DB_PATH = BASE_DIR / "data" / "paperpilot.db"
+from src.config import (
+    DB_PATH, GOLD_QUESTIONS_EXPANDED_FILE,
+    OPENROUTER_API_KEY, OPENROUTER_BASE_URL, GOLD_GENERATOR_MODEL,
+)
+from src.agents.agent_utils import parse_json_robust
 
 # Target question counts per type
 QUESTION_TARGETS = {
@@ -282,12 +276,12 @@ def generate_gold_questions(
         raise ValueError("OPENROUTER_API_KEY not found in .env")
 
     if output_path is None:
-        output_path = BASE_DIR / "eval" / "gold_questions_expanded.json"
+        output_path = GOLD_QUESTIONS_EXPANDED_FILE
 
     llm = ChatOpenAI(
         api_key=OPENROUTER_API_KEY,
-        base_url="https://openrouter.ai/api/v1",
-        model="deepseek/deepseek-v4-flash",
+        base_url=OPENROUTER_BASE_URL,
+        model=GOLD_GENERATOR_MODEL,
         temperature=0.7,  # more diversity in questions
         max_tokens=512
     )

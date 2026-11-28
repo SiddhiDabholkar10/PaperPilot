@@ -1,16 +1,13 @@
 import json
 import pickle
 import sqlite3
-import os
 import numpy as np
-from pathlib import Path
 from sentence_transformers import SentenceTransformer
 from pinecone import Pinecone
-from dotenv import load_dotenv
-import torch
-
-BASE_DIR = Path(__file__).resolve().parent.parent
-load_dotenv(BASE_DIR / ".env")
+from src.config import (
+    INDEX_DIR, DB_PATH, PINECONE_API_KEY, PINECONE_INDEX,
+    EMBED_MODEL, BGE_QUERY_PREFIX, get_device,
+)
 
 print("=" * 60)
 print("Retrieval Stack Sanity Check")
@@ -18,22 +15,22 @@ print("=" * 60)
 
 # --- 1. Load BM25 ---
 print("\n[1] BM25 Index")
-with open(BASE_DIR / "data/index/bm25_index.pkl", "rb") as f:
+with open(INDEX_DIR / "bm25_index.pkl", "rb") as f:
     bm25 = pickle.load(f)
-with open(BASE_DIR / "data/index/bm25_chunk_ids.json", encoding="utf-8") as f:
+with open(INDEX_DIR / "bm25_chunk_ids.json", encoding="utf-8") as f:
     bm25_chunk_ids = json.load(f)
 print(f"  Loaded: {len(bm25_chunk_ids)} documents")
 
 # --- 2. Load Pinecone ---
 print("\n[2] Pinecone")
-pc = Pinecone(api_key=os.getenv("PINECONE_API_KEY"))
-index = pc.Index(os.getenv("PINECONE_INDEX_NAME", "paperpilot"))
+pc = Pinecone(api_key=PINECONE_API_KEY)
+index = pc.Index(PINECONE_INDEX)
 stats = index.describe_index_stats()
 print(f"  Vectors: {stats.total_vector_count}")
 
 # --- 3. Load SQLite ---
 print("\n[3] SQLite")
-conn = sqlite3.connect(BASE_DIR / "data/paperpilot.db")
+conn = sqlite3.connect(DB_PATH)
 conn.row_factory = sqlite3.Row
 cursor = conn.cursor()
 cursor.execute("SELECT COUNT(*) FROM parent_chunks")
@@ -45,14 +42,14 @@ print(f"  Papers: {paper_count}")
 
 # --- 4. Load embedding model ---
 print("\n[4] Embedding Model")
-device = "cuda" if torch.cuda.is_available() else "cpu"
-model = SentenceTransformer("BAAI/bge-large-en-v1.5", device=device)
+device = get_device()
+model = SentenceTransformer(EMBED_MODEL, device=device)
 print(f"  Loaded on {device}")
 
 # --- 5. Run test query through full stack ---
 print("\n[5] Full Stack Query Test")
 query = "how does the attention mechanism work in transformers"
-bge_query = f"BGE query: {query}"
+bge_query = f"{BGE_QUERY_PREFIX}{query}"
 
 # Embed query
 query_emb = model.encode(bge_query, normalize_embeddings=True)

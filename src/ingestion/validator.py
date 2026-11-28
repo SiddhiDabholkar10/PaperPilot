@@ -4,8 +4,9 @@ from pathlib import Path
 from collections import defaultdict
 from tqdm import tqdm
 
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
-CHUNKS_DIR = BASE_DIR / "data/chunks"
+
+from src.config import CHUNKS_DIR
+
 
 
 def validate_chunks(

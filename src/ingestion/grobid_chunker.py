@@ -2,18 +2,11 @@ import json
 import re
 from pathlib import Path
 from tqdm import tqdm
-from ids import make_paper_id, make_abstract_id, make_parent_id, make_child_id
-
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
-GROBID_DIR = BASE_DIR / "data/processed/grobid"
-CHUNKS_DIR = BASE_DIR / "data/chunks"
-METADATA_FILE = BASE_DIR / "data/raw/papers_metadata.json"
-
-# Parent chunk — larger, given to synthesizer for context
-PARENT_CHUNK_SIZE = 1500  # chars
-# Child chunk — smaller, used for retrieval matching
-CHILD_CHUNK_SIZE = 400    # chars
-CHUNK_OVERLAP = 50        # chars
+from src.config import (
+    GROBID_DIR, CHUNKS_DIR, METADATA_FILE,
+    PARENT_CHUNK_SIZE, CHILD_CHUNK_SIZE, CHUNK_OVERLAP,
+)
+from src.ingestion.ids import make_paper_id, make_abstract_id, make_parent_id, make_child_id
 
 
 def clean_section_text(text: str) -> str:

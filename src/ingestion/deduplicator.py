@@ -2,8 +2,7 @@ import json
 import re
 from pathlib import Path
 from tqdm import tqdm
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
-METADATA_FILE = BASE_DIR / "data/raw/papers_metadata.json"
+from src.config import METADATA_FILE
 
 
 def normalize_title(title: str) -> str:

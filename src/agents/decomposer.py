@@ -1,23 +1,11 @@
-import os
-import json
-import sys
 import time
-from pathlib import Path
-from dotenv import load_dotenv
-from llm_client import get_llm
-
 
 from langchain_core.messages import SystemMessage, HumanMessage
 
-from agent_utils import parse_json_robust
-
-
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
-load_dotenv(BASE_DIR / ".env")
-
-sys.path.insert(0, str(BASE_DIR / "src" / "agents"))
-from schemas import DecomposerOutput
-from state import AgentState
+from src.agents.llm_client import get_llm
+from src.agents.agent_utils import parse_json_robust
+from src.agents.schemas import DecomposerOutput
+from src.agents.state import AgentState
 
 
 

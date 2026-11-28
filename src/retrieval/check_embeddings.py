@@ -2,9 +2,9 @@ import json
 import numpy as np
 from pathlib import Path
 
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
-EMBEDDINGS_DIR = BASE_DIR / "data/embeddings"
-CHUNKS_DIR = BASE_DIR / "data/chunks"
+
+from src.config import EMBEDDINGS_DIR, CHUNKS_DIR, EMBED_MODEL, BGE_QUERY_PREFIX, get_device
+
 
 print("=== Embedding Sanity Check ===\n")
 
@@ -90,15 +90,11 @@ print(f"  Same > Different: {same_sim > diff_sim if len(same_paper_chunks) >= 2 
 # 6. Query similarity test
 print("\n=== Query Similarity Test ===")
 from sentence_transformers import SentenceTransformer
-import torch
 
-model = SentenceTransformer(
-    "BAAI/bge-large-en-v1.5",
-    device="cuda" if torch.cuda.is_available() else "cpu"
-)
+model = SentenceTransformer(EMBED_MODEL, device=get_device())
 
 # BGE uses a query prefix for queries
-query = "BGE query: what is the attention mechanism in transformers?"
+query = f"{BGE_QUERY_PREFIX}what is the attention mechanism in transformers?"
 query_emb = model.encode(query, normalize_embeddings=True)
 
 # Find top 3 most similar child chunks

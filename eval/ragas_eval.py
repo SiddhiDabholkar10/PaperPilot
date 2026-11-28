@@ -9,13 +9,10 @@ warnings.filterwarnings("ignore")
 # ── CRITICAL: set before any ragas import ─────────────────────────────────────
 os.environ.setdefault("OPENAI_API_KEY", "dummy-not-used")
 
-from pathlib import Path
-from dotenv import load_dotenv
-
-BASE_DIR = Path(__file__).resolve().parent.parent
-load_dotenv(BASE_DIR / ".env")
-
-sys.path.insert(0, str(BASE_DIR / "src" / "agents"))
+from src.config import (
+    DB_PATH, EVAL_DIR, EMBED_MODEL,
+    OPENROUTER_API_KEY, OPENROUTER_BASE_URL, EVAL_JUDGE_MODEL,
+)
 
 # ── RAGAS 0.1.21 imports ───────────────────────────────────────────────────────
 from datasets import Dataset
@@ -28,10 +25,9 @@ from langchain_openai import ChatOpenAI
 from langchain_community.embeddings import HuggingFaceEmbeddings
 from ragas.llms import LangchainLLMWrapper
 
-OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
 
 # ── Load agent eval results ────────────────────────────────────────────────────
-results_path = BASE_DIR / "eval" / "agent_eval_results.json"
+results_path = EVAL_DIR / "agent_eval_results.json"
 with open(results_path) as f:
     agent_results = json.load(f)
 
@@ -41,7 +37,7 @@ print(f"Loaded {len(agent_results)} agent eval results")
 def load_chunk_texts(arxiv_ids: list[str]) -> list[str]:
     if not arxiv_ids:
         return []
-    db_path = BASE_DIR / "data" / "paperpilot.db"
+    db_path = DB_PATH
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
     cursor = conn.cursor()
@@ -105,8 +101,8 @@ print("Configuring RAGAS evaluator LLM (DeepSeek V3 via OpenRouter)...")
 
 llm = ChatOpenAI(
     api_key=OPENROUTER_API_KEY,
-    base_url="https://openrouter.ai/api/v1",
-    model="deepseek/deepseek-chat",
+    base_url=OPENROUTER_BASE_URL,
+    model=EVAL_JUDGE_MODEL,
     temperature=0.0,
     max_tokens=1024
 )
@@ -115,7 +111,7 @@ ragas_llm = LangchainLLMWrapper(llm)
 # ── Configure embeddings (BGE — no OpenAI needed) ─────────────────────────────
 print("Loading BGE embeddings for answer_relevancy...")
 ragas_embeddings = HuggingFaceEmbeddings(
-    model_name="BAAI/bge-large-en-v1.5",
+    model_name=EMBED_MODEL,
     model_kwargs={"device": "cuda"},
     encode_kwargs={"normalize_embeddings": True}
 )
@@ -170,7 +166,7 @@ for batch_start in range(0, len(questions), BATCH_SIZE):
                 print(f"  {qid}: faithful={faith_val:.2f}  relevancy={rel_val:.2f}")
 
         # Save incrementally
-        out_path = BASE_DIR / "eval" / "ragas_eval_results.json"
+        out_path = EVAL_DIR / "ragas_eval_results.json"
         with open(out_path, "w") as f:
             json.dump(all_ragas_results, f, indent=2)
 
@@ -187,7 +183,7 @@ for batch_start in range(0, len(questions), BATCH_SIZE):
             })
 
 # ── Final save ─────────────────────────────────────────────────────────────────
-out_path = BASE_DIR / "eval" / "ragas_eval_results.json"
+out_path = EVAL_DIR / "ragas_eval_results.json"
 with open(out_path, "w") as f:
     json.dump(all_ragas_results, f, indent=2)
 
@@ -221,7 +217,7 @@ for r in agent_results:
     r["ragas_faithfulness"]     = ragas.get("faithfulness", None)
     r["ragas_answer_relevancy"] = ragas.get("answer_relevancy", None)
 
-merged_out = BASE_DIR / "eval" / "agent_eval_results_with_ragas.json"
+merged_out = EVAL_DIR / "agent_eval_results_with_ragas.json"
 with open(merged_out, "w") as f:
     json.dump(agent_results, f, indent=2)
 

@@ -6,10 +6,9 @@ from pathlib import Path
 from tqdm import tqdm
 
 
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
-GROBID_URL = "http://localhost:8070"
-PDF_DIR = BASE_DIR / "data/raw/pdfs"
-PROCESSED_DIR = BASE_DIR / "data/processed/grobid"
+
+from src.config import GROBID_URL, PDF_DIR, GROBID_DIR as PROCESSED_DIR
+
 
 
 # TEI XML namespaces used by Grobid

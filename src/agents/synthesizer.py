@@ -1,25 +1,12 @@
-import os
-import sys
-import json
 import time
-from pathlib import Path
-from dotenv import load_dotenv
-from llm_client import get_llm
+
 from langchain_core.messages import SystemMessage, HumanMessage
-from langchain_openai import ChatOpenAI
 
-from agent_utils import handle_rate_limit, parse_json_robust
-
-
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
-load_dotenv(BASE_DIR / ".env")
-
-sys.path.insert(0, str(BASE_DIR / "src" / "agents"))
-
-from schemas import SynthesizerOutput
-from state import AgentState
-
-OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
+from src.agents.llm_client import get_llm
+from src.agents.agent_utils import handle_rate_limit, parse_json_robust
+from src.agents.schemas import SynthesizerOutput
+from src.agents.state import AgentState
+from src.config import OPENROUTER_API_KEY
 
 # Max chars per chunk passed to synthesizer
 MAX_CHUNK_CHARS = 800
@@ -345,10 +332,10 @@ def run_synthesizer(state: AgentState) -> AgentState:
 
 
 if __name__ == "__main__":
-    from decomposer import run_decomposer
-    from retriever_node import run_retriever_node
-    from critic import run_critic
-    from reformulator import run_reformulator
+    from src.agents.decomposer import run_decomposer
+    from src.agents.retriever_node import run_retriever_node
+    from src.agents.critic import run_critic
+    from src.agents.reformulator import run_reformulator
 
     test_queries = [
         # Q002 - should have sufficient evidence

@@ -1,23 +1,13 @@
-import os
-import sys
-from pathlib import Path
-from dotenv import load_dotenv
 from typing import Literal
 from langgraph.graph import StateGraph, END
 
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
-load_dotenv(BASE_DIR / ".env")
-
-sys.path.insert(0, str(BASE_DIR / "src" / "agents"))
-sys.path.insert(0, str(BASE_DIR / "src" / "retrieval"))
-
-from state import AgentState
-from decomposer import run_decomposer
-from retriever_node import run_retriever_node
-from critic import run_critic
-from reformulator import run_reformulator
-from synthesizer import run_synthesizer
-from verifier import run_verifier
+from src.agents.state import AgentState
+from src.agents.decomposer import run_decomposer
+from src.agents.retriever_node import run_retriever_node
+from src.agents.critic import run_critic
+from src.agents.reformulator import run_reformulator
+from src.agents.synthesizer import run_synthesizer
+from src.agents.verifier import run_verifier
 
 # Module-level default — overridden by state["max_iterations"] at runtime
 MAX_ITERATIONS = 2

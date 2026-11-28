@@ -3,15 +3,8 @@ import json
 import fitz  # PyMuPDF
 from pathlib import Path
 from tqdm import tqdm
-from ids import make_paper_id, make_abstract_id, make_parent_id, make_child_id
-
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
-PYMUPDF_DIR = BASE_DIR / "data/processed/pymupdf"
-PDF_DIR = BASE_DIR / "data/raw/pdfs"
-
-PARENT_CHUNK_SIZE = 1500
-CHILD_CHUNK_SIZE = 400
-CHUNK_OVERLAP = 50
+from src.config import PDF_DIR, METADATA_FILE, PARENT_CHUNK_SIZE, CHILD_CHUNK_SIZE, CHUNK_OVERLAP
+from src.ingestion.ids import make_paper_id, make_abstract_id, make_parent_id, make_child_id
 
 # Section header patterns common in ML papers
 SECTION_PATTERN = re.compile(
@@ -287,16 +280,12 @@ def run_pymupdf_fallback(
 
 if __name__ == "__main__":
     # Test on one paper directly
-    from pathlib import Path
-    import json
-
-    metadata_file = Path("../../data/raw/papers_metadata.json")
-    with open(metadata_file) as f:
+    with open(METADATA_FILE, encoding="utf-8") as f:
         all_meta = json.load(f)
     metadata_map = {p["arxiv_id"]: p for p in all_meta}
 
     # Pick the first available PDF
-    pdf_files = sorted(Path("../../data/raw/pdfs").glob("*.pdf"))
+    pdf_files = sorted(PDF_DIR.glob("*.pdf"))
     if pdf_files:
         test_pdf = pdf_files[0]
         arxiv_id = test_pdf.stem

@@ -1,13 +1,12 @@
 # check_internal_refs.py
 import json
-from pathlib import Path
 
-BASE_DIR = Path(__file__).resolve().parent
+from src.config import REFERENCES_FILE, METADATA_FILE
 
-with open(BASE_DIR / "data/raw/paper_references.json", encoding="utf-8") as f:
+with open(REFERENCES_FILE, encoding="utf-8") as f:
     refs = json.load(f)
 
-with open(BASE_DIR / "data/raw/papers_metadata.json", encoding="utf-8") as f:
+with open(METADATA_FILE, encoding="utf-8") as f:
     papers = json.load(f)
 
 corpus_ids = {p["arxiv_id"] for p in papers}

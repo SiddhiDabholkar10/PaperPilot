@@ -1,14 +1,9 @@
 # verify_pinecone.py
-import os
 from pinecone import Pinecone
-from dotenv import load_dotenv
-from pathlib import Path
+from src.config import PINECONE_API_KEY, PINECONE_INDEX, EMBED_MODEL, BGE_QUERY_PREFIX, get_device
 
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
-load_dotenv(BASE_DIR / ".env")
-
-pc = Pinecone(api_key=os.getenv("PINECONE_API_KEY"))
-index = pc.Index(os.getenv("PINECONE_INDEX_NAME", "paperpilot"))
+pc = Pinecone(api_key=PINECONE_API_KEY)
+index = pc.Index(PINECONE_INDEX)
 
 stats = index.describe_index_stats()
 print(f"Total vectors: {stats.total_vector_count}")
@@ -16,16 +11,11 @@ print(f"Dimension: {stats.dimension}")
 print(f"Index fullness: {stats.index_fullness}")
 
 # Test a sample query
-import json
 from sentence_transformers import SentenceTransformer
-import torch
 
-model = SentenceTransformer(
-    "BAAI/bge-large-en-v1.5",
-    device="cuda" if torch.cuda.is_available() else "cpu"
-)
+model = SentenceTransformer(EMBED_MODEL, device=get_device())
 
-query = "BGE query: what is the attention mechanism in transformers?"
+query = f"{BGE_QUERY_PREFIX}what is the attention mechanism in transformers?"
 query_emb = model.encode(query, normalize_embeddings=True).tolist()
 
 results = index.query(

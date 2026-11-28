@@ -1,0 +1,634 @@
+# PaperPilot v2 Plan
+
+This plan fixes PaperPilot **in pipeline order**: foundation → ingestion → indexing → retrieval → agent → evaluation → serving → engineering → stale artifacts and docs. Each phase builds on the output of the one before it. Each phase ends with a **checkpoint** that has to pass before the next phase starts.
+
+Where a fix depends on a measurement, the plan says so. See [Experiment results](#experiment-results) at the bottom.
+
+**Legend:** 🔴 critical (distorts results) · 🟠 bug / logic error · 🟡 cleanup · 🟢 new capability
+
+---
+
+## Working rules (apply to every phase)
+
+1. **Measure before and after.** Keep the v1 numbers. Every change is judged against them, not against a feeling.
+2. **Write the unit test together with the fix.** Don't save all the tests for the end.
+3. **Keep v1 runnable until v2 beats it.** Build into new outputs (a new Pinecone index, a new DB file) instead of overwriting. Where a step must write to the same paths (`data/chunks`, `data/index`), make sure a checksummed snapshot exists first (`python -m scripts.artifacts snapshot`). The v1 snapshot was made in 0.6.
+4. **Leave docs and reports for Phase 8.** Phases 0–7 change code and data. Phase 8 updates everything that describes them.
+
+## Phase overview
+
+| Phase | Name | Why it comes here | Checkpoint |
+|---|---|---|---|
+| 0 | Foundation | Nothing can be measured or rebuilt reliably until the project installs and runs cleanly | Fresh install runs; v1 baseline frozen |
+| 1 | Ingestion | The chunks are the raw material for everything downstream | Chunk size targets met; validator 0 critical |
+| 2 | Indexing | New chunks need new embeddings, vectors and BM25 | v2 index fully built; counts match |
+| 3 | Retrieval | Search quality is fixed on the new index | Retrieval recall ≥ v1 on both gold sets |
+| 4 | Agent | Answer quality depends on good retrieval | Synthesis failures ≈ 0, citation precision up |
+| 5 | Evaluation | Full, trustworthy measurement of the fixed system; the **model-switch gate (5.0)** opens here | Models chosen; valid RAGAS; ablations done |
+| 6 | Serving | The UI shows what the agent really does | Real streaming; UI shows verification |
+| 7 | Engineering | Lock it in: one-command runs, CI, Docker | CI green; `docker compose up` works |
+| 8 | Stale artifacts and docs | Describe the final system once, accurately | Every listed artifact refreshed |
+| 9 | Corpus growth (after v2) | Add papers only once the pipeline is fixed and the eval can show the effect | Recall holds or improves at each growth step |
+
+## Progress
+
+| Phase | Status | Branch | Notes |
+|---|---|---|---|
+| 0 | ✅ Done (2026-11-28); review findings fixed; not yet committed | `v2/phase-0-foundation` | Legacy files stay deleted (recoverable from tag `v1-baseline`). Trace viewer: Arize Phoenix 22.1. Review: 4 items fixed in Phase 0; 3 parts deferred with checkpoints (2.5 v2 artifact bundle, 5.1 install conflicts, 7.5 bundle hosting). Follow-up reviews: artifact tooling hardened (immutable, git-pinned versions; strict verify with a term-frequency order check; lock-reserved, recoverable publication); 29 tests pass. **Sign-off item open: commit the Phase 0 work including `data/manifests/paperpilot-v1-artifacts.json`** |
+| 1–9 | Not started | n/a | n/a |
+
+---
+
+## LLM models and budget (applies to Phases 4–5)
+
+Only Phases 4 and 5 spend OpenRouter credits. **Phases 0–3 use no LLM at all**: they run on Pinecone and the local GPU.
+
+### Which model for which agent
+
+Agents come in two kinds. **Workers** produce content: they split questions, rewrite queries and write answers. **Checkers** judge content. A checker should not be the same model family as the worker it checks, because they share blind spots and the checker tends to approve its own style of answer.
+
+| Agent | Kind | v1 model (today) | v1 `max_tokens` | v2 target (decided at the model-switch gate, 5.0) | Reason |
+|---|---|---|---|---|---|
+| Decomposer | Worker | `deepseek-chat` (V3) | 512 | → `deepseek-v4-flash` | Simple JSON task; Flash is much cheaper |
+| Reformulator | Worker | V3 | 512 | → V4 Flash | Simple rewrite task |
+| Synthesizer | Worker | V4 Flash | 800 | Stay on V4 Flash, with the 4.3 fix | Already Flash; only the token and reasoning handling was broken |
+| Critic | Checker of *retrieved evidence* | V3 | 1024 | Keep V3 at first; try Flash last and on its own | It judges retrieved text, not its own writing, so self-bias matters less. It is the most expensive agent (3 calls per question), so it's the biggest saving. But its decisions control the loop, so test it in isolation |
+| Verifier | Checker of the *synthesizer's writing* | V3 | 1500 | → a cheap model from a **different family** | It checks DeepSeek's writing, so it shouldn't be DeepSeek |
+| Eval judge (RAGAS) | Checker (eval only) | V3 | 1024 | → a **different family**, ideally a stronger model | Grades the whole system, so it must be independent |
+| Gold-question generator | Eval only | V4 Flash | 512 | Different family from the answering model, if questions are regenerated | Avoids testing a model on questions it wrote |
+
+The specific "different family" models get chosen at the gate, after checking current OpenRouter prices. They aren't hardcoded now.
+
+### Which agents to keep at all
+
+All 5 agents stay through the v2 fixes. Whether each one is **worth its cost** is decided by measurement in the 5.4 ablations:
+
+| Agent(s) | Ablation that decides it | Keep it if… |
+|---|---|---|
+| Decomposer | Decomposition on vs off | Recall or precision on multi-hop questions drops when it's off |
+| Critic + reformulator (the loop) | Max iterations 0 vs 1 vs 2 | Extra iterations measurably improve answers. If 0 iterations is as good, drop the loop |
+| Verifier | Planted-fake-claim test (4.7) and verifier on vs off | It catches real unsupported claims. Otherwise it's cost and latency with no benefit |
+
+**Rule:** an agent stays only if removing it costs more quality than the run-to-run noise.
+
+### Budget
+
+- **Balance:** $4.86. There is a dedicated project key with a **$3 cap** and no auto top-up.
+- **Measured cost (probe, 2026-11-28):** ≈ **$0.007 per question**. Of that, the critic costs $0.0028 (3 calls), the synthesizer $0.0005, and the decomposer, reformulator and verifier together about $0.003 (estimated).
+
+| Stage | Questions × runs | Estimated cost |
+|---|---|---|
+| Phases 0–3 | n/a | **$0** |
+| Phase 4 development | 10-question dev set, many runs, cached | ~$1.00 |
+| Checkpoint 4 | 100 questions × 1 | ~$0.70 |
+| Model-switch gate (5.0) | 30 questions × 1–2 | ~$0.20–0.40 |
+| Phase 5: RAGAS + ablations | 30-question subsets | ~$1.50–2.00 |
+| **Total** | n/a | **≈ $3.50–4.00** |
+
+The $3 cap will probably trip during Phase 5. That's intended: it is a tripwire, not the budget. When it trips, review what was spent, then raise the cap to about $4.50.
+
+**Rules for keeping costs down:**
+1. Iterate on a fixed **10-question dev set**. Run all 100 questions only at checkpoints.
+2. Turn on LangChain's LLM response cache during development, so re-running unchanged steps costs $0.
+3. Run RAGAS and ablations on a **30-question subset**.
+4. Log the cost of every call (4.8) so spending is visible per run.
+5. The Phase 4 fixes reduce cost by themselves: fewer critic loops (4.5) and no wasted synthesizer retries (4.3).
+
+---
+
+## Phase 0: Foundation
+
+Goal: anyone can install the project, run any stage, and get the same result. No pipeline behaviour changes in this phase.
+
+### 0.1 🟠 Remove the hardcoded personal email
+- **Problem:** [openalex_enricher.py:16](src/ingestion/openalex_enricher.py#L16) has a personal email in the User-Agent, and it is committed to git.
+- **Fix:** read it from `.env` (e.g. `OPENALEX_MAILTO`), or delete the file (see 1.9). It stays in the existing git history unless the history is rewritten, which is optional.
+- **Done when:** `grep` finds no email in tracked files.
+
+### 0.2 🟠 Make `requirements.txt` match the code
+- **Problem:** the code imports packages that aren't listed (`langchain-openai`, `requests`, `numpy`, `transformers`, `ragas`, `datasets`, `langchain-community`). Some listed packages are never used (`chromadb`, `anthropic`).
+- **Fix:** generate pinned versions from the working `venv` and drop the unused ones. Split into `requirements.txt` (runtime) and `requirements-eval.txt` (ragas, datasets).
+- **Done when:** a fresh venv plus `pip install -r requirements.txt` can import every module.
+
+### 0.3 🟡 One config module
+- **Problem:** paths, model names, top-k values and chunk sizes are copy-pasted across about 20 files, and some already disagree. For example, the BGE prefix string is copied into 4 files.
+- **Fix:** add `src/config.py` holding paths, `EMBED_MODEL`, `BGE_QUERY_INSTRUCTION`, chunk sizes, top-k values, the Pinecone index name and LLM model names. Every file imports from it.
+- **Done when:** none of these constants is defined in more than one place.
+
+### 0.4 🟡 Proper package imports
+- **Problem:** `sys.path.insert(...)` hacks and bare imports like `from ids import ...` mean scripts only work when run from specific folders.
+- **Fix:** use package imports (`from src.ingestion.ids import ...`) and run stages as modules (`python -m src.ingestion.pipeline`). This is a mechanical change with no behaviour change.
+- **Done when:** every stage runs from the repo root with `python -m`.
+
+### 0.5 🟡 Remove dead and legacy code
+- **Problem:** several files are superseded or never used:
+  - The old flat pipeline: [text_extractor.py](src/ingestion/text_extractor.py), [chunker.py](src/ingestion/chunker.py) and [fetcher.py](src/ingestion/fetcher.py), replaced by `diverse_fetcher`.
+  - `debug_output.txt` (UTF-16 log), the empty `src/api/`, the unused `REFORMULATOR_MODEL` and the unused `GROQ_API_KEY`.
+- **Fix:** delete them, or move them to `legacy/` if you want them for reference.
+- **Done when:** every file in `src/` is used by the pipeline, agent, API or eval.
+
+### 0.6 🟡 Freeze the v1 baseline
+- **Fix:** tag the current commit `v1-baseline`. Copy the current eval outputs to `eval/baseline_v1/`. Record the v1 numbers in one file, with notes on which of those are invalid:
+  - Retrieval recall@10, measured on the current index: **0.55 on the 20 questions, 0.738 on the 100**. This is not the stale 0.675; see Experiment 1.
+  - Agent eval and RAGAS.
+- **Also (added after the Phase 0 review):**
+  - Freeze the v1 *data* too: `scripts/artifacts.py` packs the BM25 index, chunks and DB into a checksummed bundle (`data/snapshots/paperpilot-v1-artifacts.zip`, git-ignored). This can't wait, because Phase 1 rebuilds `data/chunks` and `data/index` in place.
+    - The bundle's identity is pinned **in git** (`data/manifests/paperpilot-v1-artifacts.json`: SHA-256 of every file and of the bundle). Versions are immutable, and a snapshot is only published after being written to a temporary file and re-checked.
+    - `restore` rejects any bundle that doesn't match the pinned identity.
+    - `verify` requires every file to be present and match its digest before loading the BM25 pickle, then checks the BM25 document count and order against the child chunks, SQLite and Pinecone.
+    - Regression tests remove each required file and expect a failure exit (follow-up review).
+    - Second follow-up review:
+      - The order check compares each BM25 document's term frequencies with its child chunk, not just token counts.
+      - A version is published only when its pin is written (the commit point), and each version is reserved with an OS-level lock (released automatically if the process dies).
+      - A bundle left unpinned by an interrupted run is adopted on rerun if it exactly matches; otherwise `--discard-incomplete` moves it aside.
+  - Label the precision denominators (0.253 over the 77 answers that cite anything; 0.195 over all 100).
+  - Record that the RAGAS-merged file is a separate, earlier run (June 2) from the agent baseline (June 4).
+- **Done when:** `eval/baseline_v1/README.md` lists every v1 number and how trustworthy it is, and a clean checkout can restore the v1 artifacts and run a retrieval query.
+
+### 0.7 🟢 OpenTelemetry foundation (setup only; layers get instrumented in their own phases)
+- **Why now:** Experiments 2 and 3 found problems nobody could see: silent rate-limit fallbacks, hidden reasoning tokens, `finish_reason = length`. Tracing makes this kind of problem visible. With the foundation in place, the later items (3.0, 4.0, 4.1, 4.8, 5.4, 6.2) become span attributes and events instead of hand-built logging that would have to be replaced later.
+- **Fix:**
+  - Add `src/tracing.py`: one function that sets up the OTel SDK (tracer provider + OTLP exporter) and a `get_tracer(name)` helper. Settings live in `src/config.py`.
+  - Tracing is **off by default** and turned on by an env var, so nothing breaks without a backend running.
+  - Run a free local trace viewer in Docker. **Chosen: Arize Phoenix** (LLM-aware: shows prompts, tokens and cost). Phoenix 22+ turns login on by default. Locally we bind it to `127.0.0.1` only and turn login and telemetry off; the exact command is in [scripts/smoke_tracing.py](scripts/smoke_tracing.py). Anything shared or deployed (7.3) should keep login on and send an API key through `OTEL_EXPORTER_OTLP_TRACES_HEADERS`.
+  - Privacy: prompt and answer text in spans is **explicit opt-in** (`PAPERPILOT_TRACE_CONTENT=1`, default off). Turning tracing on does not turn content capture on.
+  - Isolation: PaperPilot uses its own tracer provider. When PaperPilot tracing is off, `get_tracer()` is a guaranteed no-op, even if a host app has installed its own global provider.
+  - The smoke test (`python -m scripts.smoke_tracing --check-phoenix`) exits non-zero if export fails, and confirms the trace ID in Phoenix. It isn't named like a test file, so pytest won't collect it.
+- **Cost:** $0. It's self-hosted and uses no LLM credits.
+- **Done when:** a test span from a script shows up in the trace viewer.
+
+**Checkpoint 0:**
+- a fresh install imports every module;
+- a **clean checkout** restores the v1 artifacts (`scripts/artifacts.py restore` + `verify --version v1 --pinecone`) and completes a retrieval query, and `verify` exits non-zero if any required file is missing or modified;
+- the v1 baseline is frozen with labelled denominators and run identities;
+- `python -m scripts.smoke_tracing --check-phoenix` delivers a trace that Phoenix confirms;
+- `pytest` passes: tracing defaults (content capture off, no-op when disabled) and artifact safety (immutable versions, interrupted writes, missing, modified or reordered files, mismatched bundles).
+
+---
+
+## Phase 1: Ingestion
+
+Goal: a clean, deduplicated corpus and **correctly sized** chunks.
+
+### 1.1 🟠 Re-run dedup on the full corpus
+- **Problem:** dedup last ran on 250 papers. The 555 papers added later by `diverse_fetcher` and the seed list were never deduplicated.
+- **Fix:** run [deduplicator.py](src/ingestion/deduplicator.py) on all 805. If it removes papers, remove their PDFs and chunks from every later stage too.
+- **Note:** this overwrites `dedup_report.json` as a side effect. That's expected; it is a data step, not a docs step.
+- **Done when:** the dedup report covers 805 papers and any removals are listed.
+
+### 1.2 🟠 Normalize year-band labels
+- **Problem:** the same band has two labels, `2019-2020-foundational` (100) and `2020-foundational` (30), left over from two different config runs.
+- **Fix:** relabel the metadata to one scheme that matches `YEAR_BANDS` in [diverse_fetcher.py](src/ingestion/diverse_fetcher.py).
+- **Done when:** the set of band labels in the metadata equals the configured set.
+
+### 1.3 🟠 Make arXiv ID cleaning robust
+- **Problem:** `split("v")[0]` in [ids.py:12](src/ingestion/ids.py#L12) and three other places breaks any old-style ID that contains a "v", such as `solv-int/9901001`.
+- **Fix:** use one function that strips only a trailing `v\d+` with a regex, and use it everywhere.
+- **Done when:** a unit test covers new-style, versioned and old-style IDs.
+
+### 1.4 🟠 Retry GROBID failures instead of caching them as success
+- **Problem:** [grobid_extractor.py:231-236](src/ingestion/grobid_extractor.py#L231-L236) loads any cached JSON, including failures, counts it as "success" and never retries it.
+- **Fix:** only skip cached files whose status is `success`. Retry `timeout` and `grobid_busy` with backoff. Then re-try the 2 papers that got `http_error_500`.
+- **Done when:** the stats match the real status counts, and failures are retried at least once.
+
+### 1.5 🟠 Make `pipeline.py` safe when GROBID is down
+- **Problem:** [pipeline.py:56-60](src/ingestion/pipeline.py#L56-L60) sends *every* paper to the fallback when GROBID isn't running. It ignores the 801 good cached extractions and overwrites the chunk files with lower-quality output. Also:
+  - `max_papers` selects different papers in different steps (metadata order vs PDF filename order).
+  - The GROBID chunker processes every file in the folder, not just the target papers.
+- **Fix:** always use cached successful extractions, and only send real failures to the fallback. Use one target-paper list for every step. Refuse to overwrite the chunk files when GROBID is down, unless a flag says to.
+- **Done when:** running the pipeline with GROBID stopped produces the same chunks as running it with GROBID up, given the cache.
+
+### 1.6 🔴 Fix the chunker: split long paragraphs ⭐ (most important ingestion fix)
+- **Problem:** [grobid_chunker.py:29-59](src/ingestion/grobid_chunker.py#L29-L59) packs whole paragraphs and never splits a long one. Measured on the current data:
+  - 32% of child chunks are identical to their parent.
+  - Child p90 is 1,077 chars, and 1,601 children are longer than 1,500 chars.
+  - The largest chunk is 64,700 chars.
+  - BGE only reads the first 512 tokens (about 2,000 chars), so the rest is invisible to dense search.
+- **Fix:**
+  - Use one shared chunking function for both GROBID and the [PyMuPDF fallback](src/ingestion/pymupdf_fallback.py), which today has a duplicate copy.
+  - Pack whole paragraphs; split a paragraph that is too long by sentences, and hard-split a sentence that is still too long.
+  - Use real overlap, measured in characters or sentences.
+  - Merge short leftover paragraphs into a neighbour instead of silently dropping anything under 80 chars.
+  - Investigate the 64,700-char chunk; it is probably a table or a reference list parsed as one paragraph.
+- **Done when:**
+  - Child p90 ≤ ~500 chars and child max ≤ ~800.
+  - Parent max ≤ ~2,000.
+  - Children identical to their parent occur only for genuinely short sections.
+  - Unit tests cover the chunking function.
+
+### 1.7 🟠 Fix Semantic Scholar topics
+- **Problem:** [semantic_scholar.py:144](src/ingestion/semantic_scholar.py#L144) reads `topics`, but that field is never requested, so `s2_topics` is empty for all 805 papers.
+- **Fix:** request a valid field. `s2FieldsOfStudy` is the likely candidate; check it against the S2 Graph API docs. Otherwise drop the feature.
+- **Done when:** topics are filled in for papers S2 found, or the field is removed from the code and docs.
+
+### 1.8 🟠 Make the validator a real gate
+- **Problem:** [validator.py:193](src/ingestion/validator.py#L193) writes the report to the global `CHUNKS_DIR` and ignores its `chunks_dir` argument. It also has no size checks, which is why the chunking problem in 1.6 was never caught.
+- **Fix:** respect the argument. Add these checks: child max length, child longer than its parent, the child-equals-parent ratio, and abstract coverage. Exit non-zero when a critical check fails.
+- **Done when:** the validator would have failed on the v1 chunks and passes on the v2 chunks.
+
+### 1.9 🟡 Neutralize the OpenAlex enricher
+- **Problem:** [openalex_enricher.py](src/ingestion/openalex_enricher.py) writes to the *same* files as the Semantic Scholar enricher, so running it would wipe the S2 data.
+- **Fix:** delete it (S2 was chosen), or point it at separate output files.
+
+**Checkpoint 1:** the chunk size targets in 1.6 are met, the validator reports 0 critical issues, and dedup has covered all papers.
+
+---
+
+## Phase 2: Indexing
+
+Goal: build a **separate v2 index** from the new chunks, so v1 stays available for comparison and rollback.
+
+### 2.1 🟠 Store embeddings efficiently
+- **Problem:** embeddings are saved as a 1 GB JSON file that is rewritten every 10 batches ([embedder.py:78-82](src/retrieval/embedder.py#L78-L82)). That is quadratic I/O, and two scripts load the whole 1 GB into RAM.
+- **Fix:** save a `.npy` float32 matrix (about 4× smaller) plus a matching ID list. Resume by appending shards.
+- **Done when:** a full embed run never rewrites earlier data, and loading takes seconds.
+
+### 2.2 🟠 Create a new Pinecone index `paperpilot-v2`
+- **Problem:** the v2 chunk IDs differ from v1. Upserting into the old index would leave about 45k orphaned v1 vectors mixed in with the new ones.
+- **Fix:** create `paperpilot-v2` (1024 dims, cosine) and upsert the new child and abstract vectors there. Keep `paperpilot` (v1) until v2 is proven better.
+- **Done when:** the vector count equals children + abstracts and the failed upserts table is empty.
+
+### 2.3 🟠 Rebuild SQLite properly
+- **Problem:** `INSERT OR IGNORE` ([pinecone_store.py:229](src/retrieval/pinecone_store.py#L229)) never updates existing rows, so refreshed citation counts and abstracts are silently ignored. Child chunks aren't stored at all, which breaks the BM25-only fallback (see 3.3).
+- **Fix:** build a fresh `data/paperpilot_v2.db`. Use upserts (`INSERT ... ON CONFLICT DO UPDATE`). Add a `child_chunks` table.
+- **Done when:** row counts match the chunk files and re-running updates rows instead of skipping them.
+
+### 2.4 🟡 Rebuild BM25 over the v2 chunks
+- **Fix:** rebuild over the v2 children. Optionally add abstracts too, so dense and sparse search cover the same documents. Decide that with the eval in Phase 3.
+
+### 2.5 🟠 Snapshot the v2 artifacts (deferred from the Phase 0 review)
+- **Fix:**
+  - Add a `V2_LAYOUT` to `scripts/artifacts.py` (the v2 DB and index name), run `snapshot --version v2`, and **commit the pinned manifest** `data/manifests/paperpilot-v2-artifacts.json`.
+  - Extend `check_structure` to check the v2 `child_chunks` table (2.3).
+- **Why here:** the v1 bundle covers v1 only. v2 artifacts must be just as restorable before Phase 3 measures against them.
+
+**Checkpoint 2:**
+- Pinecone, SQLite and BM25 counts all match the v2 chunk files (`scripts/artifacts.py verify --version v2 --pinecone` passes);
+- a clean checkout restores the **v2** bundle and completes a retrieval query against `paperpilot-v2`.
+
+---
+
+## Phase 3: Retrieval
+
+Goal: the best possible evidence for each query, **measured with [retrieval_eval.py](eval/retrieval_eval.py)** on both gold sets (20 and 100 questions) against the v1 baseline.
+
+### 3.0 🟢 Measurement prep: trace the retriever
+- **Fix:** add spans inside `HybridRetriever.retrieve()` for query embedding, Pinecone search, BM25 search, RRF fusion and the SQLite parent lookup. Record counts and scores as attributes.
+- **Why here:** 3.5 keeps the reranker "only if the recall gain justifies the extra latency". That decision needs real per-step latency numbers.
+
+### 3A. Fixes
+
+#### 3.1 🟡 BGE query instruction (downgraded by Experiment 1)
+- **Problem:** [retriever.py:88](src/retrieval/retriever.py#L88) uses `"BGE query: "`, which isn't BGE's documented instruction. **Experiment 1 showed the recall impact is within noise.**
+- **Fix:** switch to the official instruction `"Represent this sentence for searching relevant passages: "` for correctness (it's marginally better for dense-only search), and put it in `config.py`. This is a consistency fix, not a quality lever.
+- **Done when:** one shared setting is used by the retriever and all scripts.
+
+#### 3.2 🟠 Per-paper cap: make it match the docs, then measure
+- **Problem:** [retriever.py:381-385](src/retrieval/retriever.py#L381-L385) has the comment "max 2 chunks per paper", but the code allows 1.
+- **Fix:** make it a config value. Evaluate 1 vs 2 and keep the winner.
+
+#### 3.3 🟠 Fix the BM25-only fallback
+- **Problem:** when BM25 finds a chunk that dense search didn't, the retriever tries to look up child chunks in SQLite, but they aren't stored there.
+- **Fix:** use the new `child_chunks` table from 2.3.
+
+#### 3.4 🟡 Small cleanups
+- One tokenizer everywhere ([retrieval_sanity_check.py](scripts/retrieval_sanity_check.py) uses `split()`).
+- Fetch paper metadata once per chunk instead of twice.
+
+### 3B. Improvements (only after 3A passes the checkpoint)
+
+#### 3.5 🟢 Turn on the cross-encoder reranker
+- **Status:** it's built ([reranker.py](src/retrieval/reranker.py)) but commented out in [retriever_node.py:163-212](src/agents/retriever_node.py#L163-L212).
+- **Fix:** run an ablation (on vs off) and keep it only if recall@10 improves enough to justify the extra latency.
+
+#### 3.6 🟢 Citation-graph expansion (optional)
+- **Status:** [paper_references.json](data/raw/paper_references.json) already holds 1,277 links where both papers are in the corpus, and nothing uses them yet.
+- **Idea:** when retrieval finds paper A, also consider papers that A cites or that cite A. This could help bridge questions ("how did X influence Y").
+
+#### 3.7 🟢 Metadata filters (optional)
+- **Status:** year and citation count are already stored in Pinecone but never used.
+- **Idea:** support "papers since 2023" or "highly cited" filters for aggregation questions.
+
+**Checkpoint 3:** v2 retrieval recall@10 is at least the v1 value on both gold sets. Every kept change is backed by a measured gain.
+
+---
+
+## Phase 4: Agent
+
+Goal: grounded answers that cite only the papers that support them, and a verifier that can actually catch problems.
+
+### 4.0 🟠 Measurement prep (do this first so 4.1–4.8 can be measured)
+- **Problem:** the agent doesn't return the evidence it used, so nothing can check faithfulness. Synthesis failures are counted as `needs_revision`, not as errors. Citation precision isn't measured.
+- **Fix:**
+  - `run_agent` returns the retrieved chunk IDs and texts per sub-question.
+  - [agent_eval.py](eval/agent_eval.py) saves them, adds **citation precision** (cited ∩ gold ÷ cited), and counts "Unable to synthesize" answers as errors.
+  - Fix its key mismatch: it reads `question_type`/`hops`, but the original gold file uses `type`/`required_hops`.
+  - Fix a **10-question dev set** (mixed question types) for cheap iteration, and turn on LLM response caching for development runs (see [budget](#budget)).
+  - **Trace the agent (OTel):** add one span per LangGraph node and one span per LLM call. Each LLM span records the model, token usage (including reasoning tokens), cost, `finish_reason` and retries. Use an auto-instrumentation library for LangChain if it fits (e.g. OpenInference or OpenLLMetry); otherwise add manual spans in the [llm_client.py](src/agents/llm_client.py) wrapper. Tag every eval run with a run ID so one eval's traces can be filtered together. Attach prompt and answer text only when `capture_content()` is on (it's off by default).
+
+### 4.1 🔴 Handle rate limits, and make every fallback visible (new, found by the experiments)
+- **Problem (measured):** during the 5-question probe, OpenRouter's shared pool for `deepseek-chat` often returned HTTP 429 ("temporarily rate-limited upstream"). The decomposer and critic retry once after 1 second, then **silently fall back**:
+  - **Decomposer:** failed in 2 of 5 runs, so the whole question was used as a single sub-question and no decomposition happened.
+  - **Critic:** failed in 2 of 15 steps and defaulted to "all insufficient", which forced an extra reformulate-and-retrieve loop.
+  - Nothing in the result says this happened. The v1 eval numbers therefore include an unknown number of these degraded runs.
+- **Fix:**
+  - Use one retry policy for every node, in [llm_client.py](src/agents/llm_client.py): exponential backoff with jitter on 429 and 5xx errors (e.g. up to 5 tries, waiting 2 → 30 s).
+  - Optionally use OpenRouter provider routing or fallback models.
+  - Every fallback adds a `degraded: {node, reason}` entry to the reasoning trace and the result, and records an error event on its OTel span. The eval reports degraded runs separately.
+- **Done when:** a simulated 429 in a test triggers backoff, and any fallback is visible in the result.
+
+### 4.2 🔴 Rewrite the synthesizer prompt
+- **Problem:** the prompt in [synthesizer.py:40-56](src/agents/synthesizer.py#L40-L56) says to "cite EVERY paper", "describe findings positively and confidently", and *forbids* admitting gaps. Measured result: 7.8 papers cited per answer against 2.5 gold papers, so **precision ≈ 0.25**.
+- **Fix:** cite a paper only where it supports the claim. Explicitly allow saying "the corpus doesn't cover X". Remove the forbidden-phrases list. Show the evidence gaps to the user (see 4.4).
+- **Done when:** citation precision rises clearly and recall doesn't drop much.
+
+### 4.3 🔴 Stop synthesis from failing (cause confirmed by Experiment 2)
+- **Problem (confirmed):** 23 of 100 eval answers were "Unable to synthesize…". The synthesizer uses `deepseek-v4-flash`, which can **reason privately before answering**, and those hidden reasoning tokens count against `max_tokens=800`.
+  - In the failed calls, the model used 603–991 reasoning tokens and stopped with `finish_reason = length`.
+  - That left an empty answer (3 of 4 failed calls) or JSON cut off mid-sentence (1 of 4).
+  - Successful calls used 0 reasoning tokens and 398–607 answer tokens.
+  - The model decides whether to reason on each call, so failures look random. The retry sends the identical request, so it usually fails the same way.
+- **Fix:**
+  1. Raise `max_tokens` well above answer plus reasoning (e.g. 4,000).
+  2. Control reasoning explicitly with OpenRouter's reasoning setting: turn it off, or cap its budget. Check what this model supports.
+  3. Check `finish_reason`. If it's `length` or the content is empty, retry with a bigger budget instead of the same request.
+  4. Consider dropping the JSON wrapper (plain-text answer, citations extracted by regex) so a cut-off answer is still usable.
+- **Done when:** 0 synthesis failures on the 100 questions, and every synthesizer call ends with `finish_reason = stop`.
+
+### 4.4 🟠 Synthesizer state bugs
+- **Problems** ([synthesizer.py:334-338](src/agents/synthesizer.py#L334-L338)):
+  - The trace entry is built but never appended to `reasoning_trace`.
+  - `evidence_gaps` isn't declared in `AgentState`, so LangGraph silently drops it.
+  - It uses `'gap_text' in dir()` as a hack.
+  - It prints debug output (`RAW answer sample`, etc.).
+- **Fix:** declare `evidence_gaps` in [state.py](src/agents/state.py), append the trace entry, initialize `gap_text` properly, and remove the debug prints.
+
+### 4.5 🔴 Critic: stop forcing every query through the loop (diagnosed by Experiment 3)
+- **Problem (measured):** all 100 eval runs used the maximum 2 iterations. There are two separate causes:
+  1. **Starved of evidence.** It sees only 2 chunks × 500 chars per sub-question ([critic.py:25-26](src/agents/critic.py#L25-L26)). On the *same* retrieved evidence shown as 5 chunks × 1,500 chars, it judged 17 of 36 sub-questions sufficient instead of 8 of 36. 9 judgments flipped to sufficient and none flipped the other way.
+  2. **All-or-nothing rule.** The query counts as sufficient only if *every* sub-question is. With 3–4 sub-questions that almost never happens: even with more evidence, only 1 of the 5 questions (the one with a single sub-question) would have stopped early.
+- **Fix:**
+  - Show the critic more evidence, e.g. the top 5 chunks × 1,500 chars. Its prompts stay at 10–40k chars, which is fine for the model. Update its system prompt, which says "Top 2 chunks".
+  - Change the stop rule: stop when every insufficient sub-question has been reformulated and no longer improves, instead of requiring all sufficient.
+  - Re-retrieve only the insufficient sub-questions (4.6).
+- **Done when:** many queries finish in 0–1 iterations, and answer quality in Phase 5 doesn't drop.
+
+### 4.6 🟠 Reformulator: re-retrieve only what failed
+- **Problem:** after reformulation, [retriever_node.py](src/agents/retriever_node.py) re-runs retrieval for *every* sub-question, including ones the critic already judged sufficient. That wastes time and can replace good evidence.
+- **Fix:** only re-retrieve the reformulated sub-questions and keep the rest. Fix the stale docstrings ("8B model").
+
+### 4.7 🔴 Give the verifier real teeth
+- **Problems** ([verifier.py:232-238](src/agents/verifier.py#L232-L238)):
+  - It downgrades "unsupported" to "weak" whenever the cited paper was retrieved, which is always true because the synthesizer already removed other citations. Result: **0 of 100 ever failed**.
+  - It only checks the first 5 claims.
+  - It sees ≤3×300 chars per paper, less text than the synthesizer was shown.
+  - Weak claims are never flagged in the answer.
+- **Fix:**
+  - Remove the blanket downgrade.
+  - Check every claim, in batches if needed.
+  - Show the verifier the same evidence the synthesizer saw.
+  - Actually remove or mark unsupported claims in the final answer.
+- **Done when:** a planted fake claim in a unit or integration test gets caught.
+
+### 4.8 🟡 Graph and LLM client cleanups
+- Compile the graph once at module level instead of on every query ([graph.py:154-155](src/agents/graph.py#L154-L155)).
+- Fix the [llm_client.py](src/agents/llm_client.py) docstring: it says "DeepSeek V4 Flash" but most nodes use `deepseek-chat`.
+- Make sure `finish_reason`, token usage and cost appear on every LLM span (set up in 4.0). They make problems like 4.3 visible immediately.
+
+**Checkpoint 4:** on the 100 questions:
+- synthesis failures are 0 and there are 0 *silent* fallbacks;
+- citation precision is clearly above 0.25, and citation recall is close to or above v1;
+- the verifier's statuses include `failed` where it is deserved.
+
+This run uses the **v1 models**, so it is also the baseline for the model switch in 5.0.
+
+---
+
+## Phase 5: Evaluation
+
+Goal: numbers you can trust and defend.
+
+### 5.0 🟢 Model-switch gate: when to move to cheaper models
+**When:** right after Checkpoint 4 passes, and not earlier. All four preconditions must be true:
+
+| Precondition | Why |
+|---|---|
+| 4.3 done: reasoning tokens controlled, `max_tokens` raised | Flash's hidden reasoning broke the synthesizer. The decomposer and reformulator have even smaller limits (512) and would break the same way |
+| 4.1 done: retries and visible fallbacks | Otherwise you can't tell a worse model from a silent fallback |
+| 4.0 done: precision, saved contexts, failure counts | You need metrics that can show a difference |
+| Checkpoint 4 passed on the v1 models | That's the baseline to compare against |
+
+**Procedure**, one group at a time, each on the same 30 questions:
+1. **Workers** (decomposer, reformulator) → V4 Flash. Compare with the Checkpoint 4 results.
+2. **Verifier and eval judge** → a cheap model from a different family.
+3. **Critic** → V4 Flash, tested last and on its own, because it controls the loop.
+
+**Keep a switch if:** citation precision and recall drop by no more than the noise of a 30-question run (about 2 questions' worth), there are 0 synthesis failures and 0 silent fallbacks, and cost per question goes down. If one agent gets worse, move only that agent back.
+
+### 5.1 🔴 Fix RAGAS contexts
+- **Problem:** [ragas_eval.py:41-70](eval/ragas_eval.py#L41-L70) scores answers against the first ≤3 parent chunks of each cited paper (mostly introductions), not the evidence the agent used. `LIMIT 20` also runs before the per-paper cap. The v1 faithfulness of 0.011 can't be interpreted.
+- **Fix:** use the real retrieved contexts saved in 4.0.
+- **Also: make the runtime and eval requirements installable together.** There are two independent conflicts (both recorded in `requirements-eval.txt` during the Phase 0 review), and fixing only one leaves the environment broken:
+  1. `ragas 0.1.21` requires `langchain-core<0.3`, but the agent needs 0.3.x. Move to a ragas release that supports 0.3; its API changes, so update `ragas_eval.py` at the same time.
+  2. `arxiv 2.1.0` (runtime) requires exactly `requests==2.31.0`, but `datasets 4.8.5` (eval) requires `requests>=2.32.2`. Fix candidate: `arxiv 2.1.3`, which accepts `requests~=2.32.0`. Re-test the fetcher afterwards.
+- **5.1 checkpoint:** one fresh venv installs `requirements.txt` + `requirements-eval.txt` together, `pip check` is clean, and `ragas_eval.py` runs on 5 questions.
+
+### 5.2 🟠 Compare like with like
+- **Problem:** agent recall on 100 LLM-generated questions was compared with retrieval recall on 20 different hand-written questions.
+- **Fix:** always report retrieval and agent metrics on the same question set, and report both sets.
+
+### 5.3 🟠 Review the generated gold set
+- **Problem:** the 100 expanded questions were generated from abstracts by DeepSeek, the same model family that answers them, and nobody has reviewed them.
+- **Fix:** hand-review a sample of about 30. Is each one answerable, and are its `required_papers` really required? Fix or drop the bad ones. Where possible, use a different model family as the judge than the one that generates answers.
+
+### 5.4 🟢 Ablation table
+- **Fix:** measure each component's real contribution, reporting quality, **latency and cost** for each. Take latency and cost from the OTel traces, filtered by run ID:
+  - reranker on/off;
+  - decomposition on/off;
+  - abstract supplement on/off;
+  - per-paper cap 1 vs 2;
+  - max iterations 0/1/2 (decides whether the critic + reformulator loop stays);
+  - verifier on/off (decides whether the verifier stays);
+  - model choice is handled separately, in 5.0;
+  - **provider pinning**: OpenRouter routed `deepseek-chat` to providers running at about 12–17 tok/s and about 40–60 tok/s, and pinning one may cut both latency and 429 errors.
+
+### 5.5 🟡 Re-run failure analysis
+- **Fix:** run [failure_analysis.py](eval/failure_analysis.py) on the v2 retrieval results.
+
+**Checkpoint 5:** one results table (v1 vs v2, same questions, valid metrics) plus the ablation table.
+
+---
+
+## Phase 6: Serving (API + frontend)
+
+Goal: the UI shows what the agent is really doing and how trustworthy the answer is.
+
+### 6.1 🟠 Real streaming
+- **Problem:** [app.py:104-151](app.py#L104-L151) runs the whole agent, then replays the answer word by word with sleeps. Status events are sent before the work they describe happens, and "retrieve" is never sent.
+- **Fix:** use LangGraph `graph.stream()` and send one event per node as it really finishes (decompose → retrieve → critic → …).
+
+### 6.2 🟠 API correctness
+- Agent failures must be sent as an `error` event, not as normal answer text.
+- Fix the docstring (`uvicorn app:app`, not `api:app`).
+- Use `asyncio.get_running_loop()`.
+- `/stats` should report papers, parent chunks and child chunks with correct labels (it currently calls parents "chunks").
+- Configure CORS origins explicitly.
+- Optionally move `app.py` into `src/api/`.
+- **Trace the API (OTel):** add FastAPI instrumentation so every request is one trace, from the HTTP request through the graph nodes to the LLM calls. Return the trace ID in a response header, so a bad answer in the UI can be looked up directly.
+- **Watch for this:** `loop.run_in_executor()` doesn't carry the OTel context into the worker thread, so the agent's spans would become disconnected traces. Use `asyncio.to_thread()`, which copies the context, or run the call inside `contextvars.copy_context()`.
+
+### 6.3 🟠 Concurrency safety
+- **Problem:** the retriever and reranker singletons are shared across thread-pool requests with no limit.
+- **Fix:** add a simple concurrency limit (a semaphore) or a lock around model calls.
+
+### 6.4 🟠 Frontend fixes
+- **SSE parser bug** ([App.jsx:180-204](frontend/src/App.jsx#L180-L204)): `eventType`/`dataStr` reset on every network read, so an event split across two reads is dropped. Move them outside the read loop.
+- `API_BASE` comes from `import.meta.env.VITE_API_BASE` instead of being hardcoded to localhost.
+- **Show trust signals:** verification status, flagged claims, evidence gaps and the reasoning trace (sub-questions are already shown).
+- 🟢 Keep conversation history instead of replacing the last answer.
+- Remove the unused template CSS (`App.css`, the template parts of `index.css`).
+
+**Checkpoint 6:** the UI's step indicator follows the real agent, and a deliberately failing query shows an error state.
+
+---
+
+## Phase 7: Engineering
+
+Goal: lock in the gains so they don't rot.
+
+- **7.1 🟢 One-command runner:** `python -m src.run_all --from ingestion --to indexing`, with each stage resumable.
+- **7.2 🟢 Test suite and CI:** the unit tests written during Phases 1–6, plus GitHub Actions running lint and tests on every push. The basics already exist from Phase 0: `pytest.ini` restricts collection to `tests/` (several eval scripts make paid LLM calls on import), `requirements-dev.txt` and `tests/test_tracing.py`.
+- **7.3 🟢 Docker Compose:** GROBID + API + frontend + the trace viewer (from 0.7), started with one command.
+- **7.4 🟡 Git hygiene:** stop tracking the 47 MB `data/paperpilot.db` and debug logs, and update `.gitignore`. The DB is already inside the artifact bundles, so this loses nothing.
+- **7.5 🟡 Host the artifact bundles (deferred from the Phase 0 review):** the bundles currently live only on this machine. Choose where other machines get them, e.g. a GitHub Release asset, Git LFS, or a Hugging Face dataset. Then add a download step to `scripts/artifacts.py restore`.
+
+**Checkpoint 7:** CI passes, and on a fresh machine (given API keys), downloading the artifact bundle plus `docker compose up` gives a working app.
+
+---
+
+## Phase 8: Stale and inconsistent artifacts (update last)
+
+These describe the system, so they get updated once, after the system is final. Each row says what is stale today.
+
+| Artifact | What's stale or inconsistent today | Refresh by |
+|---|---|---|
+| `data/raw/dedup_report.json` | Covers 250 papers; the corpus is 805 | Re-run in 1.1 (verify here) |
+| `data/chunks/validation_report.json` | Says 26,322 chunks; actual v1 is 71,776 | Re-run the validator on v2 chunks |
+| `data/manifest.json` | Says 274 papers, embedding "pending", enrichment "openalex pending", 25 warnings | Re-generate |
+| [manifest.py](src/ingestion/manifest.py) | Hardcodes `fallback_papers: 1`, `warnings: 25`, `"openalex"`, `date_range "2020-2026"`, and a wrong `grobid_papers` formula | Compute everything from data |
+| [INGESTION.md](INGESTION.md) | Numbers from the 274-paper run (band counts, 26,322 chunks, S2 224/274, "one" GROBID failure); claims `s2_topics` is captured; duplicate venv commands; broken bullets in Known Limitations | Rewrite with v2 numbers |
+| [RETRIEVAL.md](RETRIEVAL.md) | Names `src/retrieval/utils.py` (actually `retriever_utils.py`); says max 2 per paper (code: 1); failure-hint counts don't match `failure_analysis_summary.json`; v1 baseline numbers | Rewrite with v2 design and numbers |
+| [CLAUDE.md](CLAUDE.md) | Describes a 50-paper snapshot with no retrieval or agents | Rewrite |
+| [README.md](README.md) | Empty | Write it: overview, architecture, setup, results |
+| [frontend/README.md](frontend/README.md) | Vite template text | Write it: how to run, env vars |
+| `eval/retrieval_eval_results.json` | Measured on the old **274-paper** corpus (0.675). The same eval on today's 805-paper index scores 0.55 | Re-run on the v2 index |
+| "Phase 2 baseline: 0.675" in [agent_eval.py](eval/agent_eval.py) and [check_recall.py](eval/check_recall.py) | Hardcoded stale baseline from the 274-paper corpus | Read the baseline from `eval/baseline_v1/` |
+| `eval/failure_analysis_summary.json` / `.csv` | Don't match the RETRIEVAL.md numbers, and built from the stale retrieval results | Re-run in 5.5 (verify here) |
+| `eval/agent_eval_results*.json`, `eval/ragas_eval_results.json` | v1 metrics, partly invalid: wrong RAGAS contexts, synthesis failures counted as revisions, and an unknown number of runs silently degraded by rate-limit fallbacks (see 4.1) | Archive as v1 (done in 0.6); replace with v2 |
+| Code docstrings | [app.py](app.py) (`api:app`), [reformulator.py](src/agents/reformulator.py) ("8B model"), [llm_client.py](src/agents/llm_client.py) ("DeepSeek V4 Flash"), [retriever.py](src/retrieval/retriever.py) ("max 2 per paper") | Fix wording |
+
+**Checkpoint 8:** every number in every doc can be traced to a current artifact.
+
+---
+
+## Phase 9: Growing the corpus (after v2 is done)
+
+**Why this comes after v2, not now:**
+1. Every paper added today would go through the broken chunker (1.6) and the never-re-run dedup (1.1).
+2. **Adding papers changes recall.** When the corpus grew from 274 to 805 papers, recall@10 quietly dropped from 0.675 to 0.55 (Experiment 1), and nobody noticed because the eval wasn't re-run. Growth needs the trustworthy eval from Phase 5 to show its effect.
+3. Phase 7's one-command runner makes repeated growth rounds cheap.
+
+**Good news on cost:** the agent always retrieves a fixed top-k, so **OpenRouter cost per question barely changes with corpus size**. Growth costs time, disk and Pinecone storage, not LLM credits.
+
+### 9.1 🟢 Choose which papers to add: quality over quantity
+- **First, a citation snowball:** add the papers your corpus already cites. Measured from `paper_references.json`:
+
+  | Cited by at least… | Candidate papers |
+  |---|---|
+  | 1 corpus paper | 10,602 |
+  | 2 corpus papers | 2,420 |
+  | 3 corpus papers | 1,129 |
+  | 5 corpus papers | **465** |
+  | 10 corpus papers | 150 |
+
+  These are the papers your existing papers build on. Adding them directly helps bridge questions ("how did X influence Y") and makes the citation graph (3.6) far more connected.
+- **Then:** topic gaps found in failure analysis (5.5), and newer papers per year band using [diverse_fetcher.py](src/ingestion/diverse_fetcher.py).
+- **"Newest papers" mode:** the deleted v1 `fetcher.py` could fetch the most recent papers sorted by submission date. If needed, add it as an option to `diverse_fetcher.py` (`sort_by=arxiv.SortCriterion.SubmittedDate`) rather than restoring the old file. The old version is viewable with `git show v1-baseline:src/ingestion/fetcher.py`.
+- **Decide:** many cited papers sit outside cs.LG/cs.CL (ResNet is cs.CV, for example). Decide whether to allow them.
+
+### 9.2 🟠 Remove the blockers before going beyond about 2–3k papers
+If you already know you'll scale, do the dedup and BM25 fixes in this table during v2 (in 1.1 and 2.4), so they aren't built twice.
+
+| Component | Today | Problem at 10× the size | Fix |
+|---|---|---|---|
+| arXiv fetch | Search API with a 5 s delay | Slow; relevance search is limited | Fetch by ID list (fits the snowball) in batches; use a bulk arXiv metadata snapshot for large pulls |
+| Dedup ([deduplicator.py](src/ingestion/deduplicator.py)) | Every paper compared with every kept paper | About 50M title comparisons at 10k papers | MinHash/LSH or embedding similarity |
+| GROBID | One PDF at a time, plus a 1 s delay | Many hours | Parallel requests (GROBID handles concurrent calls) |
+| Chunk files | Whole-corpus JSON (the child file alone is 62 MB), loaded fully by many scripts | 600 MB+ held in memory | Store chunks in SQLite or Parquet and process per paper |
+| BM25 ([bm25_index.py](src/retrieval/bm25_index.py)) | `rank_bm25` held in memory, rebuilt in full, scores every doc on every query | Slow rebuilds, slower queries, a huge pickle | SQLite FTS5 (built-in BM25, incremental), or `bm25s` |
+| S2 enrichment | One request per paper, 1 s apart | Hours | S2's batch endpoint, many IDs per request (check its limits in the docs) |
+| Pinecone | 45,799 vectors of 1024 dims (about 4 KB each) | Storage limits on your plan | Check your plan's limits before each big upsert |
+| Gold questions | Tied to the current 805 papers | Eval only measures the old papers | Add questions that need the new papers |
+
+### 9.3 🟢 Grow in measured steps
+For example: 805 → about 1,270 (+465 cited ≥5 times) → about 1,930 (+ the rest cited ≥3 times) → beyond.
+
+After each step:
+1. Run the validator.
+2. Run the retrieval eval on both gold sets.
+3. Run the agent eval on the 30-question subset (about $0.20).
+4. Update the Phase 8 docs.
+
+If recall drops, tune the reranker, per-paper cap and filters (3.5–3.7) before the next step.
+
+**Checkpoint 9:** each growth step keeps recall within noise of the previous step, and bridge questions improve.
+
+---
+
+## Experiment results
+
+_Run on 2026-11-28 to turn three judgment calls into measurements. Filled in below._
+
+### Experiment 1: does the BGE query prefix matter? → decides 3.1
+**Setup:** the real `HybridRetriever` on the current v1 index, run with 3 query prefixes on both gold sets. It measures hybrid recall@10 (the same call as `retrieval_eval.py`) and dense-only recall in the top 15 and top 30 chunks.
+
+| Prefix | 20 Qs hybrid@10 | 100 Qs hybrid@10 | 100 Qs dense@30 | 100 Qs vs current (hybrid) |
+|---|---|---|---|---|
+| current `"BGE query: "` | **0.550** | **0.738** | 0.718 | n/a |
+| official BGE instruction | 0.500 | 0.738 | 0.742 | 9 better / 10 worse |
+| no prefix | 0.525 | 0.727 | 0.730 | 5 better / 8 worse |
+
+**Findings:**
+1. **The prefix barely matters.** Every difference is within one or two questions, which is noise at this sample size. The official instruction is slightly better for dense-only search (0.742 vs 0.718 at top 30) but no better after hybrid fusion. My earlier "critical" rating was wrong. **3.1 is downgraded to 🟡**: use the official instruction for correctness and consistency, and don't expect a recall gain from it.
+2. **The v1 baseline of 0.675 is stale.** `eval/retrieval_eval_results.json` is dated May 24, before the corpus grew from 274 to 805 papers (June 2 rebuild). On today's 805-paper index, the same eval scores **0.55** on the 20 questions: Q007, Q008, Q016 and Q020 all got worse. Every "vs baseline 0.675" comparison in the repo uses a number from a smaller corpus. **The true v1 baselines are 0.55 (20 Qs) and 0.738 (100 Qs).** These numbers go into 0.6.
+
+### Experiment 2: why does synthesis fail? → decides 4.3
+**Setup:** the real agent was re-run on 5 of the 23 questions that failed in the v1 eval, one per question type. Every synthesizer and critic call was logged with its raw output, `finish_reason` and token usage. Total cost was a few cents.
+
+| Question | Synthesis | Reasoning tokens | Output tokens | `finish_reason` |
+|---|---|---|---|---|
+| Q001 bridge | ✅ ok | 0 | 398 | stop |
+| Q032 comparison | ✅ ok | 0 | 607 | stop |
+| Q059 aggregation | ❌ failed, both attempts | 991 / 603 | 800 / 800 | length |
+| Q067 causal | ❌ failed, both attempts | 762 / 800 | 800 / 800 | length |
+| Q081 definition | ✅ ok | 0 | 544 | stop |
+
+**Findings:**
+1. **Confirmed: synthesis fails because the output hits `max_tokens=800`, but not because the answers are long.** `deepseek-v4-flash` sometimes reasons before answering, and those hidden tokens use up the same 800-token budget. In 3 of the 4 failed calls the visible answer was completely empty; in the 4th it stopped mid-sentence.
+2. **It looks random because reasoning is decided per call.** Only 2 of the 5 failures reproduced. The retry sends the same request, so it fails the same way.
+3. **Bonus finding → new item 4.1:** `deepseek-chat` hit HTTP 429 rate limits throughout the run. The decomposer silently fell back to "no decomposition" in 2 of 5 runs, and the critic silently fell back to "all insufficient" in 2 of 15 steps.
+
+### Experiment 3: is the critic starved of evidence or just strict? → decides 4.5
+**Setup:** in the same 5 runs (15 critic steps, 36 sub-question judgments), a second "shadow" critic judged the *same* retrieved evidence at every critic step, but was shown 5 chunks × 1,500 chars instead of 2 × 500. Its results were only logged; the agent followed the original critic.
+
+| | Current critic (2 × 500) | Shadow critic (5 × 1,500) |
+|---|---|---|
+| Sub-questions judged sufficient | 8 / 36 (22%) | **17 / 36 (47%)** |
+| Judgment flips | n/a | 9 insufficient → sufficient, 0 the other way |
+| Steps where the whole query was sufficient | 0 / 15 | 3 / 15 (all Q059, which had a single sub-question) |
+
+Two of the 15 current-critic steps were really rate-limit fallbacks. Excluding them gives 8/30 vs 16/30, the same conclusion.
+
+**Findings:**
+1. **Both causes are real.** More evidence roughly doubles the sufficient judgments and never reduces them, so the critic is starved. But the query-level rule "every sub-question must be sufficient" still blocks early stopping whenever there are several sub-questions.
+2. **Caveats:** 5 questions is a small sample, so the direction is clear but the exact numbers are rough. "Judged sufficient more often" isn't the same as "judged correctly". Answer quality has to be checked in Phase 5 before trusting the looser critic.

@@ -1,13 +1,7 @@
-import sys
 import json
-from pathlib import Path
 
-BASE_DIR = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(BASE_DIR / "src" / "retrieval"))
-
-from retriever import HybridRetriever
-
-GOLD_FILE = BASE_DIR / "eval/gold_questions.json"
+from src.config import EVAL_DIR, GOLD_QUESTIONS_FILE as GOLD_FILE
+from src.retrieval.retriever import HybridRetriever
 
 
 def evaluate_retrieval(
@@ -105,7 +99,7 @@ if __name__ == "__main__":
             print(f"     [{t['rrf_score']}] {t['arxiv_id']} — {t['title'][:45]}")
 
     # Save
-    output_file = BASE_DIR / "eval/retrieval_eval_results.json"
+    output_file = EVAL_DIR / "retrieval_eval_results.json"
     with open(output_file, "w", encoding="utf-8") as f:
         json.dump(eval_results, f, indent=2)
     print(f"\nSaved → {output_file}")

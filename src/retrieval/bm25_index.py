@@ -4,11 +4,8 @@ import numpy as np
 from pathlib import Path
 from rank_bm25 import BM25Okapi
 from tqdm import tqdm
-from retriever_utils import tokenize
-
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
-CHUNKS_DIR = BASE_DIR / "data/chunks"
-INDEX_DIR = BASE_DIR / "data/index"
+from src.config import CHUNKS_DIR, INDEX_DIR
+from src.retrieval.retriever_utils import tokenize
 
 
 def build_bm25_index(

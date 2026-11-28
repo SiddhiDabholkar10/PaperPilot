@@ -3,16 +3,11 @@ import time
 from pathlib import Path
 from tqdm import tqdm
 
-from grobid_extractor import extract_all_with_grobid, check_grobid_alive
-from grobid_chunker import chunk_all as grobid_chunk_all
-from pdf_downloader import download_pdfs
-from pymupdf_fallback import run_pymupdf_fallback
-
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
-METADATA_FILE = BASE_DIR / "data/raw/papers_metadata.json"
-PDF_DIR = BASE_DIR / "data/raw/pdfs"
-GROBID_DIR = BASE_DIR / "data/processed/grobid"
-CHUNKS_DIR = BASE_DIR / "data/chunks"
+from src.config import METADATA_FILE, PDF_DIR, GROBID_DIR, CHUNKS_DIR
+from src.ingestion.grobid_extractor import extract_all_with_grobid, check_grobid_alive
+from src.ingestion.grobid_chunker import chunk_all as grobid_chunk_all
+from src.ingestion.pdf_downloader import download_pdfs
+from src.ingestion.pymupdf_fallback import run_pymupdf_fallback
 
 def run_full_pipeline(
     max_papers: int = None,

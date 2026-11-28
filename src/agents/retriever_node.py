@@ -1,28 +1,16 @@
-import os
-import sys
-from pathlib import Path
-from dotenv import load_dotenv
-
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
-load_dotenv(BASE_DIR / ".env")
-
-sys.path.insert(0, str(BASE_DIR / "src" / "retrieval"))
-sys.path.insert(0, str(BASE_DIR / "src" / "agents"))
-
-from retriever import HybridRetriever
-from state import AgentState
-
-INCLUDE_ABSTRACTS = True
-
-# Iteration 0 — base search breadth
-TOP_K_DENSE_BASE = 10
-TOP_K_BM25_BASE = 10
-TOP_K_FINAL_BASE = 10
-
-# Iteration 1+ — wider upstream search on retry
-TOP_K_DENSE_RETRY = 20
-TOP_K_BM25_RETRY = 20
-TOP_K_FINAL_RETRY = 15
+from src.retrieval.retriever import HybridRetriever
+from src.agents.state import AgentState
+from src.config import (
+    AGENT_INCLUDE_ABSTRACTS as INCLUDE_ABSTRACTS,
+    # Iteration 0: base search breadth
+    AGENT_TOP_K_DENSE_BASE as TOP_K_DENSE_BASE,
+    AGENT_TOP_K_BM25_BASE as TOP_K_BM25_BASE,
+    AGENT_TOP_K_FINAL_BASE as TOP_K_FINAL_BASE,
+    # Iteration 1+: wider upstream search on retry
+    AGENT_TOP_K_DENSE_RETRY as TOP_K_DENSE_RETRY,
+    AGENT_TOP_K_BM25_RETRY as TOP_K_BM25_RETRY,
+    AGENT_TOP_K_FINAL_RETRY as TOP_K_FINAL_RETRY,
+)
 
 # Singleton — load once, reuse across all nodes
 _retriever_instance = None
@@ -161,7 +149,7 @@ def run_retriever_node(state: AgentState) -> AgentState:
     # chunk pool using the cross-encoder for more accurate relevance scoring.
     # Only rerank if we have more chunks than the final top_k.
     # try:
-    #     from reranker import get_reranker
+    #     from src.retrieval.reranker import get_reranker
     #     reranker = get_reranker()
     #     original_query = state.get("original_query", "")
 
@@ -229,7 +217,7 @@ def run_retriever_node(state: AgentState) -> AgentState:
 
 if __name__ == "__main__":
    
-    from decomposer import run_decomposer
+    from src.agents.decomposer import run_decomposer
 
     test_queries = [
         "How did rotary position embeddings introduced in RoFormer influence later work on linear attention mechanisms?",

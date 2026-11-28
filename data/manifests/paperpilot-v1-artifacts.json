@@ -1,0 +1,50 @@
+{
+  "version": "v1",
+  "created_at": "2026-11-28T19:25:54+00:00",
+  "pinecone_index": "paperpilot",
+  "note": "v1 baseline artifacts (git tag v1-baseline); match Pinecone index 'paperpilot'",
+  "layout": {
+    "bm25_index": "data/index/bm25_index.pkl",
+    "bm25_ids": "data/index/bm25_chunk_ids.json",
+    "child_chunks": "data/chunks/chunks_child.json",
+    "parent_chunks": "data/chunks/chunks_parent.json",
+    "abstract_chunks": "data/chunks/chunks_abstract.json",
+    "validation_report": "data/chunks/validation_report.json",
+    "db": "data/paperpilot.db"
+  },
+  "files": {
+    "data/index/bm25_index.pkl": {
+      "sha256": "bb5ad1b993262beae5c551d4f6bd034d3c9521a3f7839b9d72ea2cacb18ad471",
+      "bytes": 29761094
+    },
+    "data/index/bm25_chunk_ids.json": {
+      "sha256": "b4b09de5e6ab7a9cff5e457d951f9c9d9319aefeeb0c1fef2ceb9b7c12f56044",
+      "bytes": 1844799
+    },
+    "data/chunks/chunks_child.json": {
+      "sha256": "cca2a503f84e5d43ec4cf07939382b493a617c04d8926c331b0de9b4b597185f",
+      "bytes": 62209417
+    },
+    "data/chunks/chunks_parent.json": {
+      "sha256": "5a9ea6946cea292847049ac3136f3c519c7122fe287883709a63f9fa45cd41b1",
+      "bytes": 45914338
+    },
+    "data/chunks/chunks_abstract.json": {
+      "sha256": "a0925fce8871a97b455e286d03b8fa38744c7852fb95960b9f06494a38f0eff6",
+      "bytes": 1523254
+    },
+    "data/chunks/validation_report.json": {
+      "sha256": "9a6b7b223d3ced35b44fad3fcedb6d14b114712443b8c67b229fa45ce60ed45f",
+      "bytes": 720
+    },
+    "data/paperpilot.db": {
+      "sha256": "60e90ed4f5ba7e0c764ee2c859904910e6717f39e4fc777bda52098320eb5b4c",
+      "bytes": 47017984
+    }
+  },
+  "bundle": {
+    "file": "paperpilot-v1-artifacts.zip",
+    "sha256": "0dbb542fb43dc296bbd03ba63edc8a2af3f3f1252b3689259056b8f0b98824e9",
+    "bytes": 40260473
+  }
+}

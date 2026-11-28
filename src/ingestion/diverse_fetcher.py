@@ -2,14 +2,13 @@ import arxiv
 import json
 import time
 from pathlib import Path
-from datetime import datetime
 from tqdm import tqdm
-from ids import make_paper_id
-
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
-OUTPUT_DIR = BASE_DIR / "data/raw"
-CATEGORIES = ["cs.LG", "cs.CL"]
-DELAY_SECONDS = 5
+from src.config import (
+    RAW_DIR as OUTPUT_DIR,
+    ARXIV_CATEGORIES as CATEGORIES,
+    ARXIV_DELAY_SECONDS as DELAY_SECONDS,
+)
+from src.ingestion.ids import make_paper_id
 
 # Target papers per year band
 YEAR_BANDS = [

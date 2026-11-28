@@ -1,24 +1,48 @@
-# save as check_install.py in your project root
-import arxiv
-import fitz  # PyMuPDF
-import chromadb
-from sentence_transformers import SentenceTransformer
-from rank_bm25 import BM25Okapi
-from langchain_core.messages import HumanMessage
-from langgraph.graph import StateGraph
-import anthropic
-from fastapi import FastAPI
-import torch
+"""
+Dependency sanity check: imports every runtime package in requirements.txt and
+reports the torch / CUDA setup. Run from the repo root:
 
-print(f"arxiv: OK")
-print(f"PyMuPDF: OK")
-print(f"chromadb: OK")
-print(f"sentence-transformers: OK")
-print(f"rank-bm25: OK")
-print(f"langchain-core: OK")
-print(f"langgraph: OK")
-print(f"anthropic: OK")
-print(f"fastapi: OK")
-print(f"torch: {torch.__version__}")
+    python check_install.py
+"""
+import importlib
+
+PACKAGES = [
+    ("arxiv", "arxiv"),
+    ("fitz", "PyMuPDF"),
+    ("requests", "requests"),
+    ("tqdm", "tqdm"),
+    ("dotenv", "python-dotenv"),
+    ("numpy", "numpy"),
+    ("torch", "torch"),
+    ("sentence_transformers", "sentence-transformers"),
+    ("transformers", "transformers"),
+    ("rank_bm25", "rank-bm25"),
+    ("pinecone", "pinecone-client"),
+    ("langchain_core", "langchain-core"),
+    ("langchain_openai", "langchain-openai"),
+    ("langgraph", "langgraph"),
+    ("pydantic", "pydantic"),
+    ("fastapi", "fastapi"),
+    ("uvicorn", "uvicorn"),
+    ("opentelemetry.sdk.trace", "opentelemetry-sdk"),
+    ("opentelemetry.exporter.otlp.proto.http.trace_exporter", "opentelemetry-exporter-otlp-proto-http"),
+]
+
+failed = []
+for module, package in PACKAGES:
+    try:
+        importlib.import_module(module)
+        print(f"  [OK]   {package}")
+    except Exception as e:  # noqa: BLE001 - report every failure, don't stop
+        failed.append(package)
+        print(f"  [FAIL] {package}: {e}")
+
+import torch  # noqa: E402
+
+print(f"\ntorch: {torch.__version__}")
 print(f"CUDA available: {torch.cuda.is_available()}")
 print(f"GPU: {torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'None'}")
+
+if failed:
+    raise SystemExit(f"\n{len(failed)} package(s) failed to import: {', '.join(failed)}")
+print("\nAll runtime packages import correctly.")

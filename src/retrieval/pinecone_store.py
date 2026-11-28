@@ -1,22 +1,13 @@
 import json
-import os
 import sqlite3
 import time
 from pathlib import Path
 from tqdm import tqdm
 from pinecone import Pinecone
-from dotenv import load_dotenv
-
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
-load_dotenv(BASE_DIR / ".env")
-
-EMBEDDINGS_DIR = BASE_DIR / "data/embeddings"
-CHUNKS_DIR = BASE_DIR / "data/chunks"
-ENRICHED_FILE = BASE_DIR / "data/raw/papers_enriched.json"
-DB_PATH = BASE_DIR / "data/paperpilot.db"
-
-PINECONE_API_KEY = os.getenv("PINECONE_API_KEY")
-PINECONE_INDEX = os.getenv("PINECONE_INDEX_NAME", "paperpilot")
+from src.config import (
+    EMBEDDINGS_DIR, CHUNKS_DIR, ENRICHED_FILE, DB_PATH,
+    PINECONE_API_KEY, PINECONE_INDEX,
+)
 UPSERT_BATCH_SIZE = 100
 MAX_BATCH_RETRIES = 3
 

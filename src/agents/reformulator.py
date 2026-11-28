@@ -1,25 +1,12 @@
-import os
-import sys
-import json
 import time
-from pathlib import Path
-from dotenv import load_dotenv
-from llm_client import get_llm
+
 from langchain_core.messages import SystemMessage, HumanMessage
 
-from agent_utils import parse_json_robust
-
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
-load_dotenv(BASE_DIR / ".env")
-
-sys.path.insert(0, str(BASE_DIR / "src" / "agents"))
-
-from schemas import ReformulatorOutput
-from state import AgentState
-
-
-OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
-REFORMULATOR_MODEL = "deepseek/deepseek-v4-flash"
+from src.agents.llm_client import get_llm
+from src.agents.agent_utils import parse_json_robust
+from src.agents.schemas import ReformulatorOutput
+from src.agents.state import AgentState
+from src.config import OPENROUTER_API_KEY
 
 SYSTEM_PROMPT = """You are a query reformulator for a scientific paper retrieval system.
 
@@ -263,7 +250,7 @@ def run_reformulator(state: AgentState) -> AgentState:
             last_error = f"{type(e).__name__}: {str(e)}"
             print(f"  Reformulator attempt {attempt + 1} failed [{type(e).__name__}]: {e}")
             if "rate_limit" in str(e).lower() or "429" in str(e):
-                from agent_utils import handle_rate_limit
+                from src.agents.agent_utils import handle_rate_limit
                 handle_rate_limit(e)
             elif attempt < 1:
                 time.sleep(1)
@@ -331,9 +318,9 @@ def run_reformulator(state: AgentState) -> AgentState:
 
 
 if __name__ == "__main__":
-    from decomposer import run_decomposer
-    from retriever_node import run_retriever_node
-    from critic import run_critic
+    from src.agents.decomposer import run_decomposer
+    from src.agents.retriever_node import run_retriever_node
+    from src.agents.critic import run_critic
 
     test_queries = [
         "How do retrieval-based methods for LLM memory compare to parametric memory approaches?",

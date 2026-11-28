@@ -5,15 +5,15 @@ from pathlib import Path
 from tqdm import tqdm
 from collections import Counter
 
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
-METADATA_FILE = BASE_DIR / "data/raw/papers_metadata.json"
-ENRICHED_FILE = BASE_DIR / "data/raw/papers_enriched.json"
-REFERENCES_FILE = BASE_DIR / "data/raw/paper_references.json"
+from src.config import (
+    METADATA_FILE, ENRICHED_FILE, REFERENCES_FILE,
+    OPENALEX_BASE_URL as OPENALEX_BASE, OPENALEX_MAILTO,
+)
 
-OPENALEX_BASE = "https://api.openalex.org/works"
-# Polite pool — add email for faster rate limits
+# Polite pool: OpenAlex gives faster rate limits to requests that include a
+# contact address. Set OPENALEX_MAILTO in .env to opt in (never hardcode it).
 HEADERS = {
-    "User-Agent": "PaperPilot/1.0 (mailto:dabholkarsiddhi10@gmail.com)"
+    "User-Agent": f"PaperPilot/1.0 (mailto:{OPENALEX_MAILTO})" if OPENALEX_MAILTO else "PaperPilot/1.0"
 }
 DELAY = 0.15  # ~7 req/sec, well under 10/sec limit
 

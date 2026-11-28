@@ -1,16 +1,11 @@
-import sys
 import json
 import time
-from pathlib import Path
 
-BASE_DIR = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(BASE_DIR / "src" / "agents"))
-sys.path.insert(0, str(BASE_DIR / "src" / "retrieval"))
-
-from graph import run_agent
+from src.config import GOLD_QUESTIONS_FILE
+from src.agents.graph import run_agent
 
 # Load gold questions
-gold_path = BASE_DIR / "eval" / "gold_questions.json"
+gold_path = GOLD_QUESTIONS_FILE
 with open(gold_path) as f:
     gold_questions = json.load(f)
 

@@ -1,0 +1,23 @@
+# Evaluation-only dependencies (eval/ragas_eval.py, eval/generate_gold_questions.py).
+# Install after requirements.txt:
+#   pip install -r requirements-eval.txt
+#
+# KNOWN CONFLICTS: runtime + eval can't be installed together in one fresh environment.
+# There are two independent conflicts. Both are resolved in plan item 5.1:
+#
+# 1. ragas 0.1.21 declares langchain-core<0.3, langchain<0.3, langchain-community<0.3,
+#    but the agent needs langchain-core 0.3.x.
+#    Fix: move to a ragas release that supports langchain-core 0.3 (API changes,
+#    so eval/ragas_eval.py migrates at the same time).
+#
+# 2. requests: arxiv==2.1.0 (runtime) requires requests==2.31.0 exactly,
+#    but datasets==4.8.5 (here) requires requests>=2.32.2.
+#    Fix candidate: arxiv==2.1.3 (patch release of the same 2.1 line) requires
+#    requests~=2.32.0, which satisfies both.
+#
+# Fixing only one of the two still leaves the environment broken.
+# The current venv has all of these installed anyway, and `pip check` reports both.
+ragas==0.1.21
+datasets==4.8.5
+langchain-community==0.3.24
+pandas==3.0.3

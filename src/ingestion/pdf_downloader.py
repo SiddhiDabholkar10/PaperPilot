@@ -5,10 +5,9 @@ from pathlib import Path
 from tqdm import tqdm
 
 
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
-PDF_DIR = BASE_DIR / "data/raw/pdfs"
-METADATA_FILE = BASE_DIR / "data/raw/papers_metadata.json"
-DELAY_SECONDS = 3
+from src.config import PDF_DIR, METADATA_FILE
+
+DELAY_SECONDS = 3  # polite delay between PDF downloads
 
 def download_pdfs(
     metadata_file: Path = METADATA_FILE,

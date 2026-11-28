@@ -3,19 +3,11 @@ import time
 import requests
 from pathlib import Path
 from tqdm import tqdm
-import os
-from dotenv import load_dotenv
-
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
-load_dotenv(BASE_DIR / ".env")
-
-
-METADATA_FILE = BASE_DIR / "data/raw/papers_metadata.json"
-ENRICHED_FILE = BASE_DIR / "data/raw/papers_enriched.json"
-REFERENCES_FILE = BASE_DIR / "data/raw/paper_references.json"
-
-S2_BASE = "https://api.semanticscholar.org/graph/v1/paper"
-S2_API_KEY = os.getenv("SEMANTIC_SCHOLAR_API_KEY", "")
+from src.config import (
+    METADATA_FILE, ENRICHED_FILE, REFERENCES_FILE,
+    S2_BASE_URL as S2_BASE,
+    SEMANTIC_SCHOLAR_API_KEY as S2_API_KEY,
+)
 
 
 # Try richer field sets first, then gracefully fall back if S2 rejects a field.
@@ -230,11 +222,7 @@ def enrich_corpus(
 
 if __name__ == "__main__":
     # Test with known older papers
-    import json
-    from pathlib import Path
-    
-    BASE_DIR = Path(__file__).resolve().parent.parent.parent
-    with open(BASE_DIR / "data/raw/papers_metadata.json", encoding="utf-8") as f:
+    with open(METADATA_FILE, encoding="utf-8") as f:
         all_papers = json.load(f)
     
     # Get 5 seed papers

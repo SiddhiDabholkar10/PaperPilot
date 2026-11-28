@@ -1,14 +1,13 @@
 import json
-from pathlib import Path
 
-BASE_DIR = Path(__file__).resolve().parent.parent
+from src.config import EVAL_DIR, GOLD_QUESTIONS_FILE, GOLD_QUESTIONS_EXPANDED_FILE
 
-with open(BASE_DIR / "eval/gold_questions_expanded.json"
-          if (BASE_DIR / "eval/gold_questions_expanded.json").exists()
-          else BASE_DIR / "eval/gold_questions.json") as f:
+with open(GOLD_QUESTIONS_EXPANDED_FILE
+          if GOLD_QUESTIONS_EXPANDED_FILE.exists()
+          else GOLD_QUESTIONS_FILE) as f:
     gold = json.load(f)
 
-with open(BASE_DIR / "eval/agent_eval_results.json") as f:
+with open(EVAL_DIR / "agent_eval_results.json") as f:
     results = json.load(f)
 
 print("Agent eval — citation recall vs Phase 2 baseline")

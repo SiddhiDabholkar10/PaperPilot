@@ -1,11 +1,8 @@
 import arxiv
 import json
 import time
-from pathlib import Path
-from ids import make_paper_id
-
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
-METADATA_FILE = BASE_DIR / "data/raw/papers_metadata.json"
+from src.config import METADATA_FILE
+from src.ingestion.ids import make_paper_id
 
 SEED_PAPERS = [
     {"id": "1706.03762", "label": "Attention is All You Need"},

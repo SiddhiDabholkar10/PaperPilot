@@ -1,17 +1,10 @@
 import json
-import torch
-import numpy as np
 from pathlib import Path
 from tqdm import tqdm
 from sentence_transformers import SentenceTransformer
+from src.config import CHUNKS_DIR, EMBEDDINGS_DIR, EMBED_MODEL, EMBED_BATCH_SIZE as BATCH_SIZE, get_device
 
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
-CHUNKS_DIR = BASE_DIR / "data/chunks"
-EMBEDDINGS_DIR = BASE_DIR / "data/embeddings"
-
-EMBED_MODEL = "BAAI/bge-large-en-v1.5"
-BATCH_SIZE = 64  # optimal for RTX 5070 8GB
-DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
+DEVICE = get_device()
 
 
 def load_model() -> SentenceTransformer:

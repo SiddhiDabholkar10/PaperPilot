@@ -2,19 +2,13 @@
 PaperPilot FastAPI Backend
 Serves the agent with SSE streaming support.
 
-Usage:
-    pip install fastapi uvicorn sse-starlette
-    uvicorn api:app --host 0.0.0.0 --port 8000 --reload
-
-Place this file at: C:/Users/dhrup/OneDrive/Desktop/PaperPilot/api.py
+Usage (from the repo root):
+    uvicorn app:app --host 0.0.0.0 --port 8000 --reload
 """
 
-import os
-import sys
 import json
 import asyncio
 import sqlite3
-from pathlib import Path
 from typing import AsyncGenerator
 
 from fastapi import FastAPI, HTTPException
@@ -22,16 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-BASE_DIR = Path(__file__).resolve().parent
-
-# Add agent src paths
-sys.path.insert(0, str(BASE_DIR / "src" / "agents"))
-sys.path.insert(0, str(BASE_DIR / "src" / "retrieval"))
-
-from dotenv import load_dotenv
-load_dotenv(BASE_DIR / ".env")
-
-DB_PATH = BASE_DIR / "data" / "paperpilot.db"
+from src.config import DB_PATH
 
 app = FastAPI(
     title="PaperPilot API",
@@ -120,7 +105,7 @@ async def run_agent_streaming(query: str, max_iterations: int) -> AsyncGenerator
         await asyncio.sleep(0.05)
 
         # Import here to avoid startup cost if not needed
-        from graph import run_agent
+        from src.agents.graph import run_agent
 
         yield sse("status", {"message": "Decomposing into sub-questions...", "step": "decompose"})
         await asyncio.sleep(0.05)

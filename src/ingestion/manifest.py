@@ -3,14 +3,13 @@ import hashlib
 from datetime import datetime
 from pathlib import Path
 
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
-CHUNKS_DIR = BASE_DIR / "data/chunks"
-METADATA_FILE = BASE_DIR / "data/raw/papers_metadata.json"
-MANIFEST_FILE = BASE_DIR / "data/manifest.json"
+
+from src.config import CHUNKS_DIR, METADATA_FILE, MANIFEST_FILE, EMBED_MODEL, EMBED_DIM
+
 
 
 def generate_manifest(
-    embedding_model: str = "BAAI/bge-large-en-v1.5",
+    embedding_model: str = EMBED_MODEL,
     notes: str = ""
 ) -> dict:
 
@@ -73,7 +72,7 @@ def generate_manifest(
 
         "embedding": {
             "model": embedding_model,
-            "dimensions": 1024,
+            "dimensions": EMBED_DIM,
             "index_type": "pinecone_serverless",
             "status": "pending",
         },
@@ -112,6 +111,6 @@ def generate_manifest(
 
 if __name__ == "__main__":
     manifest = generate_manifest(
-        embedding_model="BAAI/bge-large-en-v1.5",
+        embedding_model=EMBED_MODEL,
         notes="Initial corpus — 250 papers, pre-embedding state"
     )

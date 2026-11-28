@@ -1,14 +1,40 @@
+# PaperPilot runtime dependencies (Python 3.11).
+# Pinned to the versions in the working venv (2026-11-28).
+#
+# torch: PyPI only has CPU wheels for Windows. For the CUDA 12.8 build, install torch first:
+#   pip install torch==2.11.0 --index-url https://download.pytorch.org/whl/cu128
+# then:
+#   pip install -r requirements.txt
+#
+# Evaluation-only packages are in requirements-eval.txt.
+
+# --- Ingestion
 arxiv==2.1.0
 PyMuPDF==1.24.0
-chromadb==0.5.3
+# requests is not pinned: arxiv 2.1.0 requires exactly requests==2.31.0 and installs it.
+requests
+tqdm==4.67.3
+python-dotenv==1.0.0
+
+# --- Embeddings and retrieval
+numpy==1.26.4
+torch==2.11.0
 sentence-transformers==3.0.0
+transformers==4.57.6
 rank-bm25==0.2.2
-langchain-core>=0.3.25,<0.4.0
+pinecone-client==3.2.2
+
+# --- Agents
+langchain-core==0.3.63
+langchain-openai==0.3.18
 langgraph==0.2.60
-anthropic==0.28.0
+pydantic==2.13.4
+
+# --- API
 fastapi==0.111.0
 uvicorn==0.30.0
-python-dotenv==1.0.0
-pydantic==2.7.0
-tqdm==4.66.0
-pinecone-client==3.2.2
+
+# --- Tracing (OpenTelemetry)
+opentelemetry-api==1.42.1
+opentelemetry-sdk==1.42.1
+opentelemetry-exporter-otlp-proto-http==1.42.1

@@ -5,11 +5,11 @@ from collections import Counter
 from pathlib import Path
 
 
-BASE_DIR = Path(__file__).resolve().parent.parent
-EVAL_FILE = BASE_DIR / "eval" / "retrieval_eval_results.json"
-ENRICHED_FILE = BASE_DIR / "data" / "raw" / "papers_enriched.json"
-OUT_CSV = BASE_DIR / "eval" / "failure_analysis.csv"
-OUT_JSON = BASE_DIR / "eval" / "failure_analysis_summary.json"
+from src.config import EVAL_DIR, ENRICHED_FILE
+
+EVAL_FILE = EVAL_DIR / "retrieval_eval_results.json"
+OUT_CSV = EVAL_DIR / "failure_analysis.csv"
+OUT_JSON = EVAL_DIR / "failure_analysis_summary.json"
 
 LOW_RECALL_THRESHOLD = 0.4
 

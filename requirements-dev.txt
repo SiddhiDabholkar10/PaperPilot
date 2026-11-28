@@ -1,0 +1,4 @@
+# Development tools (tests and linting). Install after requirements.txt:
+#   pip install -r requirements-dev.txt
+pytest==9.0.3
+pyflakes==4.1.0

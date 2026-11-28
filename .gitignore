@@ -37,3 +37,6 @@ frontend/.env
 .DS_Store
 Thumbs.db
 *.log
+
+# Checksummed artifact bundles (scripts/artifacts.py); large, kept out of git
+data/snapshots/
