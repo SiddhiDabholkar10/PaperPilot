@@ -35,8 +35,8 @@ Where a fix depends on a measurement, the plan says so. See [Experiment results]
 
 | Phase | Status | Branch | Notes |
 |---|---|---|---|
-| 0 | ✅ Done and signed off; committed as `34c1262` (local, includes the pinned manifest `data/manifests/paperpilot-v1-artifacts.json`) | `v2/phase-0-foundation` | Legacy files stay deleted (recoverable from tag `v1-baseline`). Trace viewer: Arize Phoenix 22.1. Review: 4 items fixed in Phase 0; 3 parts deferred with checkpoints (2.5 v2 artifact bundle, 5.1 install conflicts, 7.5 bundle hosting). Follow-up reviews: artifact tooling hardened (immutable, git-pinned versions; strict verify with a term-frequency order check; lock-reserved, recoverable publication); 29 tests pass. Sign-off item closed: the manifest is committed in `34c1262` |
-| 1 | Plan revised after two reviews (2026-11-28); Stage A cleared to start; not started | n/a | Revised plan: target list + per-paper outcomes, staging/publish, explicit thresholds with text-preservation tests, seed provenance, filesystem-safe IDs. Decisions recorded: dedup has nothing to delete (805/805); 3 mislabelled seeds stay, intended papers deferred to Phase 9; `s2_topics` to be removed |
+| 0 | ✅ Done and signed off; committed as `8f16b9f` (local, formerly `34c1262`; includes the pinned manifest `data/manifests/paperpilot-v1-artifacts.json`) | `v2/phase-0-foundation` | Legacy files stay deleted (recoverable from tag `v1-baseline`). Trace viewer: Arize Phoenix 22.1. Review: 4 items fixed in Phase 0; 3 parts deferred with checkpoints (2.5 v2 artifact bundle, 5.1 install conflicts, 7.5 bundle hosting). Follow-up reviews: artifact tooling hardened (immutable, git-pinned versions; strict verify with a term-frequency order check; lock-reserved, recoverable publication); 29 tests pass. Sign-off item closed: the manifest is committed in `8f16b9f` |
+| 1 | 🔄 In progress. **Stage A (1.1–1.3): ✅ done and signed off** (2026-11-28; review rounds 1 and 2: 5 of 5, then 3 of 3 findings confirmed and fixed). Stages B–D not started | `v2/phase-0-foundation` | Stage A: dedup report-only (805/805, metadata SHA-256 unchanged); non-seed bands relabelled in both metadata files (30 papers, approved rename only, backups + dry run); all 24 seed titles checked; IDs cleaned once at the metadata boundary, with clean-only file names (`clean_id` / `id_to_filename` / `filename_to_id`), and raw versioned and old-style IDs tested end to end, including the pipeline; the S2 enricher and diverse fetcher resume by clean ID; 139 tests pass. Plan revised after two reviews; decisions: dedup has nothing to delete; 3 mislabelled seeds stay, intended papers deferred to Phase 9; `s2_topics` to be removed |
 | 2–9 | Not started | n/a | n/a |
 
 ---
@@ -243,6 +243,7 @@ Goal: **every paper we intend to keep survives ingestion with all of its retaine
   - The GROBID chunker processes every file in the folder, and it **writes the shared chunk files** ([grobid_chunker.py:222](src/ingestion/grobid_chunker.py#L222)) before the fallback and merge run. A crash in between leaves a half corpus in the published files.
 - **Fix:**
   1. **One ordered target list of metadata IDs, chosen before downloading:** all deduplicated metadata, or the first N for a development run. Every step works from this list.
+     - **Test:** a single pipeline run with no PDFs on disk downloads a paper *and* processes it in that same run. This replaces the download-first workaround in `test_pipeline_with_versioned_ids_in_metadata` (`tests/test_ids.py`), added in Stage A.
   2. **An outcome for every target ID**, written to `ingestion_report.json`:
      - PDF: downloaded or cached;
      - extraction: GROBID, GROBID after retry, or PyMuPDF fallback;

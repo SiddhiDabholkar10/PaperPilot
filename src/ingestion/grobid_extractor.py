@@ -8,6 +8,7 @@ from tqdm import tqdm
 
 
 from src.config import GROBID_URL, PDF_DIR, GROBID_DIR as PROCESSED_DIR
+from src.ingestion.ids import filename_to_id, id_to_filename, require_clean_id
 
 
 
@@ -149,11 +150,16 @@ def extract_reference(bibl_el) -> dict:
 
 def process_pdf_with_grobid(
     pdf_path: Path,
+    arxiv_id: str,
     timeout: int = 120
 ) -> dict:
-    """Send a PDF to Grobid and get structured extraction back."""
+    """
+    Send a PDF to Grobid and get structured extraction back.
 
-    arxiv_id = pdf_path.stem
+    The caller passes the paper ID. It is never rebuilt from pdf_path: an old-style
+    ID such as "solv-int/9901001" is stored as "solv-int_9901001.pdf" (plan 1.3).
+    """
+    arxiv_id = require_clean_id(arxiv_id)
 
     try:
         with open(pdf_path, "rb") as f:
@@ -224,24 +230,28 @@ def extract_all_with_grobid(
     stats = {"success": 0, "failed": 0, "fallback_needed": []}
 
     for pdf_path in tqdm(pdf_files, desc="Processing with Grobid"):
-        output_file = processed_dir / f"{pdf_path.stem}.json"
+        # Until the target list (plan 1.5) supplies IDs, decode the stored name.
+        arxiv_id = filename_to_id(pdf_path.stem)
+        output_file = processed_dir / f"{id_to_filename(arxiv_id)}.json"
 
         # Skip if already processed
         if output_file.exists():
             with open(output_file, "r", encoding="utf-8") as f:
                 result = json.load(f)
+            if result.get("arxiv_id") != arxiv_id:
+                raise ValueError(f"{output_file} holds {result.get('arxiv_id')!r}, expected {arxiv_id!r}")
             results.append(result)
             stats["success"] += 1
             continue
 
-        result = process_pdf_with_grobid(pdf_path)
+        result = process_pdf_with_grobid(pdf_path, arxiv_id)
 
         if result["extraction_status"] == "success":
             stats["success"] += 1
         else:
             stats["failed"] += 1
-            stats["fallback_needed"].append(pdf_path.stem)
-            print(f"\nFailed: {pdf_path.stem} — {result['extraction_status']}")
+            stats["fallback_needed"].append(arxiv_id)
+            print(f"\nFailed: {arxiv_id} — {result['extraction_status']}")
 
         # Save result
         with open(output_file, "w", encoding="utf-8") as f:

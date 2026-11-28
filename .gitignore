@@ -22,6 +22,7 @@ data/raw/papers_metadata.json
 data/raw/papers_enriched.json
 data/raw/paper_references.json
 data/raw/dedup_report.json
+data/raw/backups/
 data/processed/
 data/chunks/
 data/embeddings/

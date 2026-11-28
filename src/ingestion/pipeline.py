@@ -6,6 +6,8 @@ from tqdm import tqdm
 from src.config import METADATA_FILE, PDF_DIR, GROBID_DIR, CHUNKS_DIR
 from src.ingestion.grobid_extractor import extract_all_with_grobid, check_grobid_alive
 from src.ingestion.grobid_chunker import chunk_all as grobid_chunk_all
+from src.ingestion.ids import id_to_filename
+from src.ingestion.metadata import load_metadata
 from src.ingestion.pdf_downloader import download_pdfs
 from src.ingestion.pymupdf_fallback import run_pymupdf_fallback
 
@@ -19,9 +21,8 @@ def run_full_pipeline(
     print("PaperPilot Ingestion Pipeline")
     print("=" * 60)
 
-    # --- Load metadata ---
-    with open(METADATA_FILE, "r", encoding="utf-8") as f:
-        all_metadata = json.load(f)
+    # --- Load metadata (paper IDs cleaned once, here) ---
+    all_metadata = load_metadata(METADATA_FILE)
 
     if max_papers:
         all_metadata = all_metadata[:max_papers]
@@ -29,7 +30,7 @@ def run_full_pipeline(
     metadata_map = {p["arxiv_id"]: p for p in all_metadata}
     target_ids = {
     p["arxiv_id"] for p in all_metadata
-    if (PDF_DIR / f"{p['arxiv_id']}.pdf").exists()
+    if (PDF_DIR / f"{id_to_filename(p['arxiv_id'])}.pdf").exists()
 }
     print(f"  PDFs available on disk: {len(target_ids)}")
     print(f"\nTarget papers: {len(target_ids)}")

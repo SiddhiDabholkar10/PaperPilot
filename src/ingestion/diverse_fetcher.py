@@ -7,22 +7,13 @@ from src.config import (
     RAW_DIR as OUTPUT_DIR,
     ARXIV_CATEGORIES as CATEGORIES,
     ARXIV_DELAY_SECONDS as DELAY_SECONDS,
+    YEAR_BANDS,  # target papers per year band
 )
-from src.ingestion.ids import make_paper_id
-
-# Target papers per year band
-YEAR_BANDS = [
-    {"start": "2019", "end": "2020", "target": 120, "label": "2019-2020-foundational"},
-    {"start": "2021", "end": "2022", "target": 180, "label": "2021-2022-improvements"},
-    {"start": "2023", "end": "2024", "target": 380, "label": "2023-2024-llm-rag"},
-    {"start": "2025", "end": "2026", "target": 250, "label": "2025-2026-latest"},
-]
-# Total target: 750 new papers → ~1000+ with existing 274
-# Total = 200 papers across all bands
+from src.ingestion.ids import clean_id as clean_arxiv_id
 
 
 def get_clean_id(entry_id: str) -> str:
-    return make_paper_id(entry_id.split("/abs/")[-1].split("v")[0])
+    return clean_arxiv_id(entry_id.split("/abs/")[-1])
 
 
 def safe_fetch(client, search, max_results, retries=3, wait=15):
@@ -129,7 +120,9 @@ def fetch_diverse_corpus(
     if metadata_file.exists():
         with open(metadata_file, "r", encoding="utf-8") as f:
             existing = json.load(f)
-        existing_ids = {p["arxiv_id"] for p in existing}
+        # Clean IDs, so another version of a paper already in the corpus isn't added twice.
+        # The existing rows are written back unchanged.
+        existing_ids = {clean_arxiv_id(p["arxiv_id"]) for p in existing}
         print(f"Existing corpus: {len(existing)} papers")
     else:
         existing = []

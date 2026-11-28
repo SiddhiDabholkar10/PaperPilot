@@ -6,7 +6,8 @@ from src.config import (
     GROBID_DIR, CHUNKS_DIR, METADATA_FILE,
     PARENT_CHUNK_SIZE, CHILD_CHUNK_SIZE, CHUNK_OVERLAP,
 )
-from src.ingestion.ids import make_paper_id, make_abstract_id, make_parent_id, make_child_id
+from src.ingestion.ids import filename_to_id, make_abstract_id, make_parent_id, make_child_id, require_clean_id
+from src.ingestion.metadata import load_metadata
 
 
 def clean_section_text(text: str) -> str:
@@ -62,7 +63,7 @@ def chunk_paper(paper: dict, metadata: dict) -> dict:
     - M child chunks per parent (small, for retrieval matching)
     """
 
-    arxiv_id = paper["arxiv_id"]
+    arxiv_id = require_clean_id(paper["arxiv_id"])  # same ID for chunk fields and chunk IDs
     base_meta = {
         "arxiv_id": arxiv_id,
         "title": metadata.get("title", paper.get("title", "")),
@@ -83,7 +84,7 @@ def chunk_paper(paper: dict, metadata: dict) -> dict:
     if abstract_text:
         abstract_chunk = {
             **base_meta,
-            "chunk_id": make_abstract_id(make_paper_id(arxiv_id)),
+            "chunk_id": make_abstract_id(arxiv_id),
             "chunk_type": "abstract",
             "section": "ABSTRACT",
             "section_heading": "Abstract",
@@ -120,7 +121,7 @@ def chunk_paper(paper: dict, metadata: dict) -> dict:
         parent_texts = make_chunks_from_text(section_text, PARENT_CHUNK_SIZE)
 
         for parent_text in parent_texts:
-            parent_chunk_id = make_parent_id(make_paper_id(arxiv_id), parent_idx)
+            parent_chunk_id = make_parent_id(arxiv_id, parent_idx)
 
             parent_chunk = {
                 **base_meta,
@@ -179,10 +180,8 @@ def chunk_all(
 
     chunks_dir.mkdir(parents=True, exist_ok=True)
 
-    # Load metadata
-    with open(metadata_file, "r", encoding="utf-8") as f:
-        all_metadata = json.load(f)
-    metadata_map = {p["arxiv_id"]: p for p in all_metadata}
+    # Load metadata (paper IDs cleaned once, here)
+    metadata_map = {p["arxiv_id"]: p for p in load_metadata(metadata_file)}
 
     grobid_files = sorted(grobid_dir.glob("*.json"))
     if max_papers:
@@ -196,6 +195,11 @@ def chunk_all(
     for grobid_file in tqdm(grobid_files, desc="Chunking papers"):
         with open(grobid_file, "r", encoding="utf-8") as f:
             paper = json.load(f)
+
+        # The cached file must belong to the paper its name says (plan 1.3).
+        expected_id = filename_to_id(grobid_file.stem)
+        if paper.get("arxiv_id") != expected_id:
+            raise ValueError(f"{grobid_file} holds {paper.get('arxiv_id')!r}, expected {expected_id!r}")
 
         if paper.get("extraction_status") != "success":
             print(f"Skipping {paper['arxiv_id']} — {paper.get('extraction_status')}")
@@ -239,7 +243,7 @@ def chunk_all(
 
     # Show sample child chunk
     if all_child_chunks:
-        sample = all_child_chunks[10]
+        sample = all_child_chunks[min(10, len(all_child_chunks) - 1)]  # v1 crashed below 11 children
         print(f"\n--- Sample child chunk ({sample['chunk_id']}) ---")
         print(f"Section: {sample['section_heading']}")
         print(f"Parent:  {sample['parent_chunk_id']}")

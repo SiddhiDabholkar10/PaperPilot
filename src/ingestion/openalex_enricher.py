@@ -9,6 +9,7 @@ from src.config import (
     METADATA_FILE, ENRICHED_FILE, REFERENCES_FILE,
     OPENALEX_BASE_URL as OPENALEX_BASE, OPENALEX_MAILTO,
 )
+from src.ingestion.ids import clean_id
 
 # Polite pool: OpenAlex gives faster rate limits to requests that include a
 # contact address. Set OPENALEX_MAILTO in .env to opt in (never hardcode it).
@@ -112,9 +113,9 @@ def get_referenced_arxiv_ids(referenced_works: list) -> list:
                     arxiv_url = ids.get("arxiv", "")
                     if arxiv_url:
                         # Extract clean arxiv ID from URL
-                        arxiv_id = arxiv_url.replace(
+                        arxiv_id = clean_id(arxiv_url.replace(
                             "https://arxiv.org/abs/", ""
-                        ).split("v")[0]
+                        ))
                         arxiv_refs.append({
                             "arxiv_id": arxiv_id,
                             "title": work.get("title", ""),

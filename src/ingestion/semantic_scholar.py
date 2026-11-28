@@ -8,6 +8,8 @@ from src.config import (
     S2_BASE_URL as S2_BASE,
     SEMANTIC_SCHOLAR_API_KEY as S2_API_KEY,
 )
+from src.ingestion.ids import clean_id
+from src.ingestion.metadata import load_metadata, normalize_records
 
 
 # Try richer field sets first, then gracefully fall back if S2 rejects a field.
@@ -60,6 +62,17 @@ def get_s2_data(arxiv_id: str, retries: int = 3) -> dict:
 
     return {"error": "max_retries"}
 
+def clean_reference_keys(references: dict) -> dict:
+    """The references file keyed (and labelled) by clean paper ID. Two entries for one paper raise."""
+    out = {}
+    for key, entry in references.items():
+        paper_id = clean_id(key)
+        if paper_id in out:
+            raise ValueError(f"references file has two entries for paper {paper_id!r}")
+        out[paper_id] = {**entry, "arxiv_id": paper_id} if isinstance(entry, dict) else entry
+    return out
+
+
 def enrich_corpus(
     metadata_file: Path = METADATA_FILE,
     enriched_file: Path = ENRICHED_FILE,
@@ -67,24 +80,24 @@ def enrich_corpus(
     max_papers: int = None
 ) -> tuple[list, dict]:
 
-    with open(metadata_file, "r", encoding="utf-8") as f:
-        papers = json.load(f)
+    papers = load_metadata(metadata_file)  # paper IDs cleaned once, here
 
     if max_papers:
         papers = papers[:max_papers]
 
-    # Resume logic
+    # Resume logic. Cached rows and reference keys are matched by the same clean ID
+    # as the metadata (plan 1.3), so a cached "2401.12345v2" row is reused, not refetched.
     if enriched_file.exists():
         with open(enriched_file, "r", encoding="utf-8") as f:
             enriched_list = json.load(f)
-        enriched_map = {p["arxiv_id"]: p for p in enriched_list}
+        enriched_map = {p["arxiv_id"]: p for p in normalize_records(enriched_list)}
         print(f"Resuming — {len(enriched_map)} papers already enriched")
     else:
         enriched_map = {}
 
     if references_file.exists():
         with open(references_file, "r", encoding="utf-8") as f:
-            all_references = json.load(f)
+            all_references = clean_reference_keys(json.load(f))
     else:
         all_references = {}
 
@@ -143,7 +156,7 @@ def enrich_corpus(
                 ref_arxiv = ext_ids.get("ArXiv", "")
                 if ref_arxiv:
                     arxiv_refs.append({
-                        "arxiv_id": ref_arxiv.split("v")[0],
+                        "arxiv_id": clean_id(ref_arxiv),
                         "title": ref.get("title", ""),
                         "year": ref.get("year", ""),
                         "citation_count": ref.get("citationCount", 0)
@@ -222,8 +235,7 @@ def enrich_corpus(
 
 if __name__ == "__main__":
     # Test with known older papers
-    with open(METADATA_FILE, encoding="utf-8") as f:
-        all_papers = json.load(f)
+    all_papers = load_metadata(METADATA_FILE)
     
     # Get 5 seed papers
     seeds = [p for p in all_papers if p.get("is_seed")][:5]

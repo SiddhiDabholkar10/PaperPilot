@@ -28,6 +28,8 @@ PDF_DIR = RAW_DIR / "pdfs"
 METADATA_FILE = RAW_DIR / "papers_metadata.json"
 ENRICHED_FILE = RAW_DIR / "papers_enriched.json"
 REFERENCES_FILE = RAW_DIR / "paper_references.json"
+# One-time copies taken before a v2 step changes a raw file. Never overwritten.
+RAW_BACKUP_DIR = RAW_DIR / "backups"
 PROCESSED_DIR = DATA_DIR / "processed"
 GROBID_DIR = PROCESSED_DIR / "grobid"
 CHUNKS_DIR = DATA_DIR / "chunks"
@@ -44,6 +46,18 @@ GOLD_QUESTIONS_EXPANDED_FILE = EVAL_DIR / "gold_questions_expanded.json"
 ARXIV_CATEGORIES = ["cs.LG", "cs.CL"]
 ARXIV_DELAY_SECONDS = 5
 GROBID_URL = "http://localhost:8070"
+
+# Sampling bands for diverse_fetcher. A non-seed paper's year_band is the band whose
+# years contain its publication year (plan 1.2; src/ingestion/year_bands.py).
+YEAR_BANDS = [
+    {"start": "2019", "end": "2020", "target": 120, "label": "2019-2020-foundational"},
+    {"start": "2021", "end": "2022", "target": 180, "label": "2021-2022-improvements"},
+    {"start": "2023", "end": "2024", "target": 380, "label": "2023-2024-llm-rag"},
+    {"start": "2025", "end": "2026", "target": 250, "label": "2025-2026-latest"},
+]
+# The curated seed papers (fetch_seed_papers.py) carry this label plus is_seed: true.
+# It is deliberately not one of YEAR_BANDS: seeds are hand-picked, not sampled.
+SEED_YEAR_BAND = "foundational"
 
 # Parent chunks give the synthesizer context; child chunks are matched at retrieval time.
 PARENT_CHUNK_SIZE = 1500  # chars

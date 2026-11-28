@@ -4,7 +4,10 @@ import fitz  # PyMuPDF
 from pathlib import Path
 from tqdm import tqdm
 from src.config import PDF_DIR, METADATA_FILE, PARENT_CHUNK_SIZE, CHILD_CHUNK_SIZE, CHUNK_OVERLAP
-from src.ingestion.ids import make_paper_id, make_abstract_id, make_parent_id, make_child_id
+from src.ingestion.ids import (
+    filename_to_id, id_to_filename, make_abstract_id, make_parent_id, make_child_id, require_clean_id,
+)
+from src.ingestion.metadata import load_metadata
 
 # Section header patterns common in ML papers
 SECTION_PATTERN = re.compile(
@@ -113,13 +116,16 @@ def make_chunks(text: str, chunk_size: int) -> list[str]:
 
 def extract_and_chunk(
     pdf_path: Path,
-    metadata: dict
+    metadata: dict,
+    arxiv_id: str
 ) -> dict:
     """
     Full PyMuPDF fallback pipeline for a single paper.
     Produces same chunk structure as Grobid chunker.
+
+    The caller passes the clean paper ID; it is never rebuilt from pdf_path (plan 1.3).
     """
-    arxiv_id = pdf_path.stem
+    arxiv_id = require_clean_id(arxiv_id)  # same ID for chunk fields and chunk IDs
 
     base_meta = {
         "arxiv_id": arxiv_id,
@@ -158,7 +164,7 @@ def extract_and_chunk(
     if abstract_text:
         abstract_chunks.append({
             **base_meta,
-            "chunk_id": make_abstract_id(make_paper_id(arxiv_id)),
+            "chunk_id": make_abstract_id(arxiv_id),
             "chunk_type": "abstract",
             "section": "ABSTRACT",
             "section_heading": "Abstract",
@@ -194,7 +200,7 @@ def extract_and_chunk(
         parent_texts = make_chunks(section_text, PARENT_CHUNK_SIZE)
 
         for parent_text in parent_texts:
-            parent_chunk_id = make_parent_id(make_paper_id(arxiv_id), parent_idx)
+            parent_chunk_id = make_parent_id(arxiv_id, parent_idx)
 
             parent_chunks.append({
                 **base_meta,
@@ -255,13 +261,13 @@ def run_pymupdf_fallback(
     print(f"\nPyMuPDF fallback for {len(failed_ids)} papers...")
 
     for arxiv_id in tqdm(failed_ids, desc="PyMuPDF fallback"):
-        pdf_path = pdf_dir / f"{arxiv_id}.pdf"
+        pdf_path = pdf_dir / f"{id_to_filename(arxiv_id)}.pdf"
         if not pdf_path.exists():
             print(f"  PDF not found: {arxiv_id}")
             continue
 
         metadata = metadata_map.get(arxiv_id, {})
-        result = extract_and_chunk(pdf_path, metadata)
+        result = extract_and_chunk(pdf_path, metadata, arxiv_id)
 
         if result["status"] == "success":
             all_abstract.extend(result["abstract_chunks"])
@@ -280,18 +286,16 @@ def run_pymupdf_fallback(
 
 if __name__ == "__main__":
     # Test on one paper directly
-    with open(METADATA_FILE, encoding="utf-8") as f:
-        all_meta = json.load(f)
-    metadata_map = {p["arxiv_id"]: p for p in all_meta}
+    metadata_map = {p["arxiv_id"]: p for p in load_metadata(METADATA_FILE)}
 
     # Pick the first available PDF
     pdf_files = sorted(PDF_DIR.glob("*.pdf"))
     if pdf_files:
         test_pdf = pdf_files[0]
-        arxiv_id = test_pdf.stem
+        arxiv_id = filename_to_id(test_pdf.stem)
         metadata = metadata_map.get(arxiv_id, {})
 
-        result = extract_and_chunk(test_pdf, metadata)
+        result = extract_and_chunk(test_pdf, metadata, arxiv_id)
 
         print(f"Status: {result['status']}")
         print(f"Stats: {result['stats']}")

@@ -6,6 +6,8 @@ from tqdm import tqdm
 
 
 from src.config import PDF_DIR, METADATA_FILE
+from src.ingestion.ids import id_to_filename
+from src.ingestion.metadata import load_metadata
 
 DELAY_SECONDS = 3  # polite delay between PDF downloads
 
@@ -18,8 +20,7 @@ def download_pdfs(
     
     pdf_dir.mkdir(parents=True, exist_ok=True)
 
-    with open(metadata_file, "r", encoding="utf-8") as f:
-        papers = json.load(f)
+    papers = load_metadata(metadata_file)  # IDs cleaned; pdf_url keeps its version
 
     if max_papers:
         papers = papers[:max_papers]
@@ -28,7 +29,7 @@ def download_pdfs(
 
     for paper in tqdm(papers, desc="Downloading PDFs"):
         arxiv_id = paper["arxiv_id"]
-        pdf_path = pdf_dir / f"{arxiv_id}.pdf"
+        pdf_path = pdf_dir / f"{id_to_filename(arxiv_id)}.pdf"
 
         # Skip if already downloaded
         if pdf_path.exists() and pdf_path.stat().st_size > 0:
