@@ -76,9 +76,6 @@ CHILD_P90_MAX_CHARS = 500  # the 90th percentile of child sizes across the whole
 # --- Enrichment ----------------------------------------------------------------
 SEMANTIC_SCHOLAR_API_KEY = os.getenv("SEMANTIC_SCHOLAR_API_KEY", "")
 S2_BASE_URL = "https://api.semanticscholar.org/graph/v1/paper"
-OPENALEX_BASE_URL = "https://api.openalex.org/works"
-# OpenAlex "polite pool" contact address. Set it in .env; never hardcode it.
-OPENALEX_MAILTO = os.getenv("OPENALEX_MAILTO", "")
 
 # --- Embeddings ----------------------------------------------------------------
 EMBED_MODEL = "BAAI/bge-large-en-v1.5"

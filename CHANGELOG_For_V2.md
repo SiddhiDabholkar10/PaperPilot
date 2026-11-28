@@ -14,7 +14,46 @@ The record of **what changed in v2, why, and how we know it worked**. The plan (
 
 ## Phase 1: Ingestion (in progress)
 
-**Status:** 2026-11-28. **Stage A (1.1–1.3): ✅ done and signed off** after two review rounds (5 of 5, then 3 of 3 findings confirmed and fixed). **Stage B (1.4–1.5): ✅ done and signed off** after two review rounds (5 of 5, then 1 of 1 findings confirmed and fixed). The reviewer approved the two revised exclusions. **Stage C (1.6, 1.8): implemented and tested. Review round 1: 2 of 2 findings confirmed and fixed; the offline dry run (7a) re-run and passed.** The first real full run (7b) is on hold until the reviewer has seen the re-run. Stage D not started.
+**Status:** 2026-11-28. **Stage A (1.1–1.3): ✅ done and signed off** after two review rounds (5 of 5, then 3 of 3 findings confirmed and fixed). **Stage B (1.4–1.5): ✅ done and signed off** after two review rounds (5 of 5, then 1 of 1 findings confirmed and fixed). The reviewer approved the two revised exclusions. **Stage C (1.6, 1.8): implemented and tested. Review round 1: 2 of 2 findings confirmed and fixed; the offline dry run (7a) re-run and passed. The first real full run (7b) passed and, after approval, was published as generation `20261128T231808Z-def548`:** validation passed with 0 critical findings, the publication rules showed 0 problems, the output is byte-identical to the dry run, and v2 holds every word of v1's text. `data/corpus/CURRENT` now names it. **Stage D (1.7, 1.9): ✅ done and signed off**; 318 tests pass. After approval, the 804 empty `s2_topics` fields were removed from `papers_enriched.json`, with a backup first.
+
+### Stage D: enrichment cleanup (1.7, 1.9)
+
+#### What changed
+| Item | Change |
+|---|---|
+| 1.7 `s2_topics` | [semantic_scholar.py](src/ingestion/semantic_scholar.py) no longer writes `s2_topics`. It read `topics`, a field the enricher never requests, so the list was empty for every paper. Every other field it writes is unchanged |
+| 1.7 data (approved) | `papers_enriched.json` held `"s2_topics": []` in 804 records (the 805th, S2 `not_found`, never had it). The enricher reuses `found` rows as they are, so the code change alone would never have removed it. A one-off script removed the key, after a dry run, with a backup first (`data/raw/backups/papers_enriched.before-1.7.json`, git-ignored). The file is git-ignored local data, so the commit doesn't contain it |
+| 1.9 OpenAlex | `openalex_enricher.py` deleted (S2 was chosen; the file stays in git history). `OPENALEX_BASE_URL` and `OPENALEX_MAILTO`, used only by it, are gone from `config.py`. `.env` had no `OPENALEX_MAILTO` line |
+
+#### Why
+- **`s2_topics`:** empty for all 805 papers, and nothing reads it. Pinecone metadata and SQLite take named fields only (`citation_count`, `influential_citation_count`, `s2_tldr`); no retrieval, agent, eval or API code reads it.
+- **OpenAlex:** it wrote the same `papers_enriched.json` and `paper_references.json` as the S2 enricher, so running it would have replaced the S2 citation counts, TLDRs and references.
+
+#### Evidence
+- **Tests: 318 pass** (313 + 5 in [test_enrichment_cleanup.py](tests/test_enrichment_cleanup.py)):
+  - a found paper, whose faked S2 answer even includes `topics`, gets exactly the expected fields; its citation counts, TLDR and references are unchanged, and the non-arXiv reference is still dropped;
+  - a paper S2 doesn't know gets exactly the expected fields;
+  - the enricher doesn't request topics;
+  - the OpenAlex module can't be found or imported;
+  - `config` has no OpenAlex setting.
+
+  Run on the Stage C code (a temporary worktree at `79bd509`), the 3 tests aimed at the change fail; the other 2 guard behaviour that already held.
+- **Leftovers:** no code mentions `openalex` or `s2_topics`, except the hardcoded `"source": "openalex"` label in [manifest.py](src/ingestion/manifest.py), which the Phase 8 table already lists.
+- **Data dry run** (nothing written; SHA-256 `65a8ccc1…` before and after): all 804 values are `[]`; removing the key deletes exactly 804 identical lines (`"s2_topics": [],`) and changes no other byte. The file's own formatting (CRLF, indent 2, no trailing newline) is reproduced exactly; the new SHA-256 would be `7adff8ea…`.
+- **Data cleanup applied** (approved). The backup matches the original (`65a8ccc1…`), and the new file is `7adff8ea…`, as the dry run predicted. Checked against the backup afterwards:
+  - all 805 records are present, with the same IDs in the same order;
+  - every other field is identical, in value and in key order;
+  - only the 804 records that had the key changed, and every removed value was `[]`;
+  - the new bytes are the backup's bytes minus exactly those 804 lines.
+
+  The seed check (`fetch_seed_papers --check`) still passes for both files.
+
+#### Review
+Signed off.
+
+#### Deferred
+- **Docs:** `INGESTION.md` still says `s2_topics` is captured. That's Phase 8 (already listed).
+- **If topics are ever wanted:** follow plan 1.7 (`s2FieldsOfStudy`, stored as `s2_fields_of_study`, backfilled without touching the found records).
 
 ### Stage C: the shared chunker and the validator (1.6, 1.8)
 
@@ -70,6 +109,37 @@ The record of **what changed in v2, why, and how we know it worked**. The plan (
   | Validation | n/a | **passed, 0 critical findings** |
   | Publication rules (checked, not published) | n/a | **0 problems**: the two withdrawn papers match their approved exclusions |
   | Unauthorised skip (in memory only) | n/a | both skipped headings relabelled "Results": **rejected** (`status_not_by_policy`: 2); the candidate files unchanged |
+- **Real full run (7b, approved)**, run `20261128T231808Z-def548`, first with `--no-publish`, so it stayed in `data/staging/` until it was approved:
+  - **Setup:** GROBID 0.8.0 in Docker, bound to `127.0.0.1` and stopped afterwards; all 805 targets; 91 s.
+  - **Network:** 2 GROBID requests (the HTTP 500 papers) and 2 arXiv requests (the withdrawn papers). The other 803 PDFs were cached and 801 GROBID extractions were reused.
+
+  | Item | Result |
+  |---|---|
+  | Targets / outcomes | 805 / 805; full run, inputs complete, built on v1 |
+  | `2502.01456` | GROBID HTTP 500 again (log: `fromIndex(48) > toIndex(47)`), then the fallback: 206 children, 53 parents, metadata abstract; 18 sections retained, 1 skipped |
+  | `2605.22748` | GROBID HTTP 500 again (log: `pdfalto` exit 139), then the fallback: 243 children, 53 parents, metadata abstract; 7 sections retained, 1 skipped |
+  | `2505.15075` / `2508.06944` | HTTP 404 (`…v5` / `…v3`, both withdrawn), so no chunks, reason `pdf_not_found`; both match their approved exclusions |
+  | Papers with body / abstract | **803 / 803** (abstracts: 798 GROBID, 5 metadata) |
+  | Sections | 15,718 retained, 2 skipped, 0 empty. The skipped ones are the reference lists only: 2605.22748 section 6 (9,642 chars, 45 entries) and 2502.01456 section 12 (16,930 chars, 62 entries) |
+  | Children | 89,694; median 301, p90 380, p99 430, max 499; 5,048 with overlap (max 50) |
+  | Parents | 27,877; median 986, p90 1,379, max 1,690 |
+  | Abstracts | 803; median 1,178, max 4,424 (14 over 2,000) |
+  | Validation | **passed**, 0 of 21 critical checks triggered; re-validating with the read-only command line also passes |
+  | Publication rules (checked, not published) | **0 problems** against v1: no paper loses its body or abstract; 3 abstracts gained (2311.17301, 2404.05656, 2509.05006) |
+  | Same as the dry run? | **Yes:** the three chunk files and `source_sections.json` are byte-identical to the dry-run re-run, and all 805 outcomes match (apart from the GROBID attempt record) |
+
+  - **Nothing else changed:** the metadata, enriched and exclusions files, the v1 chunks, all 803 GROBID cache files and all 803 PDFs have the same SHA-256 before and after. The two failure records were rewritten (their file times match the two GROBID errors) with the same bytes. Until publication there was no `data/corpus` folder.
+  - **No v1 text lost** (a check beyond the validator's: it compares v2 with v1, not with v2's own source record). At first, 494 papers seemed to have fewer words in v2 (14,060 words, 0.34%). Both causes are v1's own changes to the text:
+    - **v1 repeated text:** in 1,115 places, a v1 parent began by repeating the end of the parent before it (16,109 words). v2 parents don't overlap;
+    - **v1 deleted `<…>` spans:** 530 v1 sentences in 181 papers aren't in v2 as written. Every one of them is found once v1's own rule (`<[^>]+>` removed) is applied to the v2 text.
+
+    With v1's repeats removed and its rule applied to v2, v2 holds **every v1 word in all 801 GROBID papers and in 2502.01456**. In 2605.22748 only the word `ACKNOWLEDGMENTS` is left over, and v2 keeps it as that section's heading.
+  - **Published (approved)** through `corpus.publish()`: published against v1 with 0 problems, generation `20261128T231808Z-def548`. Checked afterwards:
+    - `CURRENT` holds that name, and `resolve_corpus(verify_hashes=True)` resolves to it;
+    - all 6 published files match `generation.json` (SHA-256 and size), and the 5 validated files match the validator's stamp;
+    - `generation.json` records `previous: v1` and coverage 803 body / 803 abstract;
+    - the staging folder was moved in whole (it's gone from `data/staging/`);
+    - re-validating the published folder passes, and `verify --version v1` still passes.
 - `verify --version v1` passes.
 
 #### Decisions
@@ -106,7 +176,8 @@ The reviewer re-ran the 297 tests, re-validated the saved scratch candidate and 
 - **Extraction scope (not Stage C):** the GROBID parser reads only `<p>` text inside body sections. Formulas, tables and figure captions (separate TEI elements) and the TEI back matter aren't extracted. This is 3.8 item 2, or a later decision.
 - **Fallback limits that remain:** appendix headings split over two lines aren't recognised as headings, so the text after a reference list is one section with no heading (label `BODY`). A last entry whose final line has no year is kept as text (conservative). The end rule is tuned on the two real fallback papers, and their real-PDF test runs only on this machine.
 - **Dry-run folders:** the first run's summary and cache copy were deleted when the script tried to replace that folder (Windows locked one directory). Its staged candidate, the one the reviewer re-validated, is intact. The re-run is in a new folder; the script now refuses to overwrite one.
-- **The real full run (7b)** is on hold until the reviewer has seen the re-run. It needs GROBID (the two HTTP 500s are retried every run) and arXiv (the two withdrawn PDFs).
+- **The current corpus** is generation `20261128T231808Z-def548`. Only the ingestion-side readers follow `CURRENT`. The index builders still read v1's `data/chunks` until Phase 2 switches their inputs and outputs together. Each future run needs GROBID (the two HTTP 500s are retried every run) and arXiv (the two withdrawn PDFs).
+- **Tiny chunks (for 3.8):** under the short-section rule, a GROBID section whose whole text is a fragment ("A", "We", "Step 1") is kept as its own parent and child. The real run has 42 parents of 10 chars or less (31 papers) and 166 of 50 or less. They are valid under the rules, but they'll be near-empty vectors in Phase 2. Whether to join them to a neighbour is a 3.8 question.
 
 ### Stage B: target selection, retries, safe publishing (1.4–1.5)
 

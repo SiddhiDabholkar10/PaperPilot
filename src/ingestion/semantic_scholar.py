@@ -145,9 +145,6 @@ def enrich_corpus(
             if data.get("tldr"):
                 tldr = data["tldr"].get("text", "")
 
-            # Topics
-            topics = [t["topic"]["name"] for t in data.get("topics", [])[:5]]
-
             # References with arxiv IDs
             raw_refs = data.get("references", []) or []
             arxiv_refs = []
@@ -168,7 +165,6 @@ def enrich_corpus(
                 "influential_citation_count": influential,
                 "s2_status": "found",
                 "s2_tldr": tldr,
-                "s2_topics": topics,
                 "arxiv_reference_count": len(arxiv_refs)
             }
 
