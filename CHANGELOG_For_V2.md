@@ -12,9 +12,20 @@ The record of **what changed in v2, why, and how we know it worked**. The plan (
 
 ---
 
-## Phase 1: Ingestion (in progress)
+## Phase 1: Ingestion
 
-**Status:** 2026-11-28. **Stage A (1.1–1.3): ✅ done and signed off** after two review rounds (5 of 5, then 3 of 3 findings confirmed and fixed). **Stage B (1.4–1.5): ✅ done and signed off** after two review rounds (5 of 5, then 1 of 1 findings confirmed and fixed). The reviewer approved the two revised exclusions. **Stage C (1.6, 1.8): ✅ done and signed off (commit `79bd509`). Review round 1: 2 of 2 findings confirmed and fixed; the offline dry run (7a) re-run and passed. The first real full run (7b) passed and, after approval, was published as generation `20261128T231808Z-def548`:** validation passed with 0 critical findings, the publication rules showed 0 problems, the output is byte-identical to the dry run, and v2 holds every word of v1's text. `data/corpus/CURRENT` now names it. **Stage D (1.7, 1.9): ✅ done and signed off**; 318 tests pass. After approval, the 804 empty `s2_topics` fields were removed from `papers_enriched.json`, with a backup first.
+**Status:** ✅ Done and signed off, 2026-11-28; the reviewer closed the phase. Commits (local, branch `v2/phase-0-foundation`, not pushed): Stage A `a6c32e3`, Stage B `2c63b3f`, Stage C `79bd509`, Stage D `4a832d7`, Stage C sign-off `d637547`. The published corpus is generation `20261128T231808Z-def548`. Per stage: **Stage A (1.1–1.3): ✅ done and signed off** after two review rounds (5 of 5, then 3 of 3 findings confirmed and fixed). **Stage B (1.4–1.5): ✅ done and signed off** after two review rounds (5 of 5, then 1 of 1 findings confirmed and fixed). The reviewer approved the two revised exclusions. **Stage C (1.6, 1.8): ✅ done and signed off (commit `79bd509`). Review round 1: 2 of 2 findings confirmed and fixed; the offline dry run (7a) re-run and passed. The first real full run (7b) passed and, after approval, was published as generation `20261128T231808Z-def548`:** validation passed with 0 critical findings, the publication rules showed 0 problems, the output is byte-identical to the dry run, and v2 holds every word of v1's text. `data/corpus/CURRENT` now names it. **Stage D (1.7, 1.9): ✅ done and signed off**; 318 tests pass. After approval, the 804 empty `s2_topics` fields were removed from `papers_enriched.json`, with a backup first.
+
+### Checkpoint 1
+
+| Checkpoint item (plan) | Evidence |
+|---|---|
+| 1. Every target has an outcome; exclusions are named; coverage reconciles; no covered paper lost without an approved exclusion | Real run: 805 of 805 outcomes. The only papers without chunks are the 2 withdrawn ones, each under an approved `missing` exclusion. Body and abstract: 803 / 803, against v1's 803 / 800. Publication rules: 0 problems. Tests: a covered paper losing its body on identical inputs is refused by both the validator and the publisher (Stages B, C) |
+| 2. A full run passes the size, parent-link and text-preservation checks against the source-section record; each rejection is proven by a test | Real run: validation passed, 0 of 21 critical checks triggered. Children max 499, p90 380; parents max 1,690. Every check has a failing fixture, and a test enforces that: empty corpus, omitted paper, omitted retained section, orphan, oversized child, p90 overshoot, and more (Stage C). Beyond the checkpoint: v2 keeps every word of v1's text |
+| 3. Identical cached inputs replay to identical chunks; a successful GROBID retry changes only that paper | Tests: byte-identical chunk files on replay; a successful retry changes only the affected paper (Stage B). Real run: the chunk files and source record are byte-identical to the offline dry run's |
+| 4. A partial or failed run leaves the last validated corpus usable; only a validated full run publishes, as one generation; an interrupted publication leaves one complete generation | Tests: partial runs, incomplete inputs, failed validation and files changed after validation don't publish; a crash before the move, after the move, or on the first publication leaves one complete generation (or v1) current (Stage B). Real publication: `CURRENT` resolves to the generation, and all 6 files match `generation.json` and the validator's stamp |
+
+**Carried into Phase 2** (also listed in the plan): switch the index builders to `corpus.resolve_corpus()` together with their new v2 output paths, and join the enriched file by clean ID in `pinecone_store` and `sanity_check`.
 
 ### Stage D: enrichment cleanup (1.7, 1.9)
 
