@@ -4,7 +4,8 @@ from datetime import datetime
 from pathlib import Path
 
 
-from src.config import CHUNKS_DIR, METADATA_FILE, MANIFEST_FILE, EMBED_MODEL, EMBED_DIM
+from src.config import METADATA_FILE, MANIFEST_FILE, EMBED_MODEL, EMBED_DIM
+from src.ingestion.corpus import resolve_corpus
 
 
 
@@ -17,11 +18,12 @@ def generate_manifest(
     with open(METADATA_FILE, "r", encoding="utf-8") as f:
         papers = json.load(f)
 
-    # Load chunks
+    # Load chunks from the current corpus, resolved once (the published generation, else v1)
+    corpus = resolve_corpus()
     chunk_counts = {}
     chunk_files = {}
     for chunk_type in ["abstract", "parent", "child"]:
-        path = CHUNKS_DIR / f"chunks_{chunk_type}.json"
+        path = getattr(corpus, chunk_type)
         with open(path, "r", encoding="utf-8") as f:
             chunks = json.load(f)
         chunk_counts[chunk_type] = len(chunks)
@@ -33,7 +35,7 @@ def generate_manifest(
     year_dist = Counter(p["published"][:4] for p in papers)
 
     # Extraction method breakdown
-    child_path = CHUNKS_DIR / "chunks_child.json"
+    child_path = corpus.child
     with open(child_path, "r", encoding="utf-8") as f:
         children = json.load(f)
     method_dist = Counter(c.get("extraction_method", "unknown") for c in children)

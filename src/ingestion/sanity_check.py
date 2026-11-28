@@ -1,11 +1,14 @@
 # sanity_check.py
 import json
-from src.config import CHUNKS_DIR, METADATA_FILE, ENRICHED_FILE, REFERENCES_FILE, MANIFEST_FILE
+from src.config import METADATA_FILE, ENRICHED_FILE, REFERENCES_FILE, MANIFEST_FILE
+from src.ingestion.corpus import resolve_corpus
+
+CORPUS = resolve_corpus()  # resolved once: every chunk file below comes from the same corpus
 
 checks = {
-    "chunks_abstract": CHUNKS_DIR / "chunks_abstract.json",
-    "chunks_parent": CHUNKS_DIR / "chunks_parent.json",
-    "chunks_child": CHUNKS_DIR / "chunks_child.json",
+    "chunks_abstract": CORPUS.abstract,
+    "chunks_parent": CORPUS.parent,
+    "chunks_child": CORPUS.child,
     "papers_metadata": METADATA_FILE,
     "papers_enriched": ENRICHED_FILE,
     "paper_references": REFERENCES_FILE,
@@ -20,7 +23,7 @@ for name, path in checks.items():
 
 print("\n=== Chunk Counts ===")
 for chunk_type in ["abstract", "parent", "child"]:
-    path = CHUNKS_DIR / f"chunks_{chunk_type}.json"
+    path = getattr(CORPUS, chunk_type)
     with open(path, encoding="utf-8") as f:
         chunks = json.load(f)
     print(f"  {chunk_type}: {len(chunks)} chunks")
@@ -39,7 +42,7 @@ print(f"  With TLDR:    {len(with_tldr)}")
 print(f"  With refs:    {len(with_refs)}")
 
 print("\n=== Sample Child Chunk ===")
-with open(CHUNKS_DIR / "chunks_child.json", encoding="utf-8") as f:
+with open(CORPUS.child, encoding="utf-8") as f:
     children = json.load(f)
 
 sample = children[100]
@@ -59,7 +62,7 @@ malformed = [
 print(f"  Malformed IDs: {len(malformed)}")
 
 print("\n=== Parent-Child Integrity ===")
-with open(CHUNKS_DIR / "chunks_parent.json", encoding="utf-8") as f:
+with open(CORPUS.parent, encoding="utf-8") as f:
     parents = json.load(f)
 
 parent_ids = {p["chunk_id"] for p in parents}

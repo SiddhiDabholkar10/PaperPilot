@@ -14,7 +14,105 @@ The record of **what changed in v2, why, and how we know it worked**. The plan (
 
 ## Phase 1: Ingestion (in progress)
 
-**Status:** 2026-11-28. **Stage A (1.1–1.3): ✅ done and signed off** after two review rounds (5 of 5, then 3 of 3 findings confirmed and fixed). Stages B–D not started. The plan revision that came before any code is recorded below Stage A.
+**Status:** 2026-11-28. **Stage A (1.1–1.3): ✅ done and signed off** after two review rounds (5 of 5, then 3 of 3 findings confirmed and fixed). **Stage B (1.4–1.5): ✅ done and signed off** after two review rounds (5 of 5, then 1 of 1 findings confirmed and fixed). The reviewer approved the two revised exclusions. Stages C–D not started.
+
+### Stage B: target selection, retries, safe publishing (1.4–1.5)
+
+#### What changed
+| Item | Change |
+|---|---|
+| 1.4 | `grobid_extractor.extract_with_grobid()`:<br>• a cached extraction is reused **only if it succeeded**; a cached failure is retried in every run;<br>• temporary errors are retried, up to 3 attempts with 5 s and 15 s waits: timeout, connection error, and HTTP 429 / 502 / 503 ("GROBID busy") / 504 (gateway and throttling responses say nothing about the PDF);<br>• a definite failure (e.g. HTTP 500) gets one try per run;<br>• definite answers are cached atomically; temporary errors aren't cached.<br>Every outcome records its source and, for a fallback, why: `grobid_failed` (a real result) or `grobid_transient` / `grobid_unavailable` (the run's inputs are incomplete). `summarize()` counts real outcomes |
+| 1.5 pipeline | `pipeline.run_ingestion()`:<br>• one ordered **target list** from the metadata, chosen **before** any download (all papers = full run; `--max-papers N` = partial run, N ≥ 1, checked before anything starts);<br>• records the generation that was current when the run began (`base_generation`);<br>• per paper: PDF → GROBID policy → chunks, or the fallback → **one outcome**. If the PDF can't be had, a successful cached GROBID extraction is still used;<br>• chunks are written in target order;<br>• everything goes to `data/staging/<run_id>/` with `ingestion_report.json` (one outcome per target, a summary, the metadata SHA-256).<br>`--preview` is read-only. Removed `chunk_all`, `extract_all_with_grobid`, `run_pymupdf_fallback` and the old `run_full_pipeline`: they listed files on disk, and the chunker and old pipeline wrote straight into `data/chunks` (the frozen v1 files) |
+| 1.5 publishing | [corpus.py](src/ingestion/corpus.py): generations live in `data/corpus/<generation>/`, with a `CURRENT` pointer and **one shared lock**. Publishing, while holding the lock:<br>1. the generation the run **began on must still be current**, so an older run can never replace newer content;<br>2. read every candidate file once, as bytes; everything below comes from those bytes. Check: a full run, complete inputs, one outcome per target, not empty, validated, and no coverage lost without an approved exclusion. "Validated" means the validator's own stamp covers every file, and the files still match it byte for byte;<br>3. write `generation.json`, move the folder in (one rename), **re-check the moved files** against the stamp (moving them back to staging on any change), then switch `CURRENT` (atomic write).<br>Readers call `resolve_corpus()` once per read: v1 when there's no `CURRENT`, an error when `CURRENT` is broken. `manifest` and `sanity_check` read through it |
+| 1.5 exclusions | [data/corpus_exclusions.json](data/corpus_exclusions.json), committed: the two withdrawn papers, reason `pdf_not_found`, covering body and abstract, scope `missing`. An entry matches **ID + recorded reason + missing kind**, and has a **scope**:<br>• `missing`: the paper may stay without coverage the current corpus doesn't have either. Once a generation gains that coverage, the entry stops applying;<br>• `loss`: the paper may lose coverage the named `baseline` generation has, so every loss is a fresh, generation-specific decision.<br>Body and abstract are checked independently |
+| 1.5 validator | Until Stage C, validation never passes (`stage_c_validator_missing`), so a real run always stays in staging. The contract for the Stage C validator: inspect the candidate through `corpus.read_candidate()` and return its `hashes` as `validated_files`. The pipeline keeps that stamp exactly as returned |
+| Downloads | `pdf_downloader.download_pdf()`: one paper at a time; atomic write, so an interrupted download can't later pass for a cached PDF. Each download ends as:<br>• `not_found` (HTTP 404/410, a confirmed answer: needs an approved exclusion);<br>• `unavailable` (connection error, timeout, any other HTTP error, or a response that isn't a PDF: inputs incomplete);<br>• or success.<br>`--ids` downloads named papers |
+| Also | The lock and atomic-write helpers moved from `scripts/artifacts.py` to [src/fileutils.py](src/fileutils.py); `artifacts` keeps its names, and its 22 tests pass. `python -m src.ingestion.grobid_extractor <ids>` extracts named papers. `data/staging/` and `data/corpus/` are git-ignored |
+
+#### Why
+- **Retries:** v1 counted a cached failure as a success and never retried it. Shown on the Stage A code: 0 requests and "Success: 1" for a cached HTTP 500.
+- **Papers dropping out:** v1 picked its targets from PDFs on disk before downloading, so new papers silently dropped out. When GROBID was down, every paper went to the fallback, ignoring 801 good caches. `max_papers` selected different papers in different steps.
+- **Half-written corpus:** v1 wrote the shared chunk files mid-run. `python -m src.ingestion.grobid_chunker`, or the old pipeline, would have overwritten the frozen v1 files in `data/chunks`.
+- **Losses:** an accurate error report alone must not let a working paper vanish.
+
+#### Evidence
+- **Tests: 220 pass** (29 Phase 0 + 110 Stage A + 81 Stage B: GROBID retries 17, pipeline 26, corpus 38). The Stage A end-to-end ID tests now run through the new pipeline in **one run with no PDFs on disk**, so the download-first workaround is gone.
+- **Retries:**
+  - only a cached success is reused;
+  - a cached failure is retried every run;
+  - temporary errors are retried with 5 s / 15 s waits, then stop;
+  - HTTP 500 gets one try;
+  - with GROBID down, cached successes are used and nothing is requested;
+  - a crash while caching leaves the old file;
+  - a successful retry changes only that paper's chunks.
+- **Pipeline:**
+  - one run downloads and processes new papers;
+  - targets follow the metadata order, and `--max-papers` takes a prefix;
+  - every target gets exactly one outcome;
+  - replaying identical cached inputs gives **byte-identical** chunk files;
+  - a run writes only to its staging folder;
+  - a non-PDF response is refused;
+  - an interrupted download never looks cached.
+- **Publishing:**
+  - a valid full run publishes, with chunk files, report and validation all from the same run;
+  - a broken `CURRENT` raises (5 kinds of damage) and never falls back to v1;
+  - partial runs, incomplete inputs and failed validation don't publish;
+  - files changed after validation don't publish;
+  - **a previously covered paper losing its body on identical inputs refuses to publish**, even with its abstract kept;
+  - an exclusion must match ID, reason and kind;
+  - coverage gained in a published generation is protected;
+  - two candidates built on the same older baseline can't both publish;
+  - the shared lock blocks a second publisher;
+  - a crash before the move, after the move, or on the first publication still leaves one complete generation (or v1) current.
+- **Targeted real exercise** (approved):
+
+  | Paper | Before | Attempt | Result |
+  |---|---|---|---|
+  | `2502.01456` | Cached HTTP 500; v1 used the fallback | GROBID retry, 1 try | HTTP 500 again. GROBID log: internal error `fromIndex(48) > toIndex(47)`. The fallback stays |
+  | `2605.22748` | Same | Same | HTTP 500 again. GROBID's PDF reader `pdfalto` crashed (exit 139) on the 18 MB PDF. The fallback stays |
+  | `2505.15075` | PDF missing | Download `…v5` | 404 Not Found. arXiv lists v5 as the latest revision, **withdrawn** by the author, "No PDF available". The pre-approved exclusion applies |
+  | `2508.06944` | PDF missing | Download `…v3` | 404 Not Found. arXiv lists v3 as the latest revision, **withdrawn**, "No PDF available". The pre-approved exclusion applies |
+
+  - The two failure records were backed up to `data/raw/backups/grobid-before-1.4/`; both caches are byte-identical after the retry.
+  - The preview of all 805 targets was the same before and after: 801 reuse the cache, 2 retry GROBID, 2 need a download.
+  - GROBID was run locally (bound to `127.0.0.1`) and stopped afterwards.
+  - No staging or corpus folder was created, the metadata fingerprints are unchanged, and `verify --version v1` passes.
+
+#### Decisions
+- **Exclusions are strict:** an approved entry matching ID, reason and kind is needed for every target without chunks and for any lost coverage. Body and abstract are independent, and the baseline is the current generation (v1 if none). A `missing` approval never permits losing coverage a generation has gained; that needs a `loss` approval naming that exact generation.
+- **Optimistic publishing:** a run may publish only on top of the generation it began on. If another generation was published meanwhile, the run is redone.
+- **Readers:** only ingestion-side readers follow `CURRENT` for now. The index builders switch in Phase 2, inputs and outputs together.
+- **Incomplete inputs block publishing:** GROBID unavailable, a temporary GROBID error (including 429/502/503/504), a download outage, or a PDF not fetched. A definite GROBID failure (HTTP 500) and a confirmed missing PDF (404/410) are outcomes; a missing PDF needs an approved exclusion.
+- **One shared publication lock;** coverage is checked against the current generation while holding it.
+- **No real run publishes until the Stage C validator passes that exact generation** (validation is tied to the files' SHA-256s). The first full-corpus run stays after Stage C.
+- **Chunk order** follows the target list (metadata order), not v1's "GROBID first, then fallback". Phase 2 rebuilds the index anyway.
+
+#### Review (round 1)
+The reviewer re-ran all 185 tests and `verify --version v1` (both passed) and confirmed the real four-paper exercise. Each finding was then reproduced here on temporary corpora with fake services, and re-run after the fix.
+
+| Finding (reviewer) | Reproduced | Fix | After the fix |
+|---|---|---|---|
+| 🔴 An older run can replace newer content (same coverage, different content) | ✅ The corrected run published, then the older one published too and brought back `'Old title'` | Each run records the generation it began on; under the lock, that must still be `CURRENT` | Refused; the title stays corrected |
+| 🔴 A standing exclusion can remove a paper after it recovered | ✅ The PDF was gone, the download hit a connection error, the successful GROBID cache was ignored, the inputs were marked complete, and the paper was dropped | Exclusions get a scope (`missing` only while uncovered; `loss` needs the exact baseline). A cached success is used when the PDF can't be had. 404/410 (confirmed) is told apart from an outage (incomplete inputs) | The paper stays, rebuilt from the cache; a real loss needs a fresh, generation-specific approval |
+| 🔴 The validation stamp can describe bytes the validator never checked | ✅ The pipeline hashed *after* validation, overwrote the validator's hashes, and the tampered text was published | Validators stamp the bytes they read (`read_candidate`); the pipeline keeps that stamp; the stamp must cover every file; the moved generation is re-checked before `CURRENT` switches | Refused at both points (before and after the move) |
+| 🟠 A GROBID 504 counts as a definite failure | ✅ One try, cached as a failure, inputs "complete", fallback published | 429, 502 and 504 are temporary (retried, not cached; when retries run out, the run stays staged). HTTP 500 keeps the one-try policy | Retried; the run stays staged if it keeps failing |
+| 🟡 `--max-papers 0` selects every paper; negative values drop the last few | ✅ `0` gave 3 of 3 papers, `-1` gave 2 | Must be ≥ 1, checked before any service check or download (function and command line) | Refused |
+| arXiv: both latest revisions are withdrawn | ✅ Confirmed independently from both abstract pages | Exclusion reason `pdf_not_found`, with the withdrawal recorded as evidence | n/a |
+
+#### Review (round 2)
+The reviewer approved the two revised exclusions (`pdf_not_found`, scope `missing`): an outage can't activate them, and neither authorizes dropping coverage after a paper recovers. They independently re-ran all 217 tests and `verify --version v1`: all 7 pinned files match, with 0 BM25 term-frequency mismatches across 44,999 documents. The five round-1 cases pass.
+
+| Finding (reviewer) | Reproduced | Fix | After the fix |
+|---|---|---|---|
+| 🔴 The publisher decided from one validation report but recorded the checksum of another | ✅ A passing report was replaced by a failing one before the lock. Publication succeeded, `CURRENT` named a generation whose saved report said `passed: false`, and the full checksum verification still passed. Cause: the report and validation were read **before** the lock, and the validation checksum was taken later from a fresh read | Under the lock, every candidate file is read **once** as bytes. The decision, the coverage, and the recorded checksums and sizes all come from those same bytes. A replacement after that read is caught by the check after the move | Refused, with the previous generation still current. Tested both before the lock and after the read |
+
+#### Deferred and notes
+- **The two withdrawn papers:** both latest revisions are withdrawn, with no PDF. Earlier revisions exist, but using one would be a separate corpus decision (Phase 9 at the earliest). The withdrawal note for `2505.15075` says v1 "mistakenly included a prompt injection phrase", another reason not to pull an older revision into a corpus that an LLM reads without review.
+- **Validator contract (for Stage C):** inspect the candidate through `corpus.read_candidate()` and return its `hashes` as `validated_files`.
+- **Orphan generation:** a crash after the move but before the pointer switch leaves a complete generation in `data/corpus/` that isn't current. It's harmless; there's no automatic cleanup or adoption.
+- **OneDrive:** renaming a folder inside a synced folder can fail while OneDrive holds a file open. A failed rename leaves the run staged (tested as a crash before the move); just retry.
+- **Old validator:** it still writes into `data/chunks` if run directly. No v2 code calls it, and Stage C (1.8) replaces it.
+- **Phase 2 carry-overs** are recorded in the plan. Stages B–D not started. The plan revision that came before any code is recorded below Stage A.
 
 ### Stage A: corpus membership and IDs (1.1–1.3)
 

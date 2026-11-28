@@ -2,10 +2,9 @@ import re
 import json
 import fitz  # PyMuPDF
 from pathlib import Path
-from tqdm import tqdm
 from src.config import PDF_DIR, METADATA_FILE, PARENT_CHUNK_SIZE, CHILD_CHUNK_SIZE, CHUNK_OVERLAP
 from src.ingestion.ids import (
-    filename_to_id, id_to_filename, make_abstract_id, make_parent_id, make_child_id, require_clean_id,
+    filename_to_id, make_abstract_id, make_parent_id, make_child_id, require_clean_id,
 )
 from src.ingestion.metadata import load_metadata
 
@@ -243,45 +242,6 @@ def extract_and_chunk(
             "child_chunks": len(child_chunks)
         }
     }
-
-
-def run_pymupdf_fallback(
-    failed_ids: list[str],
-    metadata_map: dict,
-    pdf_dir: Path = PDF_DIR
-) -> tuple[list, list, list]:
-    """
-    Run proper PyMuPDF fallback for a list of arxiv IDs.
-    Returns (abstract_chunks, parent_chunks, child_chunks)
-    """
-    all_abstract = []
-    all_parent = []
-    all_child = []
-
-    print(f"\nPyMuPDF fallback for {len(failed_ids)} papers...")
-
-    for arxiv_id in tqdm(failed_ids, desc="PyMuPDF fallback"):
-        pdf_path = pdf_dir / f"{id_to_filename(arxiv_id)}.pdf"
-        if not pdf_path.exists():
-            print(f"  PDF not found: {arxiv_id}")
-            continue
-
-        metadata = metadata_map.get(arxiv_id, {})
-        result = extract_and_chunk(pdf_path, metadata, arxiv_id)
-
-        if result["status"] == "success":
-            all_abstract.extend(result["abstract_chunks"])
-            all_parent.extend(result["parent_chunks"])
-            all_child.extend(result["child_chunks"])
-
-            print(f"  {arxiv_id}: "
-                  f"{result['stats']['sections_detected']} sections, "
-                  f"{result['stats']['parent_chunks']} parents, "
-                  f"{result['stats']['child_chunks']} children")
-        else:
-            print(f"  {arxiv_id}: FAILED — {result['status']}")
-
-    return all_abstract, all_parent, all_child
 
 
 if __name__ == "__main__":

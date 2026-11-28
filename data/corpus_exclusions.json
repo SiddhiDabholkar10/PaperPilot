@@ -1,0 +1,21 @@
+{
+  "about": "Approved exclusions (plan 1.5). A paper may lack body or abstract chunks in a published corpus only if an entry here matches its ID, the reason recorded in the run and the missing kind, with the right scope: 'missing' lets a paper stay without coverage the current corpus doesn't have either; 'loss' lets it lose coverage the named 'baseline' generation has. Reviewed and committed like code.",
+  "exclusions": [
+    {
+      "arxiv_id": "2505.15075",
+      "reason": "pdf_not_found",
+      "covers": ["body", "abstract"],
+      "scope": "missing",
+      "approved": "2026-11-28, plan 1.5: pre-approved, applies only while the paper has no coverage",
+      "evidence": "Download of v5 returned HTTP 404 (2026-11-28). arXiv lists v5 as the latest revision, withdrawn by the author, with no PDF. Using an earlier revision would be a separate corpus decision."
+    },
+    {
+      "arxiv_id": "2508.06944",
+      "reason": "pdf_not_found",
+      "covers": ["body", "abstract"],
+      "scope": "missing",
+      "approved": "2026-11-28, plan 1.5: pre-approved, applies only while the paper has no coverage",
+      "evidence": "Download of v3 returned HTTP 404 (2026-11-28). arXiv lists v3 as the latest revision, withdrawn, with no PDF. Using an earlier revision would be a separate corpus decision."
+    }
+  ]
+}

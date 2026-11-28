@@ -1,13 +1,8 @@
-import json
 import re
-from pathlib import Path
-from tqdm import tqdm
 from src.config import (
-    GROBID_DIR, CHUNKS_DIR, METADATA_FILE,
     PARENT_CHUNK_SIZE, CHILD_CHUNK_SIZE, CHUNK_OVERLAP,
 )
-from src.ingestion.ids import filename_to_id, make_abstract_id, make_parent_id, make_child_id, require_clean_id
-from src.ingestion.metadata import load_metadata
+from src.ingestion.ids import make_abstract_id, make_parent_id, make_child_id, require_clean_id
 
 
 def clean_section_text(text: str) -> str:
@@ -171,90 +166,6 @@ def chunk_paper(paper: dict, metadata: dict) -> dict:
     }
 
 
-def chunk_all(
-    grobid_dir: Path = GROBID_DIR,
-    chunks_dir: Path = CHUNKS_DIR,
-    metadata_file: Path = METADATA_FILE,
-    max_papers: int = None
-) -> dict:
-
-    chunks_dir.mkdir(parents=True, exist_ok=True)
-
-    # Load metadata (paper IDs cleaned once, here)
-    metadata_map = {p["arxiv_id"]: p for p in load_metadata(metadata_file)}
-
-    grobid_files = sorted(grobid_dir.glob("*.json"))
-    if max_papers:
-        grobid_files = grobid_files[:max_papers]
-
-    all_abstract_chunks = []
-    all_parent_chunks = []
-    all_child_chunks = []
-    paper_stats = []
-
-    for grobid_file in tqdm(grobid_files, desc="Chunking papers"):
-        with open(grobid_file, "r", encoding="utf-8") as f:
-            paper = json.load(f)
-
-        # The cached file must belong to the paper its name says (plan 1.3).
-        expected_id = filename_to_id(grobid_file.stem)
-        if paper.get("arxiv_id") != expected_id:
-            raise ValueError(f"{grobid_file} holds {paper.get('arxiv_id')!r}, expected {expected_id!r}")
-
-        if paper.get("extraction_status") != "success":
-            print(f"Skipping {paper['arxiv_id']} — {paper.get('extraction_status')}")
-            continue
-
-        metadata = metadata_map.get(paper["arxiv_id"], {})
-        result = chunk_paper(paper, metadata)
-
-        all_abstract_chunks.extend(result["abstract_chunks"])
-        all_parent_chunks.extend(result["parent_chunks"])
-        all_child_chunks.extend(result["child_chunks"])
-        paper_stats.append({
-            "arxiv_id": result["arxiv_id"],
-            "title": metadata.get("title", "")[:60],
-            **result["stats"]
-        })
-
-    # Save all chunk types separately
-    for chunk_type, chunks in [
-        ("abstract", all_abstract_chunks),
-        ("parent", all_parent_chunks),
-        ("child", all_child_chunks)
-    ]:
-        out_file = chunks_dir / f"chunks_{chunk_type}.json"
-        with open(out_file, "w", encoding="utf-8") as f:
-            json.dump(chunks, f, ensure_ascii=False, indent=2)
-
-    # Print stats
-    print(f"\nChunking complete:")
-    print(f"  Papers:          {len(paper_stats)}")
-    print(f"  Abstract chunks: {len(all_abstract_chunks)}")
-    print(f"  Parent chunks:   {len(all_parent_chunks)}")
-    print(f"  Child chunks:    {len(all_child_chunks)}")
-    print(f"\nPer-paper breakdown:")
-    for s in paper_stats:
-        print(f"  {s['arxiv_id']} | "
-              f"{s['parent_chunks']} parents | "
-              f"{s['child_chunks']} children | "
-              f"{s['references']} refs | "
-              f"{s['title'][:50]}")
-
-    # Show sample child chunk
-    if all_child_chunks:
-        sample = all_child_chunks[min(10, len(all_child_chunks) - 1)]  # v1 crashed below 11 children
-        print(f"\n--- Sample child chunk ({sample['chunk_id']}) ---")
-        print(f"Section: {sample['section_heading']}")
-        print(f"Parent:  {sample['parent_chunk_id']}")
-        print(f"Text: {sample['text'][:300]}")
-
-    return {
-        "abstract_chunks": all_abstract_chunks,
-        "parent_chunks": all_parent_chunks,
-        "child_chunks": all_child_chunks
-    }
-
-
-if __name__ == "__main__":
-    result = chunk_all(max_papers=3)
+# v1's chunk_all() chunked every cached file in the folder and wrote the shared chunk files
+# (data/chunks, the frozen v1 files). It was removed in plan 1.5: the pipeline chunks each
+# target paper with chunk_paper() and writes only to its staging folder.

@@ -4,22 +4,18 @@ Tests for paper IDs and filesystem-safe names (plan item 1.3).
 The main tests write the raw ID, version suffix included, into the metadata
 file, exactly as a fetcher could, and check that one clean ID comes out
 everywhere: PDF storage -> GROBID extraction -> the cached extraction -> chunk
-creation, the PyMuPDF fallback, and the pipeline function itself. All offline:
-the arXiv download and the GROBID server are faked, in temp folders.
+creation, and the PyMuPDF fallback, through the pipeline itself (one run, no PDFs on
+disk beforehand). All offline: arXiv and GROBID are faked, in temp folders.
 """
 import json
-import time
 from pathlib import Path
-from types import SimpleNamespace
 
-import fitz
 import pytest
 
 from src.ingestion import grobid_chunker as gc
 from src.ingestion import grobid_extractor as ge
-from src.ingestion import pdf_downloader as dl
-from src.ingestion import pipeline as pl
 from src.ingestion import pymupdf_fallback as pf
+from tests.pipeline_fixtures import FakeServices, PDF_BYTES, make_paths, record, run, staged, write_metadata
 from src.ingestion.ids import (
     clean_id, filename_to_id, get_parent_id_from_child, id_to_filename, is_clean_id, parse_chunk_id,
     require_clean_id,
@@ -121,43 +117,15 @@ def test_load_metadata_refuses_two_versions_of_one_paper(tmp_path):
         load_metadata(f)
 
 
-# --- end to end -----------------------------------------------------------------------------
+# --- end to end, through the pipeline --------------------------------------------------------
 
-PARA1 = "Solitons are localized waves that keep their shape while they travel. " * 4
-PARA2 = "Integrable lattice equations admit infinitely many conserved quantities. " * 4
-TEI = f"""<TEI xmlns="http://www.tei-c.org/ns/1.0"><teiHeader><fileDesc><titleStmt>
-<title level="a" type="main">Discrete solitons</title></titleStmt></fileDesc>
-<profileDesc><abstract><p>We study discrete soliton equations and their conserved quantities.</p></abstract>
-</profileDesc></teiHeader><text><body><div><head n="1">Introduction</head>
-<p>{PARA1}</p><p>{PARA2}</p></div></body></text></TEI>"""
+@pytest.fixture
+def services(monkeypatch):
+    return FakeServices(monkeypatch)
 
 
-def _tiny_pdf() -> bytes:
-    doc = fitz.open()
-    page = doc.new_page()
-    lines = ["Discrete solitons", "1 Introduction"] + [
-        "Solitons are localized waves that keep their shape while they travel",
-        "through a medium. Integrable lattice equations admit infinitely many",
-        "conserved quantities, which explains why such waves are so stable and",
-        "why they can pass through each other without losing their identity.",
-        "We describe the discrete case and compare it with the continuous one.",
-    ]
-    page.insert_text((72, 72), "\n".join(lines), fontsize=10)
-    data = doc.tobytes()
-    doc.close()
-    return data
-
-
-def _metadata(raw_id: str) -> dict:
-    """A metadata record holding the RAW ID, version suffix included (not pre-cleaned)."""
-    return {
-        "arxiv_id": raw_id, "title": "Discrete solitons (metadata title)", "authors": ["A. Author"],
-        "published": "1999-01-05 00:00:00+00:00", "categories": ["solv-int"], "primary_category": "solv-int",
-        "pdf_url": f"http://arxiv.org/pdf/{raw_id}", "abstract": "Metadata abstract about discrete solitons.",
-    }
-
-
-def _assert_chunks_carry(paper_id, abstract, parents, children):
+def _assert_chunks_carry(paper_id, chunks):
+    abstract, parents, children = chunks["abstract"], chunks["parent"], chunks["child"]
     assert [c["chunk_id"] for c in abstract] == [f"{paper_id}::abstract"]
     assert parents and children
     for c in abstract + parents + children:
@@ -169,82 +137,52 @@ def _assert_chunks_carry(paper_id, abstract, parents, children):
         assert c["parent_chunk_id"] in parent_ids
 
 
-@pytest.fixture
-def fake_grobid(monkeypatch):
-    posts = []
-
-    def post(url, files=None, data=None, timeout=None):
-        posts.append(url)
-        return SimpleNamespace(status_code=200, text=TEI)
-
-    monkeypatch.setattr(ge, "check_grobid_alive", lambda: True)
-    monkeypatch.setattr(ge.requests, "post", post)
-    return posts
-
-
-@pytest.fixture
-def fake_download(monkeypatch):
-    urls = []
-    pdf_bytes = _tiny_pdf()
-
-    def get(url, **kw):
-        urls.append(url)
-        return SimpleNamespace(content=pdf_bytes, raise_for_status=lambda: None)
-
-    monkeypatch.setattr(dl.requests, "get", get)
-    return urls
-
-
 @pytest.mark.parametrize("raw_id", RAW_IDS)
-def test_id_survives_storage_extraction_cache_and_chunking(raw_id, tmp_path, fake_download, fake_grobid):
+def test_id_survives_download_extraction_cache_and_chunking(raw_id, tmp_path, services):
     paper_id, stored = clean_id(raw_id), id_to_filename(clean_id(raw_id))
-    pdf_dir, grobid_dir, chunks_dir = tmp_path / "pdfs", tmp_path / "grobid", tmp_path / "chunks"
-    meta_file = tmp_path / "papers_metadata.json"
-    meta_file.write_text(json.dumps([_metadata(raw_id)]), encoding="utf-8")
+    paths = make_paths(tmp_path)
+    write_metadata(paths, [record(raw_id)])
 
-    # 1. PDF storage: one flat file named for the clean ID; the versioned URL is what's downloaded
-    assert dl.download_pdfs(meta_file, pdf_dir, delay=0) == {"success": [paper_id], "failed": []}
-    assert fake_download == [f"http://arxiv.org/pdf/{raw_id}"]
-    assert sorted(p.name for p in pdf_dir.iterdir()) == sorted([f"{stored}.pdf", "download_results.json"])
+    first = run(paths)  # one run, no PDF on disk beforehand
 
-    # 2. extraction, saved under the safe name, holding the full ID
-    first = ge.extract_all_with_grobid(pdf_dir, grobid_dir, delay=0)
-    assert [r["arxiv_id"] for r in first] == [paper_id]
-    assert sorted(p.name for p in grobid_dir.iterdir()) == [f"{stored}.json"]
-    assert json.loads((grobid_dir / f"{stored}.json").read_text(encoding="utf-8"))["arxiv_id"] == paper_id
+    # PDF storage: one flat file named for the clean ID; the versioned URL is what's downloaded
+    assert services.downloads == [f"http://arxiv.org/pdf/{raw_id}"]
+    assert sorted(p.name for p in paths.pdf_dir.iterdir()) == [f"{stored}.pdf"]
+    # extraction cached under the safe name, holding the full clean ID
+    assert sorted(p.name for p in paths.grobid_dir.iterdir()) == [f"{stored}.json"]
+    assert ge.load_cached(paths.grobid_dir, paper_id)["arxiv_id"] == paper_id
+    # chunk fields and chunk IDs use the same clean ID, and the metadata is found by it
+    chunks = staged(first)
+    _assert_chunks_carry(paper_id, chunks)
+    assert chunks["abstract"][0]["title"] == f"Title of {raw_id}"
+    assert first["report"]["targets"] == [paper_id]
+    assert first["report"]["outcomes"][0]["extraction"] == "grobid"
 
-    # 3. a second run is served from the cache, unchanged
-    again = ge.extract_all_with_grobid(pdf_dir, grobid_dir, delay=0)
-    assert len(fake_grobid) == 1
-    assert again == first
-
-    # 4. chunk creation from the cache: chunk fields and chunk IDs use the same clean ID,
-    #    and the metadata is found by it
-    chunks = gc.chunk_all(grobid_dir, chunks_dir, meta_file)
-    _assert_chunks_carry(paper_id, chunks["abstract_chunks"], chunks["parent_chunks"], chunks["child_chunks"])
-    assert len(chunks["child_chunks"]) == 2
-    assert chunks["abstract_chunks"][0]["title"] == "Discrete solitons (metadata title)"
+    # a second run is served from the cache, unchanged
+    second = run(paths)
+    assert len(services.grobid_calls) == 1 and len(services.downloads) == 1
+    assert second["report"]["outcomes"][0]["extraction"] == "grobid_cache"
+    assert staged(second) == chunks
 
 
 @pytest.mark.parametrize("raw_id", RAW_IDS)
-def test_id_survives_the_pymupdf_fallback(raw_id, tmp_path):
+def test_id_survives_the_pymupdf_fallback(raw_id, tmp_path, services):
     paper_id = clean_id(raw_id)
-    pdf_dir = tmp_path / "pdfs"
-    pdf_dir.mkdir()
-    (pdf_dir / f"{id_to_filename(paper_id)}.pdf").write_bytes(_tiny_pdf())
-    meta_file = tmp_path / "papers_metadata.json"
-    meta_file.write_text(json.dumps([_metadata(raw_id)]), encoding="utf-8")
-    metadata_map = {p["arxiv_id"]: p for p in load_metadata(meta_file)}  # as the pipeline builds it
+    paths = make_paths(tmp_path)
+    write_metadata(paths, [record(raw_id)])
+    services.grobid(raw_id, 500)
 
-    abstract, parents, children = pf.run_pymupdf_fallback([paper_id], metadata_map, pdf_dir)
+    result = run(paths)
 
-    _assert_chunks_carry(paper_id, abstract, parents, children)
-    assert abstract[0]["title"] == "Discrete solitons (metadata title)"
+    assert result["report"]["outcomes"][0]["extraction"] == "pymupdf_fallback"
+    chunks = staged(result)
+    _assert_chunks_carry(paper_id, chunks)
+    assert chunks["abstract"][0]["title"] == f"Title of {raw_id}"
 
 
 def test_extractors_and_chunkers_refuse_a_versioned_id(tmp_path):
     pdf = tmp_path / "x.pdf"
-    pdf.write_bytes(_tiny_pdf())
+    pdf.write_bytes(PDF_BYTES)
     with pytest.raises(ValueError):
         ge.process_pdf_with_grobid(pdf, "2401.12345v2")
     with pytest.raises(ValueError):
@@ -253,72 +191,49 @@ def test_extractors_and_chunkers_refuse_a_versioned_id(tmp_path):
         gc.chunk_paper({"arxiv_id": "2401.12345v2", "sections": []}, {})
 
 
-def test_pipeline_with_versioned_ids_in_metadata(tmp_path, monkeypatch, fake_download):
-    """The pipeline function itself, one paper via GROBID and one via the PyMuPDF fallback."""
+def test_pipeline_with_versioned_ids_in_metadata(tmp_path, services):
+    """One run, no PDFs on disk: one paper via GROBID, one via the fallback. This replaces
+    the Stage A download-first workaround (plan 1.5)."""
     raw_ids = ["solv-int/9901001v2", "2401.12345v3"]
-    clean = {clean_id(r) for r in raw_ids}
-    meta_file, pdf_dir = tmp_path / "papers_metadata.json", tmp_path / "pdfs"
-    grobid_dir, chunks_dir = tmp_path / "grobid", tmp_path / "chunks"
-    meta_file.write_text(json.dumps([_metadata(r) for r in raw_ids]), encoding="utf-8")
-    for name, value in [("METADATA_FILE", meta_file), ("PDF_DIR", pdf_dir),
-                        ("GROBID_DIR", grobid_dir), ("CHUNKS_DIR", chunks_dir)]:
-        monkeypatch.setattr(pl, name, value)
-    monkeypatch.setattr(time, "sleep", lambda s: None)
+    clean = [clean_id(r) for r in raw_ids]
+    paths = make_paths(tmp_path)
+    write_metadata(paths, [record(r) for r in raw_ids])
+    services.grobid("2401.12345", 500)  # GROBID fails on the new-style paper
 
-    def post(url, files=None, data=None, timeout=None):  # GROBID fails on the new-style paper
-        if files["input"][0].startswith("2401"):
-            return SimpleNamespace(status_code=500, text="")
-        return SimpleNamespace(status_code=200, text=TEI)
-    monkeypatch.setattr(pl, "check_grobid_alive", lambda: True)
-    monkeypatch.setattr(ge, "check_grobid_alive", lambda: True)
-    monkeypatch.setattr(ge.requests, "post", post)
+    result = run(paths)
 
-    # WORKAROUND, remove in plan 1.5 (Stage B): v1 picks targets from PDFs already on
-    # disk before its download step, so a single run would process nothing. Download
-    # first, then run. Once 1.5 lands, this becomes one run_full_pipeline() call.
-    dl.download_pdfs(meta_file, pdf_dir, delay=0)
-    result = pl.run_full_pipeline(skip_download=True)
-
-    assert sorted(fake_download) == sorted(f"http://arxiv.org/pdf/{r}" for r in raw_ids)
-    assert (result["stats"]["total_papers"], result["stats"]["grobid_papers"],
-            result["stats"]["fallback_papers"]) == (2, 1, 1)
-    saved = {t: json.loads((chunks_dir / f"chunks_{t}.json").read_text(encoding="utf-8"))
-             for t in ("abstract", "parent", "child")}
+    assert services.downloads == [f"http://arxiv.org/pdf/{r}" for r in raw_ids]
+    s = result["report"]["summary"]
+    assert (s["pdf"], s["extraction"]) == ({"downloaded": 2}, {"grobid": 1, "pymupdf_fallback": 1})
+    chunks = staged(result)
     for paper_id in clean:
-        _assert_chunks_carry(paper_id, *[[c for c in saved[t] if c["arxiv_id"] == paper_id]
-                                         for t in ("abstract", "parent", "child")])
-    assert {c["arxiv_id"] for t in saved for c in saved[t]} == clean
-    methods = {c["arxiv_id"]: c["extraction_method"] for c in saved["child"]}
-    assert methods == {"solv-int/9901001": "grobid", "2401.12345": "pymupdf_fallback"}
-    for f in list(pdf_dir.glob("*.pdf")) + list(grobid_dir.glob("*.json")):
+        _assert_chunks_carry(paper_id, {k: [c for c in v if c["arxiv_id"] == paper_id] for k, v in chunks.items()})
+    assert {c["arxiv_id"]: c["extraction_method"] for c in chunks["child"]} == \
+           {"solv-int/9901001": "grobid", "2401.12345": "pymupdf_fallback"}
+    for f in list(paths.pdf_dir.glob("*.pdf")) + list(paths.grobid_dir.glob("*.json")):
         assert filename_to_id(f.stem) in clean  # every stored name is a clean ID
 
 
-def test_cache_file_holding_another_paper_is_rejected(tmp_path, fake_grobid):
-    """A cached extraction must belong to the paper its name says."""
-    pdf_dir, grobid_dir = tmp_path / "pdfs", tmp_path / "grobid"
-    pdf_dir.mkdir()
-    grobid_dir.mkdir()
-    (pdf_dir / "solv-int_9901001.pdf").write_bytes(_tiny_pdf())
-    (grobid_dir / "solv-int_9901001.json").write_text(
+def test_cache_file_holding_another_paper_is_rejected(tmp_path, services):
+    paths = make_paths(tmp_path)
+    write_metadata(paths, [record("solv-int/9901001")])
+    paths.grobid_dir.mkdir()
+    (paths.grobid_dir / "solv-int_9901001.json").write_text(
         json.dumps({"arxiv_id": "9901001", "extraction_status": "success", "sections": []}), encoding="utf-8")
-    meta_file = tmp_path / "papers_metadata.json"
-    meta_file.write_text("[]", encoding="utf-8")
 
     with pytest.raises(ValueError, match="9901001"):
-        ge.extract_all_with_grobid(pdf_dir, grobid_dir, delay=0)
-    with pytest.raises(ValueError, match="9901001"):
-        gc.chunk_all(grobid_dir, tmp_path / "chunks", meta_file)
-    assert fake_grobid == []
+        run(paths)
+    assert services.grobid_calls == []
 
 
-def test_stray_versioned_cache_name_stops_the_chunker(tmp_path):
-    grobid_dir = tmp_path / "grobid"
-    grobid_dir.mkdir()
-    (grobid_dir / "solv-int_9901001v2.json").write_text(
-        json.dumps({"arxiv_id": "solv-int/9901001v2", "extraction_status": "success", "sections": []}),
-        encoding="utf-8")
-    meta_file = tmp_path / "papers_metadata.json"
-    meta_file.write_text("[]", encoding="utf-8")
-    with pytest.raises(ValueError):
-        gc.chunk_all(grobid_dir, tmp_path / "chunks", meta_file)
+def test_a_stray_versioned_cache_file_is_never_read(tmp_path, services):
+    """Caches are found by the clean ID's name, so a stray versioned file can't be picked up."""
+    paths = make_paths(tmp_path)
+    write_metadata(paths, [record("solv-int/9901001v2")])
+    paths.grobid_dir.mkdir()
+    (paths.grobid_dir / "solv-int_9901001v2.json").write_text("not even JSON", encoding="utf-8")
+
+    result = run(paths)
+
+    assert result["report"]["outcomes"][0]["extraction"] == "grobid"
+    assert (paths.grobid_dir / "solv-int_9901001.json").exists()

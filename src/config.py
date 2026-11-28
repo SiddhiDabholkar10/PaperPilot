@@ -32,7 +32,12 @@ REFERENCES_FILE = RAW_DIR / "paper_references.json"
 RAW_BACKUP_DIR = RAW_DIR / "backups"
 PROCESSED_DIR = DATA_DIR / "processed"
 GROBID_DIR = PROCESSED_DIR / "grobid"
-CHUNKS_DIR = DATA_DIR / "chunks"
+CHUNKS_DIR = DATA_DIR / "chunks"  # the v1 chunk files (frozen, plan 0.6). v2 runs never write here
+# v2 corpus (plan 1.5): every run builds in STAGING_DIR/<run_id>/; a validated full run is
+# published to CORPUS_DIR/<generation>/ and CORPUS_DIR/CURRENT names the current generation.
+STAGING_DIR = DATA_DIR / "staging"
+CORPUS_DIR = DATA_DIR / "corpus"
+CORPUS_EXCLUSIONS_FILE = DATA_DIR / "corpus_exclusions.json"  # committed and reviewed like code
 EMBEDDINGS_DIR = DATA_DIR / "embeddings"
 INDEX_DIR = DATA_DIR / "index"
 DB_PATH = DATA_DIR / "paperpilot.db"

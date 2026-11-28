@@ -1,14 +1,18 @@
+import argparse
 import requests
 import json
 import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from tqdm import tqdm
 
 
+
+from collections import Counter
+from dataclasses import asdict, dataclass, field
 
 from src.config import GROBID_URL, PDF_DIR, GROBID_DIR as PROCESSED_DIR
-from src.ingestion.ids import filename_to_id, id_to_filename, require_clean_id
+from src.fileutils import write_text_atomic
+from src.ingestion.ids import clean_id, id_to_filename, require_clean_id
 
 
 
@@ -197,6 +201,12 @@ def process_pdf_with_grobid(
             "extraction_status": "timeout",
             "extraction_method": "grobid"
         }
+    except requests.ConnectionError:
+        return {
+            "arxiv_id": arxiv_id,
+            "extraction_status": "connection_error",
+            "extraction_method": "grobid"
+        }
     except Exception as e:
         return {
             "arxiv_id": arxiv_id,
@@ -205,85 +215,148 @@ def process_pdf_with_grobid(
         }
 
 
-def extract_all_with_grobid(
-    pdf_dir: Path = PDF_DIR,
-    processed_dir: Path = PROCESSED_DIR,
-    max_papers: int = None,
-    delay: float = 1.0
-) -> list[dict]:
+# --- Cache and retry policy (plan 1.4) -----------------------------------------------------
+#
+# - A cached extraction is reused only if it succeeded. A cached failure is retried in
+#   every run, so a paper that GROBID once failed on can still get a GROBID extraction.
+# - Transient errors (timeouts, connection errors, HTTP 429/502/503/504) are retried within a
+#   run, up to MAX_ATTEMPTS, waiting RETRY_WAITS. A definitive failure (e.g. HTTP 500: GROBID
+#   can't read that PDF) gets one try per run.
+# - Every outcome says why a fallback is needed. Only "grobid_failed" is a real result for
+#   the paper. "grobid_transient" and "grobid_unavailable" mean the run didn't get the input
+#   it should have, so its inputs are incomplete (plan 1.5 keeps such a run staged).
 
-    processed_dir.mkdir(parents=True, exist_ok=True)
+MAX_ATTEMPTS = 3
+RETRY_WAITS = (5, 15)  # seconds before attempt 2 and attempt 3
+# Temporary: they say nothing about whether GROBID can read the PDF. This includes gateway
+# and throttling responses (429, 502, 503 = "grobid_busy", 504). HTTP 500 is GROBID failing
+# on the PDF itself (both real cases in the corpus are internal GROBID/pdfalto crashes).
+TRANSIENT_STATUSES = {"timeout", "grobid_busy", "connection_error",
+                      "http_error_429", "http_error_502", "http_error_504"}
 
-    # Check Grobid is alive
+
+@dataclass
+class GrobidOutcome:
+    """What happened to one paper's GROBID extraction in this run."""
+    arxiv_id: str
+    source: str | None          # "grobid_cache" | "grobid" | "grobid_after_retry" | None (needs the fallback)
+    status: str                 # final status: "success", a failure status, or "not_attempted"
+    attempts: list = field(default_factory=list)  # statuses of this run's requests, in order
+    cached_status: str | None = None              # a failure cached by an earlier run, if any
+    fallback_reason: str | None = None            # "grobid_failed" | "grobid_transient" | "grobid_unavailable"
+    result: dict | None = None                    # the extraction, when source is set
+
+    @property
+    def inputs_complete(self) -> bool:
+        """True unless an outage or a transient error forced the fallback."""
+        return self.fallback_reason in (None, "grobid_failed")
+
+    def to_report(self) -> dict:
+        return {k: v for k, v in asdict(self).items() if k != "result"}
+
+
+def cache_file(cache_dir: Path, arxiv_id: str) -> Path:
+    return cache_dir / f"{id_to_filename(arxiv_id)}.json"
+
+
+def load_cached(cache_dir: Path, arxiv_id: str) -> dict | None:
+    """The cached record for this paper, or None. A file holding another paper's ID raises."""
+    path = cache_file(cache_dir, arxiv_id)
+    if not path.exists():
+        return None
+    record = json.loads(path.read_text(encoding="utf-8"))
+    if record.get("arxiv_id") != arxiv_id:
+        raise ValueError(f"{path} holds {record.get('arxiv_id')!r}, expected {arxiv_id!r}")
+    return record
+
+
+def extract_with_grobid(
+    pdf_path: Path,
+    arxiv_id: str,
+    cache_dir: Path = PROCESSED_DIR,
+    grobid_available: bool = True,
+    max_attempts: int = MAX_ATTEMPTS,
+    waits: tuple = RETRY_WAITS,
+    sleep=None,
+) -> GrobidOutcome:
+    """Extract one paper, applying the cache and retry policy above."""
+    arxiv_id = require_clean_id(arxiv_id)
+    sleep = sleep or time.sleep
+
+    cached = load_cached(cache_dir, arxiv_id)
+    if cached is not None and cached.get("extraction_status") == "success":
+        return GrobidOutcome(arxiv_id, "grobid_cache", "success", result=cached)
+    cached_status = cached.get("extraction_status") if cached else None
+
+    if not grobid_available:
+        return GrobidOutcome(arxiv_id, None, "not_attempted", cached_status=cached_status,
+                             fallback_reason="grobid_unavailable")
+
+    attempts = []
+    for attempt in range(1, max_attempts + 1):
+        record = process_pdf_with_grobid(pdf_path, arxiv_id)
+        status = record["extraction_status"]
+        attempts.append(status)
+        if status not in TRANSIENT_STATUSES or attempt == max_attempts:
+            break
+        sleep(waits[min(attempt - 1, len(waits) - 1)])
+
+    if status not in TRANSIENT_STATUSES:
+        # A definitive answer (success or failure) is cached, written atomically so a crash
+        # can't leave half a file. Transient errors aren't cached: they say nothing about the PDF.
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        write_text_atomic(cache_file(cache_dir, arxiv_id), json.dumps(record, ensure_ascii=False, indent=2))
+
+    if status == "success":
+        source = "grobid_after_retry" if (len(attempts) > 1 or cached_status) else "grobid"
+        return GrobidOutcome(arxiv_id, source, status, attempts, cached_status, result=record)
+    if status == "connection_error":
+        reason = "grobid_unavailable"
+    elif status in TRANSIENT_STATUSES:
+        reason = "grobid_transient"
+    else:
+        reason = "grobid_failed"
+    return GrobidOutcome(arxiv_id, None, status, attempts, cached_status, fallback_reason=reason)
+
+
+def summarize(outcomes: list[GrobidOutcome]) -> dict:
+    """Counts from the real outcomes (v1 counted every cached file, even failures, as a success)."""
+    return {
+        "papers": len(outcomes),
+        "by_source": dict(Counter(o.source or "needs_fallback" for o in outcomes)),
+        "fallback_reasons": dict(Counter(o.fallback_reason for o in outcomes if o.fallback_reason)),
+        "requests": sum(len(o.attempts) for o in outcomes),
+        "inputs_complete": all(o.inputs_complete for o in outcomes),
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    """
+    Extract the named papers into the GROBID cache, with the cache and retry policy above.
+    Used for targeted work such as retrying known failures; the pipeline handles full runs.
+
+        python -m src.ingestion.grobid_extractor 2502.01456 2605.22748
+    """
+    parser = argparse.ArgumentParser(description="Extract the named papers with GROBID (plan 1.4 policy).")
+    parser.add_argument("ids", nargs="+", help="paper IDs")
+    args = parser.parse_args(argv)
     if not check_grobid_alive():
-        print("ERROR: Grobid is not running at localhost:8070")
+        print(f"GROBID is not running at {GROBID_URL}.")
         print("Start it with: docker run --rm --name grobid -p 8070:8070 lfoppiano/grobid:0.8.0")
-        return []
-
-    print(f"Grobid is running at {GROBID_URL}")
-
-    pdf_files = sorted(pdf_dir.glob("*.pdf"))
-    if max_papers:
-        pdf_files = pdf_files[:max_papers]
-
-    results = []
-    stats = {"success": 0, "failed": 0, "fallback_needed": []}
-
-    for pdf_path in tqdm(pdf_files, desc="Processing with Grobid"):
-        # Until the target list (plan 1.5) supplies IDs, decode the stored name.
-        arxiv_id = filename_to_id(pdf_path.stem)
-        output_file = processed_dir / f"{id_to_filename(arxiv_id)}.json"
-
-        # Skip if already processed
-        if output_file.exists():
-            with open(output_file, "r", encoding="utf-8") as f:
-                result = json.load(f)
-            if result.get("arxiv_id") != arxiv_id:
-                raise ValueError(f"{output_file} holds {result.get('arxiv_id')!r}, expected {arxiv_id!r}")
-            results.append(result)
-            stats["success"] += 1
+        return 2
+    ok = True
+    for raw_id in args.ids:
+        pid = clean_id(raw_id)
+        pdf = PDF_DIR / f"{id_to_filename(pid)}.pdf"
+        if not pdf.exists():
+            print(json.dumps({"arxiv_id": pid, "error": f"no PDF at {pdf}"}))
+            ok = False
             continue
-
-        result = process_pdf_with_grobid(pdf_path, arxiv_id)
-
-        if result["extraction_status"] == "success":
-            stats["success"] += 1
-        else:
-            stats["failed"] += 1
-            stats["fallback_needed"].append(arxiv_id)
-            print(f"\nFailed: {arxiv_id} — {result['extraction_status']}")
-
-        # Save result
-        with open(output_file, "w", encoding="utf-8") as f:
-            json.dump(result, f, ensure_ascii=False, indent=2)
-
-        results.append(result)
-        time.sleep(delay)
-
-    # Summary
-    print(f"\nGrobid extraction complete:")
-    print(f"  Success:  {stats['success']}")
-    print(f"  Failed:   {stats['failed']}")
-    if stats["fallback_needed"]:
-        print(f"  Need PyMuPDF fallback: {stats['fallback_needed']}")
-
-    return results
+        outcome = extract_with_grobid(pdf, pid, PROCESSED_DIR)
+        print(json.dumps(outcome.to_report()))
+        ok = ok and outcome.result is not None
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":
-    # Test on 3 papers first
-    results = extract_all_with_grobid(max_papers=3)
-
-    if results:
-        sample = results[0]
-        print(f"\n--- Sample: {sample['arxiv_id']} ---")
-        print(f"Title: {sample.get('title', 'N/A')}")
-        print(f"Authors: {sample.get('authors', [])[:3]}")
-        print(f"Sections found: {len(sample.get('sections', []))}")
-        print(f"References found: {len(sample.get('references', []))}")
-        
-        if sample.get("sections"):
-            first_section = sample["sections"][0]
-            print(f"\nFirst section heading: '{first_section['heading']}'")
-            print(f"First section text (300 chars):")
-            print(first_section["text"][:300])
+    raise SystemExit(main())

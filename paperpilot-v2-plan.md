@@ -36,7 +36,7 @@ Where a fix depends on a measurement, the plan says so. See [Experiment results]
 | Phase | Status | Branch | Notes |
 |---|---|---|---|
 | 0 | ✅ Done and signed off; committed as `8f16b9f` (local, formerly `34c1262`; includes the pinned manifest `data/manifests/paperpilot-v1-artifacts.json`) | `v2/phase-0-foundation` | Legacy files stay deleted (recoverable from tag `v1-baseline`). Trace viewer: Arize Phoenix 22.1. Review: 4 items fixed in Phase 0; 3 parts deferred with checkpoints (2.5 v2 artifact bundle, 5.1 install conflicts, 7.5 bundle hosting). Follow-up reviews: artifact tooling hardened (immutable, git-pinned versions; strict verify with a term-frequency order check; lock-reserved, recoverable publication); 29 tests pass. Sign-off item closed: the manifest is committed in `8f16b9f` |
-| 1 | 🔄 In progress. **Stage A (1.1–1.3): ✅ done and signed off** (2026-11-28; review rounds 1 and 2: 5 of 5, then 3 of 3 findings confirmed and fixed). Stages B–D not started | `v2/phase-0-foundation` | Stage A: dedup report-only (805/805, metadata SHA-256 unchanged); non-seed bands relabelled in both metadata files (30 papers, approved rename only, backups + dry run); all 24 seed titles checked; IDs cleaned once at the metadata boundary, with clean-only file names (`clean_id` / `id_to_filename` / `filename_to_id`), and raw versioned and old-style IDs tested end to end, including the pipeline; the S2 enricher and diverse fetcher resume by clean ID; 139 tests pass. Plan revised after two reviews; decisions: dedup has nothing to delete; 3 mislabelled seeds stay, intended papers deferred to Phase 9; `s2_topics` to be removed |
+| 1 | 🔄 In progress. **Stage A (1.1–1.3): ✅ done and signed off** (2026-11-28; review rounds 1 and 2: 5 of 5, then 3 of 3 findings confirmed and fixed). **Stage B (1.4–1.5): ✅ done and signed off** (review rounds 1 and 2: 5 of 5, then 1 of 1 findings confirmed and fixed); targeted real retry done: both GROBID retries failed again (HTTP 500), both downloads 404 (both papers withdrawn on arXiv), so the two pre-approved exclusions apply; 220 tests pass. Stages C–D not started | `v2/phase-0-foundation` | Stage A: dedup report-only (805/805, metadata SHA-256 unchanged); non-seed bands relabelled in both metadata files (30 papers, approved rename only, backups + dry run); all 24 seed titles checked; IDs cleaned once at the metadata boundary, with clean-only file names (`clean_id` / `id_to_filename` / `filename_to_id`), and raw versioned and old-style IDs tested end to end, including the pipeline; the S2 enricher and diverse fetcher resume by clean ID; 139 tests pass. Plan revised after two reviews; decisions: dedup has nothing to delete; 3 mislabelled seeds stay, intended papers deferred to Phase 9; `s2_topics` to be removed |
 | 2–9 | Not started | n/a | n/a |
 
 ---
@@ -261,6 +261,7 @@ Goal: **every paper we intend to keep survives ingestion with all of its retaine
      - the validated run is moved in as a generation folder, e.g. `data/corpus/<generation_id>/`;
      - a small pointer file (`data/corpus/CURRENT`) is switched atomically to that folder;
      - readers (`config.py`) resolve chunk paths through the pointer.
+       - **Decided in Stage B:** only ingestion-side readers (`manifest`, `sanity_check`, the Stage C validator) follow `CURRENT` now, via `corpus.resolve_corpus()`. It is resolved once per read, falls back to v1 only when `CURRENT` is absent, and raises if `CURRENT` names a missing or incomplete generation. The index builders keep their v1 paths until Phase 2 switches their inputs and outputs together.
 
      The v1 files stay where they are; they're frozen in the pinned bundle from 0.6.
      - **Test:** interrupt publication after validation. A reader must still open one complete, validated generation, with matching child, parent, abstract and report files.
@@ -361,6 +362,10 @@ Goal: **every paper we intend to keep survives ingestion with all of its retaine
 ## Phase 2: Indexing
 
 Goal: build a **separate v2 index** from the new chunks, so v1 stays available for comparison and rollback.
+
+**Carried over from Phase 1** (each must be done in Phase 2):
+- Switch the index builders (`bm25_index`, `embedder`, `pinecone_store`, `check_embeddings`) from `data/chunks` (v1) to `corpus.resolve_corpus()`, **together with** their new v2 output paths. Switching the inputs alone would rebuild the v1 index from v2 chunks.
+- Join the enriched file to chunks by clean ID in `pinecone_store.load_enriched_map()` and `sanity_check.py` (no effect on today's data, which has no versioned IDs).
 
 ### 2.1 🟠 Store embeddings efficiently
 - **Problem:** embeddings are saved as a 1 GB JSON file that is rewritten every 10 batches ([embedder.py:78-82](src/retrieval/embedder.py#L78-L82)). That is quadratic I/O, and two scripts load the whole 1 GB into RAM.

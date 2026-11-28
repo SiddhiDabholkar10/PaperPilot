@@ -1,193 +1,310 @@
+"""
+The ingestion pipeline (plan item 1.5).
+
+1. The target list: the metadata records in order (all of them for a full run, the first
+   N for a development run), chosen before anything is downloaded. Every step works from it.
+2. Each target paper: PDF (cached or downloaded) -> GROBID (cache and retry policy, 1.4)
+   -> chunks, or the PyMuPDF fallback when GROBID fails on it -> one recorded outcome.
+3. Everything is written to data/staging/<run_id>/: the chunk files, in target order, and
+   ingestion_report.json with one outcome per target.
+4. The run is validated, then offered for publication (src/ingestion/corpus.py). Only a
+   full run with complete inputs that passes validation and keeps all existing coverage
+   (or has approved exclusions) is published. Anything else stays in staging.
+
+Until the Stage C validator (plan 1.8) exists, validation never passes, so real runs stay
+in staging. Tests pass their own validator.
+
+Run from the repo root:
+    python -m src.ingestion.pipeline --preview          # read-only: what a run would do
+    python -m src.ingestion.pipeline --max-papers 20    # development run (stays staged)
+    python -m src.ingestion.pipeline                    # full run
+"""
+import argparse
+import hashlib
 import json
 import time
+import uuid
+from collections import Counter
+from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
+
 from tqdm import tqdm
 
-from src.config import METADATA_FILE, PDF_DIR, GROBID_DIR, CHUNKS_DIR
-from src.ingestion.grobid_extractor import extract_all_with_grobid, check_grobid_alive
-from src.ingestion.grobid_chunker import chunk_all as grobid_chunk_all
-from src.ingestion.ids import id_to_filename
-from src.ingestion.metadata import load_metadata
-from src.ingestion.pdf_downloader import download_pdfs
-from src.ingestion.pymupdf_fallback import run_pymupdf_fallback
+from src.config import (
+    CHUNKS_DIR, CORPUS_DIR, CORPUS_EXCLUSIONS_FILE, GROBID_DIR, METADATA_FILE, PDF_DIR, STAGING_DIR,
+)
+from src.ingestion import corpus
+from src.ingestion.grobid_chunker import chunk_paper
+from src.ingestion.grobid_extractor import GrobidOutcome, check_grobid_alive, extract_with_grobid, load_cached
+from src.ingestion.metadata import normalize_records
+from src.ingestion.pdf_downloader import DELAY_SECONDS as DOWNLOAD_DELAY, download_pdf, pdf_path_for
+from src.ingestion.pymupdf_fallback import extract_and_chunk
 
-def run_full_pipeline(
-    max_papers: int = None,
-    skip_download: bool = False
-):
-    """Run the complete ingestion pipeline with fallback."""
+GROBID_DELAY = 1.0  # seconds after each fresh GROBID request, to be gentle with the server
+CHUNK_KEYS = {"abstract": "abstract_chunks", "parent": "parent_chunks", "child": "child_chunks"}
 
-    print("=" * 60)
-    print("PaperPilot Ingestion Pipeline")
-    print("=" * 60)
 
-    # --- Load metadata (paper IDs cleaned once, here) ---
-    all_metadata = load_metadata(METADATA_FILE)
+@dataclass
+class IngestPaths:
+    metadata_file: Path = METADATA_FILE
+    pdf_dir: Path = PDF_DIR
+    grobid_dir: Path = GROBID_DIR
+    staging_dir: Path = STAGING_DIR
+    corpus_dir: Path = CORPUS_DIR
+    v1_chunks_dir: Path = CHUNKS_DIR
+    exclusions_file: Path = CORPUS_EXCLUSIONS_FILE
 
-    if max_papers:
-        all_metadata = all_metadata[:max_papers]
 
-    metadata_map = {p["arxiv_id"]: p for p in all_metadata}
-    target_ids = {
-    p["arxiv_id"] for p in all_metadata
-    if (PDF_DIR / f"{id_to_filename(p['arxiv_id'])}.pdf").exists()
+def check_max_papers(max_papers: int | None) -> None:
+    """None means a full run; otherwise it must be a positive count (0 or -1 would mean "all")."""
+    if max_papers is not None and (isinstance(max_papers, bool) or not isinstance(max_papers, int)
+                                   or max_papers < 1):
+        raise ValueError(f"max_papers must be a positive integer or None, not {max_papers!r}")
+
+
+def select_targets(papers: list[dict], max_papers: int | None = None) -> list[dict]:
+    """The ordered target list: every record, or the first `max_papers` for a development run."""
+    check_max_papers(max_papers)
+    return list(papers) if max_papers is None else list(papers[:max_papers])
+
+
+def new_run_id(now: datetime | None = None) -> str:
+    now = now or datetime.now(timezone.utc)
+    return f"{now.strftime('%Y%m%dT%H%M%SZ')}-{uuid.uuid4().hex[:6]}"
+
+
+def stage_c_validator_missing(staging_dir: Path) -> dict:
+    """Stand-in until plan 1.8: never passes, so no real run is published before Stage C."""
+    return {"validator": "none", "passed": False, "validated_files": {},
+            "problems": ["the Stage C validator (plan 1.8) isn't implemented yet, so this run stays in staging"]}
+
+
+# Why a PDF isn't available -> the recorded reason, and whether that's a confirmed answer
+# about the paper (True) or just a gap in this run's inputs (False).
+PDF_PROBLEMS = {
+    "not_found": ("pdf_not_found", True),          # arXiv: no PDF for this revision (404/410)
+    "unavailable": ("pdf_unavailable", False),     # outage, other HTTP error, not a PDF
+    "not_fetched": ("pdf_not_fetched", False),     # not on disk and downloads were off
 }
-    print(f"  PDFs available on disk: {len(target_ids)}")
-    print(f"\nTarget papers: {len(target_ids)}")
 
-    # --- Step 1: Download PDFs ---
-    if not skip_download:
-        print("\n[1/4] Downloading PDFs...")
-        download_pdfs(
-            metadata_file=METADATA_FILE,
-            pdf_dir=PDF_DIR,
-            max_papers=max_papers
-        )
+
+def process_paper(paper: dict, paths: IngestPaths, grobid_available: bool, skip_download: bool,
+                  sleep) -> tuple[dict, dict]:
+    """One target paper -> (its outcome, its chunks)."""
+    pid = paper["arxiv_id"]
+    outcome = {"arxiv_id": pid, "pdf": None, "pdf_error": None, "grobid": None, "extraction": None,
+               "fallback_error": None, "inputs_complete": True, "body_chunks": 0, "parent_chunks": 0,
+               "abstract_source": None, "missing": {"body": None, "abstract": None}}
+    nothing = {key: [] for key in CHUNK_KEYS.values()}
+
+    pdf_path = pdf_path_for(paths.pdf_dir, pid)
+    if skip_download:
+        on_disk = pdf_path.exists() and pdf_path.stat().st_size > 0
+        status, error = ("cached", None) if on_disk else ("not_fetched", "not on disk, and downloads are off")
     else:
-        print("\n[1/4] Skipping download (skip_download=True)")
+        status, error = download_pdf(paper, paths.pdf_dir)
+        if status == "downloaded":
+            sleep(DOWNLOAD_DELAY)
+    outcome["pdf"], outcome["pdf_error"] = status, error
 
-    # --- Step 2: Grobid extraction ---
-    print("\n[2/4] Grobid extraction...")
-
-    if not check_grobid_alive():
-        print("WARNING: Grobid not running — all papers will use PyMuPDF fallback")
-        grobid_results = []
-        successful_grobid_ids = set()
-        failed_ids = list(target_ids)
+    if status in PDF_PROBLEMS:
+        # No PDF this run. A successful GROBID extraction cached earlier is still a complete
+        # input for this paper, so use it rather than dropping the paper.
+        cached = load_cached(paths.grobid_dir, pid)
+        if cached is None or cached.get("extraction_status") != "success":
+            reason, confirmed = PDF_PROBLEMS[status]
+            outcome["inputs_complete"] = confirmed
+            outcome["missing"] = {"body": reason, "abstract": reason}
+            return outcome, nothing
+        g = GrobidOutcome(pid, "grobid_cache", "success", result=cached)
     else:
-        grobid_results = extract_all_with_grobid(
-            pdf_dir=PDF_DIR,
-            processed_dir=GROBID_DIR,
-            max_papers=max_papers,
-            delay=1.0
-        )
-
-        successful_grobid_ids = {
-            r["arxiv_id"] for r in grobid_results
-            if r.get("extraction_status") == "success"
-            and r["arxiv_id"] in target_ids
-        }
-
-        failed_ids = [
-            arxiv_id for arxiv_id in target_ids
-            if arxiv_id not in successful_grobid_ids
-        ]
-
-    print(f"  Grobid success: {len(successful_grobid_ids)}")
-    print(f"  Needs fallback: {len(failed_ids)}")
-
-    # --- Step 3: Grobid chunking ---
-    print("\n[3/4] Chunking Grobid extractions...")
-
-    if successful_grobid_ids:
-        grobid_chunks = grobid_chunk_all(
-            grobid_dir=GROBID_DIR,
-            chunks_dir=CHUNKS_DIR,
-            metadata_file=METADATA_FILE,
-            max_papers=max_papers
-        )
+        g = extract_with_grobid(pdf_path, pid, paths.grobid_dir, grobid_available, sleep=sleep)
+        if g.attempts:
+            sleep(GROBID_DELAY)
+    outcome["grobid"] = g.to_report()
+    outcome["inputs_complete"] = g.inputs_complete
+    if g.result is not None:
+        chunks, outcome["extraction"], abstract_source = chunk_paper(g.result, paper), g.source, "grobid"
     else:
-        print("  No Grobid extractions to chunk")
-        grobid_chunks = {
-            "abstract_chunks": [],
-            "parent_chunks": [],
-            "child_chunks": []
-        }
+        chunks = extract_and_chunk(pdf_path, paper, pid)
+        outcome["extraction"], abstract_source = "pymupdf_fallback", "metadata"
+        if chunks["status"] != "success":
+            outcome["fallback_error"] = chunks["status"]
+            outcome["missing"] = {"body": "fallback_failed", "abstract": "fallback_failed"}
+            return outcome, nothing
 
-    # --- Step 4: PyMuPDF fallback ---
-    fallback_abstract = []
-    fallback_parent = []
-    fallback_child = []
+    outcome["body_chunks"] = len(chunks["child_chunks"])
+    outcome["parent_chunks"] = len(chunks["parent_chunks"])
+    has_abstract = bool(chunks["abstract_chunks"])
+    outcome["abstract_source"] = abstract_source if has_abstract else None
+    outcome["missing"] = {"body": None if outcome["body_chunks"] else "no_body_chunks",
+                          "abstract": None if has_abstract else "no_abstract"}
+    return outcome, {key: chunks[key] for key in CHUNK_KEYS.values()}
 
-    if failed_ids:
-        print(f"\n[4/4] PyMuPDF fallback for {len(failed_ids)} papers...")
-        fallback_abstract, fallback_parent, fallback_child = run_pymupdf_fallback(
-            failed_ids=failed_ids,
-            metadata_map=metadata_map,
-            pdf_dir=PDF_DIR
-        )
-    else:
-        print("\n[4/4] No fallback needed — all papers processed by Grobid")
 
-    # --- Merge all chunks ---
-    print("\nMerging chunks...")
+def _write_json(path: Path, data) -> None:
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
 
-    final_abstract = grobid_chunks["abstract_chunks"] + fallback_abstract
-    final_parent = grobid_chunks["parent_chunks"] + fallback_parent
-    final_child = grobid_chunks["child_chunks"] + fallback_child
 
-    # Deduplicate by chunk_id (safety net)
-    def dedup_chunks(chunks: list) -> list:
-        seen = set()
-        deduped = []
-        for chunk in chunks:
-            if chunk["chunk_id"] not in seen:
-                seen.add(chunk["chunk_id"])
-                deduped.append(chunk)
-        return deduped
+def run_ingestion(max_papers: int | None = None, skip_download: bool = False, publish: bool = True,
+                  validator=None, paths: IngestPaths | None = None, grobid_available: bool | None = None,
+                  sleep=None, run_id: str | None = None) -> dict:
+    """Run the pipeline into staging, validate, and offer the run for publication."""
+    check_max_papers(max_papers)  # before any service check or download
+    paths = paths or IngestPaths()
+    sleep = sleep or time.sleep
+    validator = validator or stage_c_validator_missing
+    # The generation this run is built on. It may publish only if that is still the
+    # current one when it publishes, so an older run can never replace newer content.
+    base_generation, base_error = corpus.current_generation_name(paths.corpus_dir, paths.v1_chunks_dir)
 
-    final_abstract = dedup_chunks(final_abstract)
-    final_parent = dedup_chunks(final_parent)
-    final_child = dedup_chunks(final_child)
+    raw = paths.metadata_file.read_bytes()
+    papers = normalize_records(json.loads(raw.decode("utf-8")))  # paper IDs cleaned once, here
+    targets = select_targets(papers, max_papers)
+    if grobid_available is None:
+        grobid_available = check_grobid_alive()
+    run_id = run_id or new_run_id()
+    staging = paths.staging_dir / run_id
+    staging.mkdir(parents=True, exist_ok=False)
 
-    # --- Save merged chunks ---
-    CHUNKS_DIR.mkdir(parents=True, exist_ok=True)
+    print(f"Run {run_id}: {len(targets)} of {len(papers)} papers "
+          f"({'full' if max_papers is None else 'partial'} run), GROBID {'up' if grobid_available else 'DOWN'}")
+    outcomes, chunks = [], {key: [] for key in CHUNK_KEYS.values()}
+    for paper in tqdm(targets, desc="Ingesting"):
+        outcome, paper_chunks = process_paper(paper, paths, grobid_available, skip_download, sleep)
+        outcomes.append(outcome)
+        for key in CHUNK_KEYS.values():
+            chunks[key].extend(paper_chunks[key])
+    # Reconcile: exactly one outcome per target, in target order.
+    assert [o["arxiv_id"] for o in outcomes] == [p["arxiv_id"] for p in targets]
 
-    for name, chunks in [
-        ("abstract", final_abstract),
-        ("parent", final_parent),
-        ("child", final_child)
-    ]:
-        out_file = CHUNKS_DIR / f"chunks_{name}.json"
-        with open(out_file, "w", encoding="utf-8") as f:
-            json.dump(chunks, f, ensure_ascii=False, indent=2)
-        print(f"  Saved {len(chunks)} {name} chunks → {out_file}")
-
-    # --- Extraction method breakdown ---
-    grobid_child_count = sum(
-        1 for c in final_child
-        if c.get("extraction_method") == "grobid"
-    )
-    fallback_child_count = sum(
-        1 for c in final_child
-        if c.get("extraction_method") == "pymupdf_fallback"
-    )
-
-    # --- Final summary ---
-    print("\n" + "=" * 60)
-    print("Pipeline Complete")
-    print("=" * 60)
-    print(f"  Papers processed:    {len(target_ids)}")
-    print(f"  Grobid papers:       {len(successful_grobid_ids)}")
-    print(f"  Fallback papers:     {len(failed_ids)}")
-    print(f"  Abstract chunks:     {len(final_abstract)}")
-    print(f"  Parent chunks:       {len(final_parent)}")
-    print(f"  Child chunks:        {len(final_child)}")
-    print(f"    ↳ Grobid:          {grobid_child_count}")
-    print(f"    ↳ PyMuPDF fallback:{fallback_child_count}")
-    print(f"  Total chunks:        {len(final_abstract) + len(final_parent) + len(final_child)}")
-    print("=" * 60)
-    
-
-    return {
-        "abstract_chunks": final_abstract,
-        "parent_chunks": final_parent,
-        "child_chunks": final_child,
-        "stats": {
-            "total_papers": len(target_ids),
-            "grobid_papers": len(successful_grobid_ids),
-            "fallback_papers": len(failed_ids),
-            "abstract_chunks": len(final_abstract),
-            "parent_chunks": len(final_parent),
-            "child_chunks": len(final_child),
-            "grobid_child_chunks": grobid_child_count,
-            "fallback_child_chunks": fallback_child_count
-        }
+    covered = corpus.coverage_of(chunks["abstract_chunks"], chunks["child_chunks"])
+    report = {
+        "run_id": run_id,
+        "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "run_kind": "full" if max_papers is None else "partial",
+        "max_papers": max_papers,
+        "base_generation": base_generation,   # current when the run began ("v1" if none)
+        "base_error": base_error,
+        "skip_download": skip_download,
+        "metadata_file": paths.metadata_file.name,
+        "metadata_sha256": hashlib.sha256(raw).hexdigest(),
+        "metadata_records": len(papers),
+        "grobid_available": grobid_available,
+        "inputs_complete": all(o["inputs_complete"] for o in outcomes),
+        "targets": [p["arxiv_id"] for p in targets],
+        "summary": {
+            "pdf": dict(Counter(o["pdf"] for o in outcomes)),
+            "extraction": dict(Counter(o["extraction"] or "none" for o in outcomes)),
+            "fallback_reasons": dict(Counter(o["grobid"]["fallback_reason"] for o in outcomes
+                                             if o["grobid"] and o["grobid"]["fallback_reason"])),
+            "papers_with_body": len(covered["body"]),
+            "papers_with_abstract": len(covered["abstract"]),
+            "papers_without_chunks": [o["arxiv_id"] for o in outcomes
+                                      if o["missing"]["body"] and o["missing"]["abstract"]],
+            "inputs_incomplete": [o["arxiv_id"] for o in outcomes if not o["inputs_complete"]],
+            "chunks": {kind: len(chunks[key]) for kind, key in CHUNK_KEYS.items()},
+        },
+        "outcomes": outcomes,
     }
+    for kind, key in CHUNK_KEYS.items():
+        _write_json(staging / corpus.CHUNK_FILES[kind], chunks[key])
+    _write_json(staging / corpus.REPORT_FILE, report)
+
+    # The validator reports the SHA-256 of the exact bytes it inspected (see
+    # corpus.read_candidate). That stamp is kept as returned, never recomputed here:
+    # hashing afterwards would describe bytes the validator never checked.
+    validation = validator(staging)
+    _write_json(staging / corpus.VALIDATION_FILE, validation)
+
+    publication = None
+    if publish:
+        publication = corpus.publish(staging, paths.corpus_dir, paths.v1_chunks_dir, paths.exclusions_file)
+    _print_summary(report, validation, publication, staging)
+    return {"run_id": run_id, "staging_dir": staging, "report": report, "validation": validation,
+            "publication": publication}
+
+
+def _print_summary(report, validation, publication, staging):
+    s = report["summary"]
+    print(f"\nRun {report['run_id']} ({report['run_kind']}), staged in {staging}")
+    print(f"  PDFs:        {s['pdf']}")
+    print(f"  Extraction:  {s['extraction']}")
+    if s["fallback_reasons"]:
+        print(f"  Fallback:    {s['fallback_reasons']}")
+    print(f"  Coverage:    {s['papers_with_body']} with body, {s['papers_with_abstract']} with abstract")
+    if s["papers_without_chunks"]:
+        print(f"  No chunks:   {s['papers_without_chunks']}")
+    if s["inputs_incomplete"]:
+        print(f"  Inputs incomplete for {len(s['inputs_incomplete'])} papers")
+    print(f"  Chunks:      {s['chunks']}")
+    print(f"  Validation:  {'passed' if validation.get('passed') else 'not passed'}")
+    if publication is None:
+        print("  Published:   no (publication not requested)")
+    elif publication.published:
+        print(f"  Published:   yes, generation {publication.generation} (checked against {publication.baseline})")
+    else:
+        print("  Published:   no; the run stays in staging because:")
+        for p in publication.problems:
+            print(f"    - {p}")
+
+
+def preview(paths: IngestPaths | None = None, max_papers: int | None = None) -> dict:
+    """Read-only: what a run would do for each target, judged from the files on disk."""
+    check_max_papers(max_papers)
+    paths = paths or IngestPaths()
+    papers = normalize_records(json.loads(paths.metadata_file.read_bytes().decode("utf-8")))
+    expected = {}
+    for paper in select_targets(papers, max_papers):
+        pid = paper["arxiv_id"]
+        pdf = pdf_path_for(paths.pdf_dir, pid)
+        cached = load_cached(paths.grobid_dir, pid)
+        if not (pdf.exists() and pdf.stat().st_size > 0):
+            if cached is not None and cached.get("extraction_status") == "success":
+                expected[pid] = "reuse the cached GROBID extraction"  # even without the PDF
+            else:
+                expected[pid] = "download the PDF, then extract"
+            continue
+        if cached is None:
+            expected[pid] = "extract with GROBID (not cached)"
+        elif cached.get("extraction_status") == "success":
+            expected[pid] = "reuse the cached GROBID extraction"
+        else:
+            expected[pid] = f"retry GROBID (cached {cached.get('extraction_status')}), else fallback"
+    counts = Counter(expected.values())
+    print(f"Preview: {len(expected)} of {len(papers)} papers")
+    for action, n in counts.most_common():
+        print(f"  {n:4}  {action}")
+    for pid, action in expected.items():
+        if action != "reuse the cached GROBID extraction":
+            print(f"    {pid}: {action}")
+    return {"targets": len(expected), "metadata_records": len(papers), "counts": dict(counts),
+            "papers": expected}
+
+
+def _positive_int(text: str) -> int:
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"must be 1 or more (got {value}); leave it out for a full run")
+    return value
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="PaperPilot ingestion pipeline (plan 1.5).")
+    parser.add_argument("--max-papers", type=_positive_int, default=None, help="development run: first N papers")
+    parser.add_argument("--skip-download", action="store_true", help="use only PDFs already on disk")
+    parser.add_argument("--no-publish", action="store_true", help="stay in staging even if eligible")
+    parser.add_argument("--preview", action="store_true", help="read-only: show what a run would do")
+    args = parser.parse_args(argv)
+    if args.preview:
+        preview(max_papers=args.max_papers)
+        return 0
+    result = run_ingestion(max_papers=args.max_papers, skip_download=args.skip_download,
+                           publish=not args.no_publish)
+    return 0 if (result["publication"] is None or result["publication"].published) else 2
 
 
 if __name__ == "__main__":
-      result = run_full_pipeline(
-        max_papers=None,      # process all 50
-        skip_download=True    # PDFs already downloaded
-    )
+    raise SystemExit(main())

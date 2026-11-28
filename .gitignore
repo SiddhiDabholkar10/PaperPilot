@@ -23,6 +23,8 @@ data/raw/papers_enriched.json
 data/raw/paper_references.json
 data/raw/dedup_report.json
 data/raw/backups/
+data/staging/
+data/corpus/
 data/processed/
 data/chunks/
 data/embeddings/

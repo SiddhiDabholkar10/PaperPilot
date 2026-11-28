@@ -41,14 +41,14 @@ import pickle
 import sqlite3
 import sys
 import tempfile
-import uuid
 import zipfile
 from collections import Counter
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
 from src.config import BASE_DIR, PINECONE_INDEX
+from src.fileutils import LockHeld, exclusive_lock, unique_partial, write_text_atomic
 from src.ingestion.ids import get_parent_id_from_child
 from src.retrieval.retriever_utils import tokenize
 
@@ -93,19 +93,8 @@ def _sha256_member(zf: zipfile.ZipFile, name: str) -> str:
     return h.hexdigest()
 
 
-def _unique_partial(path: Path) -> Path:
-    return path.with_name(f".{path.name}.{os.getpid()}-{uuid.uuid4().hex}.partial")
-
-
-def _write_text_atomic(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = _unique_partial(path)
-    try:
-        tmp.write_text(text, encoding="utf-8")
-        os.replace(tmp, path)
-    finally:
-        if tmp.exists():
-            tmp.unlink()
+_unique_partial = unique_partial        # shared helpers (src/fileutils.py); names kept for the tests
+_write_text_atomic = write_text_atomic
 
 
 class _Report:
@@ -233,31 +222,12 @@ def _version_lock(path: Path):
     Exclusive, non-blocking, OS-level lock reserving one version for one writer.
     The OS releases it when the process exits, even after a crash, so it can't go stale.
     """
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd = os.open(path, os.O_RDWR | os.O_CREAT)
-    locked = False
-    try:
+    with ExitStack() as stack:
         try:
-            if os.name == "nt":
-                import msvcrt
-                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
-            else:
-                import fcntl
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            locked = True
-        except OSError:
+            stack.enter_context(exclusive_lock(path))
+        except LockHeld:
             raise ArtifactError(f"Another snapshot of this version is in progress (lock: {path.name}).") from None
         yield
-    finally:
-        if locked:
-            if os.name == "nt":
-                import msvcrt
-                os.lseek(fd, 0, os.SEEK_SET)
-                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
-            else:
-                import fcntl
-                fcntl.flock(fd, fcntl.LOCK_UN)
-        os.close(fd)
 
 
 def _adopt_unpinned(bundle: Path, version: str, files: dict):
