@@ -432,6 +432,32 @@ Goal: the best possible evidence for each query, **measured with [retrieval_eval
 - **Status:** year and citation count are already stored in Pinecone but never used.
 - **Idea:** support "papers since 2023" or "highly cited" filters for aggregation questions.
 
+#### 3.8 🟢 Chunking experiments (could try, optional)
+Ideas only, none committed to. Try them only after the Phase 1 chunker fix is done and measured.
+
+**Rules:**
+- one change at a time;
+- each measured with the retrieval eval (recall@10 on both gold sets) against the v2 baseline;
+- keep only what clearly helps.
+
+Each one means re-embedding the chunks on the local GPU. That costs time, not LLM credits.
+
+**Free (GPU only), roughly in suggested order:**
+1. **Context headers:** start every chunk with `Title: … | Section: …` before indexing, so small chunks keep their context for both dense search and BM25.
+2. **Tables, equations and captions:** treat them as their own chunk types (GROBID already finds them), or filter junk sections like the 64,700-char "Verbatim Extracted Text".
+3. **Auto-merging:** when several retrieved children share a parent, use the parent once instead.
+4. **Sentence-window:** index single sentences and return the surrounding sentences on a match.
+5. **Semantic chunking:** cut where neighbouring sentences stop being similar in meaning.
+6. **Size sweeps:** e.g. parents of 1,000 / 1,500 / 2,000 chars, children of 300 / 400 / 500.
+
+**Needs a different embedding model:**
+- **Late chunking:** embed long stretches with a long-context model, then split into chunk vectors. BGE-large reads only 512 tokens, so this means a new model, a full re-embed and a new Pinecone index.
+
+**Needs an LLM over the whole corpus** (estimated $7–20 for about 45k chunks, from the measured per-call costs, so over the current budget unless tried on a small slice):
+- **Contextual retrieval:** an LLM writes 1–2 sentences of context per chunk (option 1 gets much of this for free).
+- **Propositions:** an LLM rewrites text into small, self-contained facts.
+- **RAPTOR-style summary tree:** cluster chunks and summarize them level by level; aimed at cross-paper aggregation questions.
+
 **Checkpoint 3:** v2 retrieval recall@10 is at least the v1 value on both gold sets. Every kept change is backed by a measured gain.
 
 ---
