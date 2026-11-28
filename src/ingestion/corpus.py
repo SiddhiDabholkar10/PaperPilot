@@ -3,7 +3,8 @@ The v2 corpus: staging, published generations, the CURRENT pointer, coverage and
 approved exclusions (plan item 1.5).
 
 Layout:
-    data/staging/<run_id>/        every run builds here: chunk files + reports
+    data/staging/<run_id>/        every run builds here: chunk files, the source-section record
+                                  (plan 1.6) and the reports
     data/corpus/<generation>/     a published generation (a staging folder moved in whole)
     data/corpus/CURRENT           the name of the current generation
     data/corpus/.publish.lock     one lock shared by every writer of CURRENT
@@ -41,13 +42,14 @@ from src.fileutils import LockHeld, exclusive_lock, write_text_atomic
 from src.ingestion.ids import clean_id
 
 CHUNK_FILES = {"abstract": "chunks_abstract.json", "parent": "chunks_parent.json", "child": "chunks_child.json"}
+SOURCE_FILE = "source_sections.json"   # every section each paper's extraction found (plan 1.6)
 REPORT_FILE = "ingestion_report.json"
 VALIDATION_FILE = "validation_report.json"
 GENERATION_FILE = "generation.json"
 POINTER_NAME = "CURRENT"
 LOCK_NAME = ".publish.lock"
 V1 = "v1"  # the name used for the frozen v1 files when no generation has been published
-VALIDATED_FILES = [*CHUNK_FILES.values(), REPORT_FILE]   # what a validation result is bound to
+VALIDATED_FILES = [*CHUNK_FILES.values(), SOURCE_FILE, REPORT_FILE]   # what a validation result is bound to
 PUBLISHED_FILES = [*VALIDATED_FILES, VALIDATION_FILE]
 COVERAGE_KINDS = ("body", "abstract")
 EXCLUSION_SCOPES = ("missing", "loss")
@@ -100,6 +102,11 @@ class CorpusFiles:
     @property
     def report(self) -> Path | None:
         return self.root / REPORT_FILE if self.generation else None
+
+    @property
+    def source(self) -> Path | None:
+        """The source-section record (v1 has none)."""
+        return self.root / SOURCE_FILE if self.generation else None
 
 
 def check_generation(root: Path, verify_hashes: bool = False) -> dict:

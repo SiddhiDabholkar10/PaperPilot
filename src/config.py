@@ -65,9 +65,13 @@ YEAR_BANDS = [
 SEED_YEAR_BAND = "foundational"
 
 # Parent chunks give the synthesizer context; child chunks are matched at retrieval time.
-PARENT_CHUNK_SIZE = 1500  # chars
-CHILD_CHUNK_SIZE = 400    # chars
-CHUNK_OVERLAP = 50        # chars
+# Targets and limits from plan 1.6 (src/ingestion/chunker.py builds, validator.py enforces).
+PARENT_CHUNK_SIZE = 1500  # chars: target parent size
+CHILD_CHUNK_SIZE = 400    # chars: target new text per child
+CHUNK_OVERLAP = 50        # chars: the most a child repeats from the previous child (counts toward its size)
+PARENT_MAX_CHARS = 2000   # hard maximum per parent
+CHILD_MAX_CHARS = 600     # hard maximum per child
+CHILD_P90_MAX_CHARS = 500  # the 90th percentile of child sizes across the whole corpus
 
 # --- Enrichment ----------------------------------------------------------------
 SEMANTIC_SCHOLAR_API_KEY = os.getenv("SEMANTIC_SCHOLAR_API_KEY", "")

@@ -1,270 +1,191 @@
+"""
+PyMuPDF fallback extraction, for papers GROBID can't read (plan items 1.4-1.6).
+
+It only extracts: PDF text -> sections, in the same shape as a GROBID extraction. The
+shared chunker (src/ingestion/chunker.py) turns that into chunks and the source-section
+record, exactly as for GROBID.
+
+What changed from v1 (plan 1.6): the extraction no longer deletes text before the chunker
+and the source-section record see it.
+- v1 removed every line with 40% or fewer letters and every line holding only a number.
+  That dropped equations, numeric table rows and equation numbers along with page numbers
+  (536 and 319 lines in the two real fallback papers). Both rules are gone.
+- v1 joined a word broken by a hyphen at a line end ("inher-\\nent" -> "inherent"), which
+  also fused real compounds ("real-\\nworld" -> "realworld", "7B-\\nBase" -> "7BBase"). Now
+  only the line break goes and the hyphen stays: nothing is deleted.
+- A heading must be the whole line (optional numbering + a known heading). v1 matched the
+  start of any line, so sentences such as "model with the same tokenizer as the policy"
+  became headings and their text was lost (7 lines in the two real fallback papers), and
+  "References to prior work" was skipped as a reference list.
+- A reference list is skipped only where its extent is clear (split_reference_lists). The
+  heading detector finds where a bibliography starts but often misses what follows it
+  (supplementary material, appendix headings split over two lines). In both real fallback
+  papers the "References" section ran on into the paper's own results (Figure S3 of
+  2605.22748; Figure 11 and Table 4 of 2502.01456). Now the section is cut after the last
+  recognisable entry, and everything after it is a separate, retained section. With too
+  little evidence, nothing is skipped. Every other section is kept, including appendices and
+  acknowledgements; v1 also dropped those, and any section under 150 chars.
+"""
 import re
-import json
-import fitz  # PyMuPDF
 from pathlib import Path
-from src.config import PDF_DIR, METADATA_FILE, PARENT_CHUNK_SIZE, CHILD_CHUNK_SIZE, CHUNK_OVERLAP
-from src.ingestion.ids import (
-    filename_to_id, make_abstract_id, make_parent_id, make_child_id, require_clean_id,
-)
+
+import fitz  # PyMuPDF
+
+from src.config import METADATA_FILE, PDF_DIR
+from src.ingestion.chunker import MIN_REFERENCE_ENTRIES, REFERENCE_LIST, chunk_paper, empty_record, normalize
+from src.ingestion.ids import filename_to_id, require_clean_id
 from src.ingestion.metadata import load_metadata
 
-# Section header patterns common in ML papers
-SECTION_PATTERN = re.compile(
-    r'^(\d+\.?\d*\.?\s+)?'  # optional numbering like "1." or "1.1"
-    r'(Abstract|Introduction|Related Work|Background|'
-    r'Preliminaries|Problem Formulation|'
-    r'Method|Methods|Methodology|Approach|Model|Framework|'
-    r'Experiment|Experiments|Experimental Setup|Evaluation|'
-    r'Results|Analysis|Discussion|'
-    r'Conclusion|Conclusions|Future Work|'
-    r'References|Appendix|Acknowledgment|Acknowledgements)'
-    r'(\s|$)',
-    re.IGNORECASE
-)
+METHOD = "pymupdf_fallback"
 
-SKIP_SECTIONS = {
-    "references", "acknowledgment", "acknowledgements",
-    "appendix", "funding"
-}
+# A heading line: optional numbering ("1", "1.", "3.2") and one of the common section names.
+SECTION_PATTERN = re.compile(
+    r"^(?:(\d+(?:\.\d+)*)\.?\s+)?"
+    r"(Abstract|Introduction|Related Work|Background|"
+    r"Preliminaries|Problem Formulation|"
+    r"Method|Methods|Methodology|Approach|Model|Framework|"
+    r"Experiment|Experiments|Experimental Setup|Evaluation|"
+    r"Results|Analysis|Discussion|"
+    r"Conclusion|Conclusions|Future Work|"
+    r"References|Bibliography|Appendix|Acknowledgments?|Acknowledgements?)"
+    r"\s*$",
+    re.IGNORECASE,
+)
+_HYPHEN_AT_LINE_END = re.compile(r"-[ \t]*\n[ \t]*(?=\w)")
+_PARAGRAPH_BREAK = re.compile(r"\n[ \t\r\f\v]*\n")
+
+# Where a reference list ends (reference_list_extent). An entry ends on a line holding a
+# year and ending with "."; the list is a run of such entries starting at the heading.
+_YEAR = re.compile(r"\b(?:19|20)\d\d[a-z]?\b")
+# The longest real entry has 30 lines without a year (2502.01456 cites DeepSeek-R1, with
+# about 200 authors, across a page break). After this many year-less lines the list is over.
+MAX_YEARLESS_LINES = 40
+# Lines that start the paper's own material, never a reference entry.
+_NOT_A_REFERENCE = re.compile(r"^(?:(?:figure|fig\.|table|algorithm)\s*s?\d|suppl|appendix)", re.IGNORECASE)
+_CAPS_HEADING = re.compile(r"^[A-Z][A-Z&\-]+(?: [A-Z][A-Z&\-]+)+$")   # "ADDITIONAL RESULTS"
+_CAPS_LINE = re.compile(r"^[A-Z][A-Z&\-]{2,}(?: [A-Z][A-Z&\-]*)*$")   # "LIMITATIONS"
+_APPENDIX_LABEL = re.compile(r"^[A-Z](?:\.\d+)*$")                    # "A" or "B.1" on its own line
 
 
 def clean_text(text: str) -> str:
-    """Clean raw PDF text."""
-    # Fix hyphenation at line breaks
-    text = re.sub(r'(\w)-\n(\w)', r'\1\2', text)
-    # Collapse multiple newlines
-    text = re.sub(r'\n{3,}', '\n\n', text)
-    # Remove lone numbers (page numbers)
-    text = re.sub(r'^\s*\d+\s*$', '', text, flags=re.MULTILINE)
-    # Normalize spaces
-    text = re.sub(r'[ \t]+', ' ', text)
-    # Remove lines that are mostly non-alphabetic (equations, tables)
-    lines = text.split('\n')
-    clean_lines = []
-    for line in lines:
-        stripped = line.strip()
-        if not stripped:
-            clean_lines.append('')
-            continue
-        alpha_chars = sum(c.isalpha() for c in stripped)
-        # Keep line if >40% alphabetic or very short (headings)
-        if len(stripped) == 0 or alpha_chars / len(stripped) > 0.40:
-            clean_lines.append(line)
-    return '\n'.join(clean_lines).strip()
+    """The only repair: a hyphen at a line end keeps its hyphen and loses the line break."""
+    return _HYPHEN_AT_LINE_END.sub("-", text)
 
 
 def detect_sections(full_text: str) -> list[dict]:
     """
-    Detect sections from raw text using regex.
-    Returns list of dicts with heading and text.
+    Split the text at heading lines. Text before the first heading is the "HEADER" section.
+    Every section found is returned, even one with no text (the record lists it as empty).
     """
-    lines = full_text.split('\n')
-    sections = []
-    current_heading = "HEADER"
-    current_lines = []
+    sections, heading, number, lines = [], "HEADER", "", []
 
-    for line in lines:
-        stripped = line.strip()
-        if SECTION_PATTERN.match(stripped) and len(stripped) < 80:
-            # Save previous section
-            section_text = '\n'.join(current_lines).strip()
-            if section_text:
-                sections.append({
-                    "heading": current_heading,
-                    "text": section_text
-                })
-            current_heading = stripped
-            current_lines = []
+    def close():
+        text = "\n".join(lines).strip()
+        if text or heading != "HEADER":
+            paragraphs = [p.strip() for p in _PARAGRAPH_BREAK.split(text) if p.strip()]
+            sections.append({"heading": heading, "section_num": number, "text": text,
+                             "paragraphs": paragraphs})
+
+    for line in full_text.split("\n"):
+        m = SECTION_PATTERN.match(line.strip())
+        if m:
+            close()
+            heading, number, lines = m.group(2), m.group(1) or "", []
         else:
-            current_lines.append(line)
-
-    # Save last section
-    if current_lines:
-        section_text = '\n'.join(current_lines).strip()
-        if section_text:
-            sections.append({
-                "heading": current_heading,
-                "text": section_text
-            })
-
+            lines.append(line)
+    close()
     return sections
 
 
-def make_chunks(text: str, chunk_size: int) -> list[str]:
-    """Split text into chunks of approximately chunk_size chars."""
-    paragraphs = [p.strip() for p in text.split('\n\n') if p.strip()]
-    chunks = []
-    current = []
-    current_size = 0
-
-    for para in paragraphs:
-        if current_size + len(para) > chunk_size and current:
-            chunks.append('\n\n'.join(current))
-            last = current[-1]
-            current = [last, para] if len(last) <= CHUNK_OVERLAP * 3 else [para]
-            current_size = sum(len(p) for p in current)
-        else:
-            current.append(para)
-            current_size += len(para)
-
-    if current:
-        chunks.append('\n\n'.join(current))
-
-    return [c for c in chunks if len(c) > 100]
-
-
-def extract_and_chunk(
-    pdf_path: Path,
-    metadata: dict,
-    arxiv_id: str
-) -> dict:
+def reference_list_extent(lines: list[str]) -> tuple[int | None, int]:
     """
-    Full PyMuPDF fallback pipeline for a single paper.
-    Produces same chunk structure as Grobid chunker.
-
-    The caller passes the clean paper ID; it is never rebuilt from pdf_path (plan 1.3).
+    (index of the reference list's last line, entries found) for the lines under a
+    reference-list heading. The list runs from the heading through the last entry before
+    the first line that starts other material, or before MAX_YEARLESS_LINES lines without
+    a year. Fewer than MIN_REFERENCE_ENTRIES entries is too little evidence: (None, entries).
     """
-    arxiv_id = require_clean_id(arxiv_id)  # same ID for chunk fields and chunk IDs
+    last_year, end, entries = None, None, 0
+    for k, line in enumerate(lines):
+        s = line.strip()
+        if k - (last_year if last_year is not None else 0) > MAX_YEARLESS_LINES:
+            break
+        following = lines[k + 1].strip() if k + 1 < len(lines) else ""
+        if (_NOT_A_REFERENCE.match(s) or _CAPS_HEADING.match(s)
+                or (_APPENDIX_LABEL.match(s) and _CAPS_LINE.match(following))):
+            break
+        if _YEAR.search(s):
+            last_year = k
+            if s.endswith("."):
+                end, entries = k, entries + 1
+    return (end, entries) if entries >= MIN_REFERENCE_ENTRIES else (None, entries)
 
-    base_meta = {
-        "arxiv_id": arxiv_id,
-        "title": metadata.get("title", ""),
-        "authors": metadata.get("authors", []),
-        "published": metadata.get("published", ""),
-        "year": metadata.get("published", "")[:4],
-        "categories": metadata.get("categories", []),
-        "primary_category": metadata.get("primary_category", ""),
-        "extraction_method": "pymupdf_fallback"
-    }
 
-    abstract_chunks = []
-    parent_chunks = []
-    child_chunks = []
+def _section(heading: str, number: str, text: str, **extra) -> dict:
+    paragraphs = [p.strip() for p in _PARAGRAPH_BREAK.split(text) if p.strip()]
+    return {"heading": heading, "section_num": number, "text": text, "paragraphs": paragraphs, **extra}
 
-    # --- Extract raw text ---
+
+def split_reference_lists(sections: list[dict]) -> list[dict]:
+    """
+    Cut each reference-list section where the list ends. The list keeps the heading and
+    records its evidence ("reference_entries"); the text after it becomes a separate section
+    with no heading, which is retained. Without enough evidence the section stays whole and
+    is retained too (chunker.policy_status skips only with the evidence).
+    """
+    out = []
+    for s in sections:
+        if not REFERENCE_LIST.match(normalize(s["heading"])) or not s["text"]:
+            out.append(s)
+            continue
+        lines = s["text"].split("\n")
+        end, entries = reference_list_extent(lines)
+        if end is None:
+            out.append({**s, "reference_entries": entries})
+            continue
+        out.append(_section(s["heading"], s["section_num"], "\n".join(lines[:end + 1]).strip(),
+                            reference_entries=entries))
+        rest = "\n".join(lines[end + 1:]).strip()
+        if rest:
+            out.append(_section("", "", rest))
+    return out
+
+
+def extract_sections(pdf_path: Path, arxiv_id: str) -> dict:
+    """One PDF -> an extraction in the GROBID shape (no abstract: the chunker uses the metadata's)."""
+    arxiv_id = require_clean_id(arxiv_id)
     try:
         doc = fitz.open(pdf_path)
-        pages_text = []
-        for page in doc:
-            pages_text.append(page.get_text("text"))
+        pages_text = [page.get_text("text") for page in doc]
         doc.close()
-        full_text = clean_text('\n'.join(pages_text))
     except Exception as e:
-        return {
-            "arxiv_id": arxiv_id,
-            "status": f"extraction_failed: {e}",
-            "abstract_chunks": [],
-            "parent_chunks": [],
-            "child_chunks": []
-        }
+        return {"arxiv_id": arxiv_id, "extraction_method": METHOD, "extraction_status": f"extraction_failed: {e}",
+                "abstract": "", "sections": []}
+    return {"arxiv_id": arxiv_id, "extraction_method": METHOD, "extraction_status": "success", "abstract": "",
+            "sections": split_reference_lists(detect_sections(clean_text("\n".join(pages_text))))}
 
-    # --- Abstract from metadata (always clean) ---
-    abstract_text = metadata.get("abstract", "")
-    if abstract_text:
-        abstract_chunks.append({
-            **base_meta,
-            "chunk_id": make_abstract_id(arxiv_id),
-            "chunk_type": "abstract",
-            "section": "ABSTRACT",
-            "section_heading": "Abstract",
-            "text": abstract_text,
-            "parent_chunk_id": None,
-            "char_count": len(abstract_text)
-        })
 
-    # --- Detect sections ---
-    sections = detect_sections(full_text)
-
-    parent_idx = 0
-    child_idx = 0
-
-    for section in sections:
-        heading = section["heading"].strip()
-        heading_lower = heading.lower()
-
-        # Skip non-content sections
-        if any(skip in heading_lower for skip in SKIP_SECTIONS):
-            continue
-
-        section_text = section["text"].strip()
-        if len(section_text) < 150:
-            continue
-
-        # Normalize section label
-        section_label = re.sub(
-            r'^\d+\.?\d*\.?\s*', '', heading
-        ).upper() or "BODY"
-
-        # --- Parent chunks ---
-        parent_texts = make_chunks(section_text, PARENT_CHUNK_SIZE)
-
-        for parent_text in parent_texts:
-            parent_chunk_id = make_parent_id(arxiv_id, parent_idx)
-
-            parent_chunks.append({
-                **base_meta,
-                "chunk_id": parent_chunk_id,
-                "chunk_type": "parent",
-                "section": section_label,
-                "section_heading": heading,
-                "text": parent_text,
-                "parent_chunk_id": None,
-                "char_count": len(parent_text)
-            })
-
-            # --- Child chunks ---
-            child_texts = make_chunks(parent_text, CHILD_CHUNK_SIZE)
-
-            for child_text in child_texts:
-                child_chunks.append({
-                    **base_meta,
-                    "chunk_id": make_child_id(parent_chunk_id, child_idx),
-                    "chunk_type": "child",
-                    "section": section_label,
-                    "section_heading": heading,
-                    "text": child_text,
-                    "parent_chunk_id": parent_chunk_id,
-                    "char_count": len(child_text)
-                })
-                child_idx += 1
-
-            parent_idx += 1
-
-    return {
-        "arxiv_id": arxiv_id,
-        "status": "success",
-        "abstract_chunks": abstract_chunks,
-        "parent_chunks": parent_chunks,
-        "child_chunks": child_chunks,
-        "stats": {
-            "sections_detected": len(sections),
-            "parent_chunks": len(parent_chunks),
-            "child_chunks": len(child_chunks)
-        }
-    }
+def extract_and_chunk(pdf_path: Path, metadata: dict, arxiv_id: str) -> dict:
+    """
+    The fallback for one paper: extract, then chunk with the shared chunker. The caller
+    passes the clean paper ID; it is never rebuilt from pdf_path (plan 1.3).
+    """
+    extraction = extract_sections(pdf_path, arxiv_id)
+    if extraction["extraction_status"] != "success":
+        return {"arxiv_id": extraction["arxiv_id"], "status": extraction["extraction_status"],
+                "abstract_chunks": [], "parent_chunks": [], "child_chunks": [],
+                "source": empty_record(extraction["arxiv_id"], METHOD)}
+    return {**chunk_paper(extraction, metadata), "status": "success"}
 
 
 if __name__ == "__main__":
-    # Test on one paper directly
+    # Try the fallback on the first PDF (prints only; writes nothing).
     metadata_map = {p["arxiv_id"]: p for p in load_metadata(METADATA_FILE)}
-
-    # Pick the first available PDF
     pdf_files = sorted(PDF_DIR.glob("*.pdf"))
     if pdf_files:
         test_pdf = pdf_files[0]
         arxiv_id = filename_to_id(test_pdf.stem)
-        metadata = metadata_map.get(arxiv_id, {})
-
-        result = extract_and_chunk(test_pdf, metadata, arxiv_id)
-
+        result = extract_and_chunk(test_pdf, metadata_map.get(arxiv_id, {}), arxiv_id)
         print(f"Status: {result['status']}")
-        print(f"Stats: {result['stats']}")
-        print(f"\nSections detected: {result['stats']['sections_detected']}")
-        print(f"Parent chunks: {result['stats']['parent_chunks']}")
-        print(f"Child chunks: {result['stats']['child_chunks']}")
-
-        if result["child_chunks"]:
-            sample = result["child_chunks"][5]
-            print(f"\nSample child chunk:")
-            print(f"  Section: {sample['section_heading']}")
-            print(f"  Text: {sample['text'][:300]}")
+        for s in result["source"]["sections"]:
+            print(f"  [{s['index']:2}] {s['heading'][:40]!r:44} {s['chars']:6} {s['status']} {s['reason'] or ''}")
+        print(f"Parents: {len(result['parent_chunks'])}, children: {len(result['child_chunks'])}")

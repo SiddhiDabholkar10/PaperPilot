@@ -5,14 +5,16 @@ The ingestion pipeline (plan item 1.5).
    N for a development run), chosen before anything is downloaded. Every step works from it.
 2. Each target paper: PDF (cached or downloaded) -> GROBID (cache and retry policy, 1.4)
    -> chunks, or the PyMuPDF fallback when GROBID fails on it -> one recorded outcome.
-3. Everything is written to data/staging/<run_id>/: the chunk files, in target order, and
-   ingestion_report.json with one outcome per target.
-4. The run is validated, then offered for publication (src/ingestion/corpus.py). Only a
-   full run with complete inputs that passes validation and keeps all existing coverage
-   (or has approved exclusions) is published. Anything else stays in staging.
+3. Everything is written to data/staging/<run_id>/: the chunk files, in target order, the
+   source-section record (source_sections.json: every section each paper's extraction
+   found, retained or skipped with a reason, plan 1.6) and ingestion_report.json with one
+   outcome per target.
+4. The run is validated (src/ingestion/validator.py, plan 1.8), then offered for
+   publication (src/ingestion/corpus.py). Only a full run with complete inputs that passes
+   validation and keeps all existing coverage (or has approved exclusions) is published.
+   Anything else stays in staging.
 
-Until the Stage C validator (plan 1.8) exists, validation never passes, so real runs stay
-in staging. Tests pass their own validator.
+Both extraction paths use the shared chunker (src/ingestion/chunker.py).
 
 Run from the repo root:
     python -m src.ingestion.pipeline --preview          # read-only: what a run would do
@@ -35,11 +37,12 @@ from src.config import (
     CHUNKS_DIR, CORPUS_DIR, CORPUS_EXCLUSIONS_FILE, GROBID_DIR, METADATA_FILE, PDF_DIR, STAGING_DIR,
 )
 from src.ingestion import corpus
-from src.ingestion.grobid_chunker import chunk_paper
+from src.ingestion.chunker import chunk_paper, empty_record
 from src.ingestion.grobid_extractor import GrobidOutcome, check_grobid_alive, extract_with_grobid, load_cached
 from src.ingestion.metadata import normalize_records
 from src.ingestion.pdf_downloader import DELAY_SECONDS as DOWNLOAD_DELAY, download_pdf, pdf_path_for
 from src.ingestion.pymupdf_fallback import extract_and_chunk
+from src.ingestion.validator import validate_candidate
 
 GROBID_DELAY = 1.0  # seconds after each fresh GROBID request, to be gentle with the server
 CHUNK_KEYS = {"abstract": "abstract_chunks", "parent": "parent_chunks", "child": "child_chunks"}
@@ -74,12 +77,6 @@ def new_run_id(now: datetime | None = None) -> str:
     return f"{now.strftime('%Y%m%dT%H%M%SZ')}-{uuid.uuid4().hex[:6]}"
 
 
-def stage_c_validator_missing(staging_dir: Path) -> dict:
-    """Stand-in until plan 1.8: never passes, so no real run is published before Stage C."""
-    return {"validator": "none", "passed": False, "validated_files": {},
-            "problems": ["the Stage C validator (plan 1.8) isn't implemented yet, so this run stays in staging"]}
-
-
 # Why a PDF isn't available -> the recorded reason, and whether that's a confirmed answer
 # about the paper (True) or just a gap in this run's inputs (False).
 PDF_PROBLEMS = {
@@ -91,12 +88,12 @@ PDF_PROBLEMS = {
 
 def process_paper(paper: dict, paths: IngestPaths, grobid_available: bool, skip_download: bool,
                   sleep) -> tuple[dict, dict]:
-    """One target paper -> (its outcome, its chunks)."""
+    """One target paper -> (its outcome, its chunks and source-section record)."""
     pid = paper["arxiv_id"]
     outcome = {"arxiv_id": pid, "pdf": None, "pdf_error": None, "grobid": None, "extraction": None,
                "fallback_error": None, "inputs_complete": True, "body_chunks": 0, "parent_chunks": 0,
-               "abstract_source": None, "missing": {"body": None, "abstract": None}}
-    nothing = {key: [] for key in CHUNK_KEYS.values()}
+               "abstract_source": None, "sections": None, "missing": {"body": None, "abstract": None}}
+    nothing = {**{key: [] for key in CHUNK_KEYS.values()}, "source": empty_record(pid)}
 
     pdf_path = pdf_path_for(paths.pdf_dir, pid)
     if skip_download:
@@ -125,22 +122,25 @@ def process_paper(paper: dict, paths: IngestPaths, grobid_available: bool, skip_
     outcome["grobid"] = g.to_report()
     outcome["inputs_complete"] = g.inputs_complete
     if g.result is not None:
-        chunks, outcome["extraction"], abstract_source = chunk_paper(g.result, paper), g.source, "grobid"
+        chunks, outcome["extraction"] = chunk_paper(g.result, paper), g.source
     else:
         chunks = extract_and_chunk(pdf_path, paper, pid)
-        outcome["extraction"], abstract_source = "pymupdf_fallback", "metadata"
+        outcome["extraction"] = "pymupdf_fallback"
         if chunks["status"] != "success":
             outcome["fallback_error"] = chunks["status"]
             outcome["missing"] = {"body": "fallback_failed", "abstract": "fallback_failed"}
-            return outcome, nothing
+            return outcome, {**nothing, "source": chunks["source"]}
 
+    record = chunks["source"]
     outcome["body_chunks"] = len(chunks["child_chunks"])
     outcome["parent_chunks"] = len(chunks["parent_chunks"])
     has_abstract = bool(chunks["abstract_chunks"])
-    outcome["abstract_source"] = abstract_source if has_abstract else None
+    # GROBID's abstract, or the metadata abstract when GROBID's is empty (plan 1.6)
+    outcome["abstract_source"] = record["abstract"]["source"] if has_abstract and record["abstract"] else None
+    outcome["sections"] = dict(Counter(s["status"] for s in record["sections"]))
     outcome["missing"] = {"body": None if outcome["body_chunks"] else "no_body_chunks",
                           "abstract": None if has_abstract else "no_abstract"}
-    return outcome, {key: chunks[key] for key in CHUNK_KEYS.values()}
+    return outcome, {**{key: chunks[key] for key in CHUNK_KEYS.values()}, "source": record}
 
 
 def _write_json(path: Path, data) -> None:
@@ -155,7 +155,7 @@ def run_ingestion(max_papers: int | None = None, skip_download: bool = False, pu
     check_max_papers(max_papers)  # before any service check or download
     paths = paths or IngestPaths()
     sleep = sleep or time.sleep
-    validator = validator or stage_c_validator_missing
+    validator = validator or validate_candidate
     # The generation this run is built on. It may publish only if that is still the
     # current one when it publishes, so an older run can never replace newer content.
     base_generation, base_error = corpus.current_generation_name(paths.corpus_dir, paths.v1_chunks_dir)
@@ -171,10 +171,11 @@ def run_ingestion(max_papers: int | None = None, skip_download: bool = False, pu
 
     print(f"Run {run_id}: {len(targets)} of {len(papers)} papers "
           f"({'full' if max_papers is None else 'partial'} run), GROBID {'up' if grobid_available else 'DOWN'}")
-    outcomes, chunks = [], {key: [] for key in CHUNK_KEYS.values()}
+    outcomes, chunks, sources = [], {key: [] for key in CHUNK_KEYS.values()}, []
     for paper in tqdm(targets, desc="Ingesting"):
         outcome, paper_chunks = process_paper(paper, paths, grobid_available, skip_download, sleep)
         outcomes.append(outcome)
+        sources.append(paper_chunks["source"])
         for key in CHUNK_KEYS.values():
             chunks[key].extend(paper_chunks[key])
     # Reconcile: exactly one outcome per target, in target order.
@@ -205,12 +206,18 @@ def run_ingestion(max_papers: int | None = None, skip_download: bool = False, pu
             "papers_without_chunks": [o["arxiv_id"] for o in outcomes
                                       if o["missing"]["body"] and o["missing"]["abstract"]],
             "inputs_incomplete": [o["arxiv_id"] for o in outcomes if not o["inputs_complete"]],
+            "abstract_sources": dict(Counter(o["abstract_source"] for o in outcomes if o["abstract_source"])),
+            "sections": dict(Counter(s["status"] for r in sources for s in r["sections"])),
+            "skipped_sections": [{"arxiv_id": r["arxiv_id"], "index": s["index"], "heading": s["heading"],
+                                  "reason": s["reason"], "chars": s["chars"]}
+                                 for r in sources for s in r["sections"] if s["status"] == "skipped"],
             "chunks": {kind: len(chunks[key]) for kind, key in CHUNK_KEYS.items()},
         },
         "outcomes": outcomes,
     }
     for kind, key in CHUNK_KEYS.items():
         _write_json(staging / corpus.CHUNK_FILES[kind], chunks[key])
+    _write_json(staging / corpus.SOURCE_FILE, sources)
     _write_json(staging / corpus.REPORT_FILE, report)
 
     # The validator reports the SHA-256 of the exact bytes it inspected (see

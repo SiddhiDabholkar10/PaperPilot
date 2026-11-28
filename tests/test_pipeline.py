@@ -145,18 +145,38 @@ def test_a_run_writes_only_to_its_staging_folder(paths, services):
     assert {p.name: p.read_bytes() for p in paths.v1_chunks_dir.iterdir()} == v1_before
     assert not paths.corpus_dir.exists()
     assert sorted(p.name for p in result["staging_dir"].iterdir()) == sorted(
-        [*corpus.CHUNK_FILES.values(), corpus.REPORT_FILE, corpus.VALIDATION_FILE])
+        [*corpus.CHUNK_FILES.values(), corpus.SOURCE_FILE, corpus.REPORT_FILE, corpus.VALIDATION_FILE])
 
 
-def test_without_the_stage_c_validator_a_full_run_stays_staged(paths, services):
-    """Until plan 1.8 exists, the default validator never passes: real runs can't publish."""
+def test_the_real_validator_is_the_default_and_a_valid_full_run_publishes(paths, services):
+    """Stage C: the stand-in that never passed is gone; the plan 1.8 validator decides."""
     write_metadata(paths, [record("2401.00001")])
 
     result = pipeline.run_ingestion(paths=paths, sleep=lambda s: None, grobid_available=True)
 
+    assert result["validation"]["validator"] == "stage_c_v1" and result["validation"]["passed"]
+    assert result["publication"].published
+    files = corpus.resolve_corpus(paths.corpus_dir, paths.v1_chunks_dir)
+    # the stamp covers the source-section record too, byte for byte
+    assert result["validation"]["validated_files"] == corpus.file_hashes(files.root)
+    assert corpus.SOURCE_FILE in result["validation"]["validated_files"]
+
+
+def test_a_full_run_that_fails_the_real_validator_stays_staged(paths, services, monkeypatch):
+    write_metadata(paths, [record("2401.00001")])
+    real = pipeline.chunk_paper
+
+    def lose_a_child(paper, meta):  # a chunker bug: one child goes missing
+        r = real(paper, meta)
+        return {**r, "child_chunks": r["child_chunks"][1:]}
+    monkeypatch.setattr(pipeline, "chunk_paper", lose_a_child)
+
+    result = pipeline.run_ingestion(paths=paths, sleep=lambda s: None, grobid_available=True)
+
     assert result["report"]["run_kind"] == "full" and result["report"]["inputs_complete"]
+    assert not result["validation"]["passed"] and result["validation"]["critical"]["parent_not_covered"] == 1
     assert not result["publication"].published
-    assert any("Stage C validator" in p for p in result["publication"].problems)
+    assert any(p.startswith("validation did not pass: parent_not_covered") for p in result["publication"].problems)
     assert not (paths.corpus_dir / corpus.POINTER_NAME).exists()
     assert result["staging_dir"].exists()
 

@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from src.ingestion import grobid_chunker as gc
+from src.ingestion import chunker as gc
 from src.ingestion import grobid_extractor as ge
 from src.ingestion import pymupdf_fallback as pf
 from tests.pipeline_fixtures import FakeServices, PDF_BYTES, make_paths, record, run, staged, write_metadata

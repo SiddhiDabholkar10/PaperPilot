@@ -10,7 +10,7 @@ import requests
 
 from src import fileutils
 from src.ingestion import grobid_extractor as ge
-from src.ingestion.grobid_chunker import chunk_paper
+from src.ingestion.chunker import chunk_paper
 from src.ingestion.pymupdf_fallback import extract_and_chunk
 from tests.pipeline_fixtures import TEI, _tiny_pdf
 

@@ -14,7 +14,99 @@ The record of **what changed in v2, why, and how we know it worked**. The plan (
 
 ## Phase 1: Ingestion (in progress)
 
-**Status:** 2026-11-28. **Stage A (1.1–1.3): ✅ done and signed off** after two review rounds (5 of 5, then 3 of 3 findings confirmed and fixed). **Stage B (1.4–1.5): ✅ done and signed off** after two review rounds (5 of 5, then 1 of 1 findings confirmed and fixed). The reviewer approved the two revised exclusions. Stages C–D not started.
+**Status:** 2026-11-28. **Stage A (1.1–1.3): ✅ done and signed off** after two review rounds (5 of 5, then 3 of 3 findings confirmed and fixed). **Stage B (1.4–1.5): ✅ done and signed off** after two review rounds (5 of 5, then 1 of 1 findings confirmed and fixed). The reviewer approved the two revised exclusions. **Stage C (1.6, 1.8): implemented and tested. Review round 1: 2 of 2 findings confirmed and fixed; the offline dry run (7a) re-run and passed.** The first real full run (7b) is on hold until the reviewer has seen the re-run. Stage D not started.
+
+### Stage C: the shared chunker and the validator (1.6, 1.8)
+
+#### What changed
+| Item | Change |
+|---|---|
+| 1.6 chunker | New [chunker.py](src/ingestion/chunker.py), one chunker for GROBID and the fallback (v1's `grobid_chunker.py` and the fallback's copy are gone):<br>• the only change to the text is whitespace (every run becomes one space);<br>• parents: about 1,500 chars, at most 2,000; never across a section boundary; no overlap;<br>• whole paragraphs are packed; a paragraph that's too long is split by sentences, a sentence by words, and one oversized token by characters;<br>• pieces are balanced, and a parent leftover under 200 chars joins the previous parent;<br>• a short section is a parent of its own, never dropped;<br>• children: about 400 new chars, cut the same way inside their parent;<br>• overlap follows the agreed rule (capped at 50 chars, counted in the child's size): at a sentence boundary, the previous sentence if it is 50 chars or less, otherwise none; inside a long sentence, up to 50 chars starting at a word; inside one token, none;<br>• every chunk records `section_index`, `char_start`, `char_end` (and children `overlap_chars`), positions in the section's normalized text;<br>• the abstract is GROBID's, or the metadata abstract when GROBID's is empty (`abstract_source`);<br>• identical inputs give identical chunks |
+| 1.6 source record | `source_sections.json`, one entry per target in target order: every section the extraction found, in extraction order (`index`, which identifies it, since headings repeat), with heading, `section_num`, status (`retained`, `skipped` + reason, or `empty`), length and the SHA-256 of its whitespace-normalized text, plus the abstract's source and fingerprint. It is computed from the extracted text, not from the chunks. It is validated and published with the chunk files |
+| 1.6 skip policy | Only the fallback skips anything: a reference list (reason `reference_list`). It needs a standalone "References" or "Bibliography" heading **and** evidence: at least 5 recognised entries, recorded as `reference_entries` (review round 1). GROBID skips nothing. `chunker.policy_status()` is the whole policy, as one function of the method, heading, length and evidence that the record holds |
+| 1.6 fallback | [pymupdf_fallback.py](src/ingestion/pymupdf_fallback.py) now only extracts:<br>• the "40% letters or fewer" and "line holding only a number" filters are removed;<br>• a hyphen at a line end keeps its hyphen; only the line break goes;<br>• a heading must be the whole line;<br>• a reference-list section is cut where the list ends (review round 1, `split_reference_lists`). An entry ends on a line holding a year and ending with ".". The list stops at the first line that starts other material ("Figure N", "Table N", "Algorithm N", "Suppl…", "Appendix", an all-caps heading, or an appendix letter followed by a caps title), or after 40 lines without a year. It ends after its last complete entry; the text after it becomes a separate, retained section with no heading. With fewer than 5 entries the section stays whole and is retained |
+| 1.8 validator | [validator.py](src/ingestion/validator.py) replaced. `validate_candidate(staging_dir)` reads through `corpus.read_candidate()`, returns those hashes as `validated_files` and writes nothing. It has 21 critical checks:<br>• **the run:** partial presented as full; empty corpus; outcomes, or the source record, not matching the targets; a section status the skip policy doesn't give for its method, heading, length and evidence (`status_not_by_policy`, review round 1); a target without chunks and without a recorded reason; outcome counts disagreeing with the chunks;<br>• **the chunks:** duplicate IDs; malformed chunks; orphans; a child not contained in its parent at its stated position; child > 600; parent > 2,000; child p90 > 500 (nearest rank, whole corpus); a child equal to a parent over 600; bad overlap;<br>• **the text:** a retained section without chunks; a section its parents don't reproduce exactly; a parent its children don't cover; chunks outside a retained section; an abstract that doesn't match its source.<br>Coverage loss and approved exclusions stay with the publisher, under the lock. The command line is read-only: `python -m src.ingestion.validator <staging dir>`, and `--chunks-only <folder>` for any chunk folder |
+| Pipeline, corpus, config | The real validator is the default (the stand-in is gone). `corpus.SOURCE_FILE` is in `VALIDATED_FILES` and `PUBLISHED_FILES`. The report adds `abstract_sources`, `sections` and `skipped_sections`, and each outcome adds `sections`. `config.py` adds `PARENT_MAX_CHARS` 2,000, `CHILD_MAX_CHARS` 600 and `CHILD_P90_MAX_CHARS` 500; `CHUNK_OVERLAP` stays 50, now a cap |
+
+#### Why (measured on the v1 data, read-only)
+- **Sizes:** 31.6% of children equal their parent (14,205, of which 9,085 have a parent over 600). 35% of children are over 600, the child p90 is 1,077 and the max is 64,700. 537 parents are over 2,000. v1 never split a paragraph (15,626 paragraphs are over 600). The fallback's children reached 6,748 chars, because PyMuPDF text has almost no blank lines.
+- **Lost text:**
+  - 448 sections under 100 chars (25,980 chars, 237 papers);
+  - v1's `<[^>]+>` rule: 90,414 chars of real text in 181 papers (e.g. `<EOS>`, `x < 50 … >`; GROBID text holds no tags);
+  - the "> 80 chars" chunk filter: 828 chars at parent level and about 12k at child level;
+  - fallback: low-letter lines (536 and 319 lines in the two papers: table values, equation numbers) and lone-number lines (301 and 158). 7 sentence lines were swallowed as headings.
+- **Skipping by heading is unsafe:**
+  - in Adam (1412.6980, a seed paper), the "ACKNOWLEDGMENTS" section is the entire convergence proof;
+  - in 2502.03692 it's a dataset description;
+  - the only GROBID body sections headed "Reference" are content (1409.0473's example translations, 2310.17054's example outputs);
+  - v1's list dropped 33 real appendix sections (55,588 chars) and a content section called "Sustainable funding".
+- **The old validator** wrote into `data/chunks`, had no size checks and passed an empty corpus.
+
+#### Evidence
+- **Tests: 313 pass** (220 + 93: chunker 37, fallback 17, validator 38, pipeline +1 net). The chunker tests rebuild every section from the source text independently of the validator, then check that the validator agrees. They cover:
+  - the plan's cases: long paragraph, giant sentence, short tail, child = short parent, empty section, short conclusion kept, Unicode and maths, the 64,700-char regression case (synthetic, plus the real cached file when present);
+  - the reviewer's cases: two identically headed sections, `<EOS>`/maths/equation/numeric row on both paths (including the whole pipeline on the fallback), the overlap rule at every child boundary, "Fig. 2", a 2,500-char token.
+
+  The validator has a failing fixture for every check, and a test enforces that. The fixtures include every child under 600 with the p90 over 500, a missing short conclusion while the paper keeps its other chunks, "no effect" → "noeffect", a v1-style `<…>` strip, and unauthorised skips (a GROBID section, and a fallback list relabelled "Results", given too little evidence or an unknown reason). A previously covered paper losing its body is refused by both the validator and the publisher.
+- **The validator fails the v1 chunks** (`--chunks-only data/chunks`, exit 1, files byte-identical afterwards): 15,867 children > 600, 537 parents > 2,000, p90 1,077, 9,085 children equal to a parent over 600.
+- **Offline dry run (7a, approved), re-run after review round 1** (the first run's figures differed only where the review's fixes apply):
+  - **Setup:** the full pipeline over all 805 targets, reading a scratch copy of the GROBID cache and the local PDFs, writing only to a scratch folder, nothing published, 16.6 s.
+  - **No network:** fakes replayed the known Stage B answers (HTTP 500 for the two GROBID failures, HTTP 404 for the two withdrawn papers); any other call would have raised.
+  - **Nothing changed:** the metadata, exclusions, v1 chunks, GROBID cache and PDF folder were unchanged afterwards, and no `data/staging` or `data/corpus` folder exists.
+
+  | Item | v1 | Dry run |
+  |---|---|---|
+  | Targets / outcomes | n/a | 805 / 805, full run, inputs complete |
+  | Extraction | 801 GROBID + 2 fallback | 801 GROBID cache + 2 fallback (`grobid_failed`) + 2 without a PDF (404) |
+  | Papers with body / abstract | 803 / 800 | **803 / 803**: none lost; abstracts gained for 2311.17301, 2404.05656, 2509.05006 (metadata, 1,098 / 1,147 / 1,009 chars) |
+  | Abstract sources | n/a | 798 GROBID, 5 metadata (the 3 above + the 2 fallback papers) |
+  | Sections | n/a | 15,718 retained, 2 skipped: only the reference lists of 2605.22748 (9,642 chars, 45 entries) and 2502.01456 (16,930 chars, 62 entries). The text after each list is retained (9,446 and 2,730 chars). Before the fix the two skipped sections were 19,089 and 19,661 chars |
+  | Supplementary results | lost (skipped with the references) | **in the child chunks**: Figure S3 and "15 flights" (2605.22748); Figure 11, Table 4 and LIMITATIONS (2502.01456) |
+  | 2311.17035 "Verbatim Extracted Text" | 1 child of 64,700 chars | all 4 retained (sections 33–36; 64,700 / 25,636 / 10,390 / 6,911 normalized chars), split within the limits |
+  | Children | 44,999; median 460, p90 1,077, max 64,700 | **89,694; median 301, p90 380, max 499** (none over 500) |
+  | Parents | 25,977; max 64,700 | 27,877; median 986, p90 1,379, max 1,690 |
+  | Children with overlap | n/a | 5,048 (5.6%) |
+  | Children equal to their parent | 14,205 | 3,186, all with a parent of 400 chars or less |
+  | Validation | n/a | **passed, 0 critical findings** |
+  | Publication rules (checked, not published) | n/a | **0 problems**: the two withdrawn papers match their approved exclusions |
+  | Unauthorised skip (in memory only) | n/a | both skipped headings relabelled "Results": **rejected** (`status_not_by_policy`: 2); the candidate files unchanged |
+- `verify --version v1` passes.
+
+#### Decisions
+- **Skip policy (1A):** skip only reference lists, only in the fallback, and only as far as the list demonstrably goes; when the end is uncertain, the text is kept. Appendices, acknowledgements, limitations and everything else are kept.
+- **Junk sections (2A):** the four "Verbatim Extracted Text" sections of 2311.17035 stay. They are the evidence of what the paper's experiment recovered, and they become candidates for the 3.8 filtering experiment (plan updated). An automatic filter was rejected: three simple rules flagged 52 sections, many of them real introductions that are one long paragraph.
+- **Overlap:** the reviewer's sentence-aware rule, capped at 50 chars, with zero parent overlap. 50 is a starting cap; 3.8 can compare 0 / 50 / 100.
+- **Fingerprint:** whitespace collapsed to single spaces, so word boundaries are kept. The first proposal (whitespace removed) would not have seen "no effect" → "noeffect" (shown: same hash).
+- **Short sections** are their own parent (the reviewer allowed it), not merged into a neighbouring section. Each section then reconstructs on its own and keeps its own label.
+- **Fallback hyphens:** keep the hyphen, drop the line break. v1's join fused real compounds (`real-world` → `realworld`, `7B-Base` → `7BBase`); now a broken word shows a hyphen (`inher-ent`), but nothing is deleted.
+- **Division of work:** the validator checks the candidate's internal consistency; the publisher checks coverage loss and exclusions against the current generation, under the lock.
+
+#### Plan review (before code)
+The reviewer approved the Stage C plan with 1A, 2A and a 50-char overlap cap. Each claim was checked on the data and the code before coding:
+
+| Reviewer claim | Holds? | Detail |
+|---|---|---|
+| The four "Verbatim" sections share a heading and have blank section numbers; the longest is 64,723 chars | ✅ | Sections 33–36 |
+| A fingerprint must keep word boundaries | ✅ | With whitespace removed, "no effect" and "noeffect" hash the same; collapsing to one space separates them and still ignores line wraps |
+| The fallback's letter filter drops equations and numeric rows | ✅, and more | 536 and 319 lines; the lone-number filter also drops 301 and 158 lines, so both were removed |
+| "References to prior work" and "Models…" lines must survive the fallback | Partly | "References to prior work" was swallowed and skipped. "Models…" wasn't affected, but "Model performance…" and "model with the same tokenizer…" were. The whole-line rule fixes both |
+| Skip only reference lists | ✅, narrowed | On the GROBID path even that is unsafe: its only "Reference" sections are content, so the policy applies to the fallback only |
+
+#### Review (round 1)
+The reviewer re-ran the 297 tests, re-validated the saved scratch candidate and ran `verify --version v1` (all seven pinned files match, 0 BM25 term-frequency mismatches across 44,999 documents). Both findings were reproduced here before fixing: the first on the two real PDFs (read-only), the second in memory on the saved candidate.
+
+| Finding (reviewer) | Reproduced | Fix | After the fix |
+|---|---|---|---|
+| 🔴 Both skipped "reference lists" contain research results | ✅ In 2605.22748, reference 46 ends at line 210 and `SUPPLEMETARY MATERIAL` (misspelled in the PDF) follows, with Figure S3. In 2502.01456 the list ends at line 233, then the appendix, whose headings are split over two lines (`A` / `LIMITATIONS`), with Figure 11 and Table 4. The heading detector found where each list starts but not what follows it. v1 skipped the same spans | The section is cut after the list's last complete entry, and the text after it is a separate, retained section; with too little evidence, nothing is skipped. Tests: references followed by supplementary results; appendix headings split over two lines; a standalone bibliography (still skipped); too few entries; a 30-line author list; a figure/table line among years; and both real papers (when the PDFs are present) | Each skipped span ends exactly at its last reference. Figure S3, Figure 11 and Table 4 are in the child chunks of the re-run |
+| 🟠 The validator accepts an unauthorised skip | ✅ With both skipped headings changed to "Results" (in memory), it still passed: it checked that `reference_list` is a known reason for the fallback, not that the heading qualifies | New check `status_not_by_policy`: every recorded status must equal `policy_status()` for its method, heading, length and evidence, both ways. Failing fixtures: "Results" marked as `reference_list`, too little evidence, an unknown reason, a GROBID section marked skipped, and a qualifying list recorded as retained | Rejected, on the fixtures and on the re-run candidate |
+
+#### Deferred and notes
+- **Phase 2:** about **90,497 vectors** (89,694 children + 803 abstracts) against v1's 45,799, about twice the embedding and Pinecone storage. Children are smaller than the 400 target (median 301), because balanced packing splits a 985-char parent into three. 3.8's size sweep can revisit this.
+- **Abstracts** stay one chunk. 14 are over 2,000 chars (max 4,424), more than BGE reads (512 tokens). For Phase 3.
+- **Extraction scope (not Stage C):** the GROBID parser reads only `<p>` text inside body sections. Formulas, tables and figure captions (separate TEI elements) and the TEI back matter aren't extracted. This is 3.8 item 2, or a later decision.
+- **Fallback limits that remain:** appendix headings split over two lines aren't recognised as headings, so the text after a reference list is one section with no heading (label `BODY`). A last entry whose final line has no year is kept as text (conservative). The end rule is tuned on the two real fallback papers, and their real-PDF test runs only on this machine.
+- **Dry-run folders:** the first run's summary and cache copy were deleted when the script tried to replace that folder (Windows locked one directory). Its staged candidate, the one the reviewer re-validated, is intact. The re-run is in a new folder; the script now refuses to overwrite one.
+- **The real full run (7b)** is on hold until the reviewer has seen the re-run. It needs GROBID (the two HTTP 500s are retried every run) and arXiv (the two withdrawn PDFs).
 
 ### Stage B: target selection, retries, safe publishing (1.4–1.5)
 
