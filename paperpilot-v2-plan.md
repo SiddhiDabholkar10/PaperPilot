@@ -12,15 +12,16 @@ Where a fix depends on a measurement, the plan says so. See [Experiment results]
 
 1. **Measure before and after.** Keep the v1 numbers. Every change is judged against them, not against a feeling.
 2. **Write the unit test together with the fix.** Don't save all the tests for the end.
-3. **Keep v1 runnable until v2 beats it.** Build into new outputs (a new Pinecone index, a new DB file) instead of overwriting. Where a step must write to the same paths (`data/chunks`, `data/index`), make sure a checksummed snapshot exists first (`python -m scripts.artifacts snapshot`). The v1 snapshot was made in 0.6.
+3. **Keep v1 runnable until v2 beats it.** Build into new outputs (a new Pinecone index, a new DB file) instead of overwriting. Where a step must write to a path v1 also uses (e.g. `data/index` when Phase 2 rebuilds BM25), make sure a checksummed snapshot exists first (`python -m scripts.artifacts snapshot`). The v1 snapshot was made in 0.6. Chunks are published as separate generations (1.5), so they never overwrite v1.
 4. **Leave docs and reports for Phase 8.** Phases 0–7 change code and data. Phase 8 updates everything that describes them.
+5. **Record every phase in [CHANGELOG_For_V2.md](CHANGELOG_For_V2.md)** as part of finishing it: what changed, why, the evidence, decisions and deferrals. The changelog is the history; this plan is the plan.
 
 ## Phase overview
 
 | Phase | Name | Why it comes here | Checkpoint |
 |---|---|---|---|
 | 0 | Foundation | Nothing can be measured or rebuilt reliably until the project installs and runs cleanly | Fresh install runs; v1 baseline frozen |
-| 1 | Ingestion | The chunks are the raw material for everything downstream | Chunk size targets met; validator 0 critical |
+| 1 | Ingestion | The chunks are the raw material for everything downstream | Every target paper accounted for; size, parent-link and text-preservation checks pass; only a validated full run publishes |
 | 2 | Indexing | New chunks need new embeddings, vectors and BM25 | v2 index fully built; counts match |
 | 3 | Retrieval | Search quality is fixed on the new index | Retrieval recall ≥ v1 on both gold sets |
 | 4 | Agent | Answer quality depends on good retrieval | Synthesis failures ≈ 0, citation precision up |
@@ -34,8 +35,9 @@ Where a fix depends on a measurement, the plan says so. See [Experiment results]
 
 | Phase | Status | Branch | Notes |
 |---|---|---|---|
-| 0 | ✅ Done (2026-11-28); review findings fixed; not yet committed | `v2/phase-0-foundation` | Legacy files stay deleted (recoverable from tag `v1-baseline`). Trace viewer: Arize Phoenix 22.1. Review: 4 items fixed in Phase 0; 3 parts deferred with checkpoints (2.5 v2 artifact bundle, 5.1 install conflicts, 7.5 bundle hosting). Follow-up reviews: artifact tooling hardened (immutable, git-pinned versions; strict verify with a term-frequency order check; lock-reserved, recoverable publication); 29 tests pass. **Sign-off item open: commit the Phase 0 work including `data/manifests/paperpilot-v1-artifacts.json`** |
-| 1–9 | Not started | n/a | n/a |
+| 0 | ✅ Done and signed off; committed as `34c1262` (local, includes the pinned manifest `data/manifests/paperpilot-v1-artifacts.json`) | `v2/phase-0-foundation` | Legacy files stay deleted (recoverable from tag `v1-baseline`). Trace viewer: Arize Phoenix 22.1. Review: 4 items fixed in Phase 0; 3 parts deferred with checkpoints (2.5 v2 artifact bundle, 5.1 install conflicts, 7.5 bundle hosting). Follow-up reviews: artifact tooling hardened (immutable, git-pinned versions; strict verify with a term-frequency order check; lock-reserved, recoverable publication); 29 tests pass. Sign-off item closed: the manifest is committed in `34c1262` |
+| 1 | Plan revised after two reviews (2026-11-28); Stage A cleared to start; not started | n/a | Revised plan: target list + per-paper outcomes, staging/publish, explicit thresholds with text-preservation tests, seed provenance, filesystem-safe IDs. Decisions recorded: dedup has nothing to delete (805/805); 3 mislabelled seeds stay, intended papers deferred to Phase 9; `s2_topics` to be removed |
+| 2–9 | Not started | n/a | n/a |
 
 ---
 
@@ -132,7 +134,7 @@ Goal: anyone can install the project, run any stage, and get the same result. No
   - Retrieval recall@10, measured on the current index: **0.55 on the 20 questions, 0.738 on the 100**. This is not the stale 0.675; see Experiment 1.
   - Agent eval and RAGAS.
 - **Also (added after the Phase 0 review):**
-  - Freeze the v1 *data* too: `scripts/artifacts.py` packs the BM25 index, chunks and DB into a checksummed bundle (`data/snapshots/paperpilot-v1-artifacts.zip`, git-ignored). This can't wait, because Phase 1 rebuilds `data/chunks` and `data/index` in place.
+  - Freeze the v1 *data* too: `scripts/artifacts.py` packs the BM25 index, chunks and DB into a checksummed bundle (`data/snapshots/paperpilot-v1-artifacts.zip`, git-ignored). It was frozen first because, at the time, the plan had Phase 1 rebuilding `data/chunks` and `data/index` in place. (The revised plan publishes chunks into generation folders (1.5), and Phase 2 rebuilds the index.)
     - The bundle's identity is pinned **in git** (`data/manifests/paperpilot-v1-artifacts.json`: SHA-256 of every file and of the bundle). Versions are immutable, and a snapshot is only published after being written to a temporary file and re-checked.
     - `restore` rejects any bundle that doesn't match the pinned identity.
     - `verify` requires every file to be present and match its digest before loading the BM25 pickle, then checks the BM25 document count and order against the child chunks, SQLite and Pinecone.
@@ -168,69 +170,190 @@ Goal: anyone can install the project, run any stage, and get the same result. No
 
 ## Phase 1: Ingestion
 
-Goal: a clean, deduplicated corpus and **correctly sized** chunks.
+Goal: **every paper we intend to keep survives ingestion with all of its retained text**, in correctly sized chunks. A partial or failed run can never replace the last validated corpus.
 
-### 1.1 🟠 Re-run dedup on the full corpus
-- **Problem:** dedup last ran on 250 papers. The 555 papers added later by `diverse_fetcher` and the seed list were never deduplicated.
-- **Fix:** run [deduplicator.py](src/ingestion/deduplicator.py) on all 805. If it removes papers, remove their PDFs and chunks from every later stage too.
-- **Note:** this overwrites `dedup_report.json` as a side effect. That's expected; it is a data step, not a docs step.
-- **Done when:** the dedup report covers 805 papers and any removals are listed.
+*Revised after the Phase 1 plan review (2026-11-28). Every finding was re-verified on temporary copies of the data.*
 
-### 1.2 🟠 Normalize year-band labels
-- **Problem:** the same band has two labels, `2019-2020-foundational` (100) and `2020-foundational` (30), left over from two different config runs.
-- **Fix:** relabel the metadata to one scheme that matches `YEAR_BANDS` in [diverse_fetcher.py](src/ingestion/diverse_fetcher.py).
-- **Done when:** the set of band labels in the metadata equals the configured set.
+**Scope rule:** Phase 1 changes *how* papers are processed, not *which* papers are in the corpus. Adding or removing papers changes the corpus the v1 comparison uses, so any membership change is recorded separately (Phase 9), not mixed into chunking changes.
 
-### 1.3 🟠 Make arXiv ID cleaning robust
-- **Problem:** `split("v")[0]` in [ids.py:12](src/ingestion/ids.py#L12) and three other places breaks any old-style ID that contains a "v", such as `solv-int/9901001`.
-- **Fix:** use one function that strips only a trailing `v\d+` with a regex, and use it everywhere.
-- **Done when:** a unit test covers new-style, versioned and old-style IDs.
+**Measured starting point (v1, 2026-11-28):**
 
-### 1.4 🟠 Retry GROBID failures instead of caching them as success
+| Item | Count | Detail |
+|---|---|---|
+| Metadata records | 805 | Dedup on a copy of all 805: **805 kept**, 0 exact, 0 near duplicates |
+| PDFs on disk | 803 | Missing: `2505.15075`, `2508.06944` |
+| Papers with body chunks | 803 | 801 GROBID + 2 PyMuPDF fallback (GROBID HTTP 500) |
+| Papers with an abstract chunk | 800 | The 2 missing PDFs, plus `2311.17301`, `2404.05656`, `2509.05006`: GROBID returned an **empty** abstract, but each has a 1,000+ char metadata abstract |
+
+**Implementation order:**
+- **Stage A:** corpus membership and IDs (1.1–1.3).
+- **Stage B:** target selection, retries and safe publishing (1.4–1.5).
+- **Stage C:** the shared chunker **and** the validator, built together with their tests (1.6, 1.8).
+- **Stage D:** enrichment cleanup (1.7, 1.9).
+
+**The first full-corpus run happens only after the Stage C tests pass.**
+
+### Stage A: corpus membership and IDs
+
+### 1.1 🟢 Dedup: confirm and record (nothing to delete)
+- **Problem:** dedup last ran on 250 papers; the 555 papers added later were never checked.
+- **Measured:** on a temporary copy of all 805 records, the existing deduplicator keeps **805 of 805** (0 exact, 0 near duplicates) under the current thresholds. There's no deletion to perform.
+- **Fix:** re-run it to refresh `dedup_report.json` (expected: 805 → 805). Make dedup report-only: it should never silently rewrite the metadata file. Any future removal goes through the target list (1.5) and is recorded as a corpus change.
+- **Done when:** the dedup report covers 805 papers with 0 removals.
+
+### 1.2 🟠 Year bands and seed provenance
+- **Problem:**
+  - Non-seed papers use two labels for the same band: `2019-2020-foundational` (100) and `2020-foundational` (30).
+  - The **24 curated seed papers** (`is_seed: true`, published 2014–2021) carry a separate `foundational` label. That's not one of the four sampling bands in `YEAR_BANDS`, and it shouldn't be.
+- **Fix:** relabel only **non-seed** papers to the `YEAR_BANDS` labels. Keep every seed's `foundational` label and `is_seed` flag.
+- **Seed list: three IDs point to different papers.** In [fetch_seed_papers.py](src/ingestion/fetch_seed_papers.py):
+  - "Dense Passage Retrieval" (`2005.00796`) is really *A Simple Language Model for Task-Oriented Dialogue*.
+  - "InstructGPT" (`2112.09332`) is really *WebGPT*.
+  - "Natural Questions" (`1906.00300`) is really *Latent Retrieval for Weakly Supervised Open Domain QA*.
+
+  **Decision:** these three are legitimate papers already in the v1 corpus, so they stay. Phase 1 corrects their labels to the real titles. Adding the papers that were *intended* is deferred to Phase 9 and recorded as a corpus change. (DPR is believed to be arXiv `2004.04906` and InstructGPT `2203.02155`; Natural Questions appeared in TACL, with no arXiv version as far as I know. Confirm all three before adding.)
+- **Done when:** non-seed labels ⊆ the configured `YEAR_BANDS`; all 24 seeds keep `foundational` + `is_seed`; the three seed labels match their actual papers.
+
+### 1.3 🟠 IDs: robust cleaning *and* filesystem-safe names
+- **Problems:**
+  - `split("v")[0]` in [ids.py:12](src/ingestion/ids.py#L12) and three other places breaks any old-style ID containing a "v" (e.g. `solv-int/9901001`).
+  - Old-style IDs contain `/`, which becomes a sub-folder in `pdfs/{id}.pdf`.
+  - Both extractors rebuild the ID from `pdf_path.stem` ([grobid_extractor.py:156](src/ingestion/grobid_extractor.py#L156), [pymupdf_fallback.py:122](src/ingestion/pymupdf_fallback.py#L122)), which drops the archive prefix.
+- **Fix:** one ID module with three functions:
+  - `clean_id()` strips only a trailing `v\d+`;
+  - `id_to_filename()` makes a reversible filesystem-safe name (`/` → `_`);
+  - `filename_to_id()` reverses it.
+
+  Extractors take the ID from the target list (1.5), never from a filename.
+- **Done when:** a test carries an old-style ID through PDF storage → cached extraction → chunk creation and gets the same ID back; new-style and versioned IDs are covered too.
+
+### Stage B: target selection, retries, safe publishing
+
+### 1.4 🟠 GROBID retries, kept separate from reproducibility
 - **Problem:** [grobid_extractor.py:231-236](src/ingestion/grobid_extractor.py#L231-L236) loads any cached JSON, including failures, counts it as "success" and never retries it.
-- **Fix:** only skip cached files whose status is `success`. Retry `timeout` and `grobid_busy` with backoff. Then re-try the 2 papers that got `http_error_500`.
-- **Done when:** the stats match the real status counts, and failures are retried at least once.
+- **Fix:** skip only cached files whose status is `success`. Retry `timeout` and `grobid_busy` with backoff. Re-try the 2 papers that got `http_error_500`.
+- **Reproducibility rule:** *identical extraction inputs* must give identical output. A successful retry legitimately changes that one paper's output (from fallback to GROBID), so it's tested separately rather than counted as non-determinism.
+- **Done when:** the stats match the real status counts, and a test shows that a successful retry changes only the affected paper's chunks.
 
-### 1.5 🟠 Make `pipeline.py` safe when GROBID is down
-- **Problem:** [pipeline.py:56-60](src/ingestion/pipeline.py#L56-L60) sends *every* paper to the fallback when GROBID isn't running. It ignores the 801 good cached extractions and overwrites the chunk files with lower-quality output. Also:
-  - `max_papers` selects different papers in different steps (metadata order vs PDF filename order).
-  - The GROBID chunker processes every file in the folder, not just the target papers.
-- **Fix:** always use cached successful extractions, and only send real failures to the fallback. Use one target-paper list for every step. Refuse to overwrite the chunk files when GROBID is down, unless a flag says to.
-- **Done when:** running the pipeline with GROBID stopped produces the same chunks as running it with GROBID up, given the cache.
+### 1.5 🔴 One target list, an outcome for every paper, safe publishing
+- **Problems:**
+  - **Papers can silently drop out.** [pipeline.py:30-33](src/ingestion/pipeline.py#L30-L33) picks its targets from PDFs *already on disk*, before the download step (line 37) runs, so a newly downloaded paper is never part of the run.
+  - When GROBID is down, every paper goes to the fallback, ignoring the 801 good cached extractions.
+  - `max_papers` selects different papers in different steps.
+  - The GROBID chunker processes every file in the folder, and it **writes the shared chunk files** ([grobid_chunker.py:222](src/ingestion/grobid_chunker.py#L222)) before the fallback and merge run. A crash in between leaves a half corpus in the published files.
+- **Fix:**
+  1. **One ordered target list of metadata IDs, chosen before downloading:** all deduplicated metadata, or the first N for a development run. Every step works from this list.
+  2. **An outcome for every target ID**, written to `ingestion_report.json`:
+     - PDF: downloaded or cached;
+     - extraction: GROBID, GROBID after retry, or PyMuPDF fallback;
+     - body chunk count;
+     - abstract source: GROBID or metadata;
+     - or an **explicit exclusion with its reason**.
+  3. **Reconcile:** every target has exactly one outcome, and body and abstract coverage are counted against the target list.
+  4. **The two missing PDFs** (`2505.15075`, `2508.06944`): retry the download, or record each as an explicit exclusion.
+  5. **An exclusion explains a loss, but doesn't permit it** (added after the second review). An accurate error report alone must not let a working paper vanish from the corpus. The rules for publishing:
+     - every paper that had body chunks in the last published corpus (803 in v1) still has them;
+     - every paper that had an abstract chunk still has one;
+     - the only allowed exceptions are listed in an **approved exclusion list** (`data/corpus_exclusions.json`, committed and reviewed like code). The two known missing PDFs are its only pre-approved entries, used only if their retries fail.
+     - **Test:** on identical inputs, force one of the 803 previously covered papers to lose its body. The run must record the reason **and refuse to publish**.
+  6. **Staging, then publish one complete generation.** Every run writes to `data/staging/<run_id>/`. Only a **full** run that passes the validator (1.8) is published. A `max_papers` run, a failed run, or an offline run with incomplete inputs never touches the published corpus. Publishing switches the child, parent and abstract chunk files **and** the reports together, so they can never come from different runs:
+     - the validated run is moved in as a generation folder, e.g. `data/corpus/<generation_id>/`;
+     - a small pointer file (`data/corpus/CURRENT`) is switched atomically to that folder;
+     - readers (`config.py`) resolve chunk paths through the pointer.
 
-### 1.6 🔴 Fix the chunker: split long paragraphs ⭐ (most important ingestion fix)
-- **Problem:** [grobid_chunker.py:29-59](src/ingestion/grobid_chunker.py#L29-L59) packs whole paragraphs and never splits a long one. Measured on the current data:
+     The v1 files stay where they are; they're frozen in the pinned bundle from 0.6.
+     - **Test:** interrupt publication after validation. A reader must still open one complete, validated generation, with matching child, parent, abstract and report files.
+  7. Always reuse cached successful extractions; only real failures go to the fallback.
+- **Done when:** Checkpoint 1 items 1, 3 and 4 hold.
+
+### Stage C: the chunker and the validator, built together
+
+### 1.6 🔴 A shared chunker that splits long paragraphs *and* preserves the text ⭐
+- **Problem:** [grobid_chunker.py:29-59](src/ingestion/grobid_chunker.py#L29-L59) packs whole paragraphs and never splits a long one. Measured on the v1 data:
   - 32% of child chunks are identical to their parent.
   - Child p90 is 1,077 chars, and 1,601 children are longer than 1,500 chars.
-  - The largest chunk is 64,700 chars.
   - BGE only reads the first 512 tokens (about 2,000 chars), so the rest is invisible to dense search.
+  - The largest chunk (**64,700 chars**) is the "Verbatim Extracted Text" section of `2311.17035`, which starts with news prose. **It becomes a regression case.** Whether sections like that should be filtered out is a separate, recorded decision; the splitter must not decide it silently.
 - **Fix:**
-  - Use one shared chunking function for both GROBID and the [PyMuPDF fallback](src/ingestion/pymupdf_fallback.py), which today has a duplicate copy.
-  - Pack whole paragraphs; split a paragraph that is too long by sentences, and hard-split a sentence that is still too long.
-  - Use real overlap, measured in characters or sentences.
-  - Merge short leftover paragraphs into a neighbour instead of silently dropping anything under 80 chars.
-  - Investigate the 64,700-char chunk; it is probably a table or a reference list parsed as one paragraph.
-- **Done when:**
-  - Child p90 ≤ ~500 chars and child max ≤ ~800.
-  - Parent max ≤ ~2,000.
-  - Children identical to their parent occur only for genuinely short sections.
-  - Unit tests cover the chunking function.
+  - One shared chunking function for GROBID and the [PyMuPDF fallback](src/ingestion/pymupdf_fallback.py), which today has a duplicate copy.
+  - Pack whole paragraphs. Split a too-long paragraph by sentences, and hard-split a sentence that's still too long.
+  - Real overlap between neighbouring chunks.
+  - Merge short leftovers into a neighbour. **Never drop text** (v1 silently dropped anything under 80 chars).
+  - Abstract chunk: use GROBID's abstract, and **fall back to the metadata abstract when GROBID's is empty** (fixes `2311.17301`, `2404.05656`, `2509.05006`).
+  - **A source-section record, independent of the chunks** (added after the second review):
+    - Extraction writes, for each paper, every section it found, with its length and a status: `retained`, or `skipped` with a reason from an **explicit skip policy** (e.g. acknowledgements, funding, references).
+    - v1 silently drops whole sections that are merely short: under 100 chars for GROBID ([grobid_chunker.py:106](src/ingestion/grobid_chunker.py#L106)) and under 150 for the fallback ([pymupdf_fallback.py:185](src/ingestion/pymupdf_fallback.py#L185)). In v2, a short section is retained (merged with a neighbour) unless the policy names it.
+    - The validator checks chunks against this record, not against whichever sections happened to produce parents. Otherwise a lost section would be invisible.
+- **Explicit pass/fail thresholds** (stored in `config.py`, enforced by the validator):
 
-### 1.7 🟠 Fix Semantic Scholar topics
-- **Problem:** [semantic_scholar.py:144](src/ingestion/semantic_scholar.py#L144) reads `topics`, but that field is never requested, so `s2_topics` is empty for all 805 papers.
-- **Fix:** request a valid field. `s2FieldsOfStudy` is the likely candidate; check it against the S2 Graph API docs. Otherwise drop the feature.
-- **Done when:** topics are filled in for papers S2 found, or the field is removed from the code and docs.
+  | Check | Rule |
+  |---|---|
+  | Child size | ≤ **600** chars, hard maximum (target 400 + overlap); child p90 ≤ **500** |
+  | Parent size | ≤ **2,000** chars, hard maximum (target 1,500) |
+  | Parent link | every child's text is contained in its stated parent's text (whitespace-normalized) |
+  | Text preservation | every section marked `retained` in the source-section record has chunks; its parents, in order and minus overlap, reproduce its text exactly; the same holds for each parent's children (whitespace-normalized) |
+  | Child equal to parent | allowed when the parent itself is ≤ 600 chars. That covers short sections **and** the short tail parent at the end of a long section (replaces the v1 "only for genuinely short sections" rule) |
 
-### 1.8 🟠 Make the validator a real gate
-- **Problem:** [validator.py:193](src/ingestion/validator.py#L193) writes the report to the global `CHUNKS_DIR` and ignores its `chunks_dir` argument. It also has no size checks, which is why the chunking problem in 1.6 was never caught.
-- **Fix:** respect the argument. Add these checks: child max length, child longer than its parent, the child-equals-parent ratio, and abstract coverage. Exit non-zero when a critical check fails.
-- **Done when:** the validator would have failed on the v1 chunks and passes on the v2 chunks.
+- **Tests (written with the function):**
+  - a long paragraph;
+  - a single giant sentence;
+  - a short tail;
+  - a child equal to a short parent;
+  - an empty section;
+  - a normal section followed by a **short, meaningful conclusion** (under 100 chars): it must be kept;
+  - Unicode and math symbols;
+  - the `2311.17035` section as a regression case.
+
+  Each test checks both size **and** text preservation. A splitter could meet every size target by silently dropping text.
+- **Done when:** the tests pass. The full-corpus checks are in Checkpoint 1.
+
+### 1.8 🔴 A validator that rejects lost papers and lost text
+- **Problem:**
+  - [validator.py:193](src/ingestion/validator.py#L193) writes its report to the global `CHUNKS_DIR` and ignores its `chunks_dir` argument. It would even overwrite the real report while checking a different folder.
+  - It has no size checks, which is why the 1.6 problem was never caught.
+  - It **passes an empty corpus**: on three empty chunk files it reports 0 chunks and 0 critical issues (verified).
+- **Fix:** respect the folder argument; write the report into the run's staging folder; exit non-zero on any critical finding. **Critical checks:**
+  - an empty corpus;
+  - a target ID with no outcome;
+  - a target with no body or abstract chunks and no recorded exclusion;
+  - a partial run presented as a full run;
+  - a previously covered paper that lost its body or abstract without an approved exclusion (1.5);
+  - a `retained` section in the source-section record with no chunks (1.6);
+  - an orphan child, or a child not contained in its parent;
+  - a child or parent over its hard maximum;
+  - child p90 over 500, **even when every child is under 600**;
+  - a text-preservation failure;
+  - duplicate chunk IDs.
+- **Tests:** one failing fixture per critical check, plus one passing fixture. These must include (added after the second review):
+  - every child under 600 chars but p90 over 500: **must fail**;
+  - a paper with a normal section plus a short, meaningful conclusion, where the conclusion is missing from the chunks but the paper still has body chunks and every emitted child matches its parent: **must fail**;
+  - one of the 803 previously covered papers losing its body on identical inputs: **must refuse publication**.
+- **Done when:** the validator fails on the v1 chunks (oversized children) and on every failing fixture, and passes on the v2 corpus.
+
+### Stage D: enrichment cleanup
+
+### 1.7 🟡 Semantic Scholar topics: remove (recommended)
+- **Problem:** [semantic_scholar.py:144](src/ingestion/semantic_scholar.py#L144) reads `topics`, a field that's never requested, so `s2_topics` is empty for all 805 papers. Changing the field alone wouldn't help either: **804 of 805 records are marked `found`, and the enricher skips found records**.
+- **Measured:** nothing in the code reads `s2_topics`.
+- **Fix (recommended):** remove the field from the code and docs.
+- **If a consumer appears later:** request `s2FieldsOfStudy` (a list of `{category, source}`) and store it under an accurate name such as `s2_fields_of_study`. Backfill it for already-found records **without** touching their citation counts, TLDRs or references when an error is transient, and treat an empty list as a valid answer.
+- **Done when:** the field is removed (or backfilled as above).
 
 ### 1.9 🟡 Neutralize the OpenAlex enricher
 - **Problem:** [openalex_enricher.py](src/ingestion/openalex_enricher.py) writes to the *same* files as the Semantic Scholar enricher, so running it would wipe the S2 data.
 - **Fix:** delete it (S2 was chosen), or point it at separate output files.
 
-**Checkpoint 1:** the chunk size targets in 1.6 are met, the validator reports 0 critical issues, and dedup has covered all papers.
+**Checkpoint 1:**
+1. **Every selected metadata ID has an extraction outcome.** The report names every exclusion and reconciles body and abstract coverage against the target list. No previously covered paper is lost without an approved exclusion.
+2. **A full run passes** the explicit chunk-size (max and p90), parent-link and text-preservation checks, against the independent source-section record. The validator rejects each of these, every one proven by a test:
+   - an empty corpus;
+   - an omitted paper;
+   - an omitted retained section;
+   - an orphan child;
+   - an oversized child;
+   - a p90 overshoot.
+3. **Replaying identical cached inputs produces identical ordered chunk IDs and text.** A successful GROBID retry changes only the affected paper's output.
+4. **A partial or failed run leaves the last validated full corpus usable.** Only a validated full run publishes, and it publishes the chunk files and reports together as one generation. An interrupted publication still leaves one complete, validated generation readable.
 
 ---
 
