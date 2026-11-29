@@ -37,7 +37,8 @@ Where a fix depends on a measurement, the plan says so. See [Experiment results]
 |---|---|---|---|
 | 0 | ✅ Done and signed off; committed as `8f16b9f` (local, formerly `34c1262`; includes the pinned manifest `data/manifests/paperpilot-v1-artifacts.json`) | `v2/phase-0-foundation` | Legacy files stay deleted (recoverable from tag `v1-baseline`). Trace viewer: Arize Phoenix 22.1. Review: 4 items fixed in Phase 0; 3 parts deferred with checkpoints (2.5 v2 artifact bundle, 5.1 install conflicts, 7.5 bundle hosting). Follow-up reviews: artifact tooling hardened (immutable, git-pinned versions; strict verify with a term-frequency order check; lock-reserved, recoverable publication); 29 tests pass. Sign-off item closed: the manifest is committed in `8f16b9f` |
 | 1 | ✅ Done and signed off (2026-11-28; the reviewer closed the phase). Checkpoint 1: all 4 items hold (see the changelog). Published corpus: generation `20261128T231808Z-def548`. **Stage A (1.1–1.3): ✅ done and signed off** (2026-11-28; review rounds 1 and 2: 5 of 5, then 3 of 3 findings confirmed and fixed). **Stage B (1.4–1.5): ✅ done and signed off** (review rounds 1 and 2: 5 of 5, then 1 of 1 findings confirmed and fixed); targeted real retry done: both GROBID retries failed again (HTTP 500), both downloads 404 (both papers withdrawn on arXiv), so the two pre-approved exclusions apply; 220 tests pass. **Stage C (1.6, 1.8): ✅ done and signed off (commit `79bd509`); review round 1: 2 of 2 findings confirmed and fixed** (the fallback's reference-list skips ran into supplementary results; the validator accepted an unauthorised skip). Shared chunker, source-section record and validator; 313 tests pass; the validator fails the v1 chunks; the offline dry run, re-run, passed (805 targets, 803 body + 803 abstract, 0 lost, Figure S3 / Figure 11 / Table 4 in the child chunks, 89,694 children, p90 380, max 499, 0 critical findings). **First real full run (7b): done and published** after approval, as generation `20261128T231808Z-def548`, now `data/corpus/CURRENT`: 805/805 outcomes, 803 body + 803 abstract, validation passed, publication rules 0 problems, byte-identical to the dry run, every v1 word kept. **Stage D (1.7, 1.9): ✅ done and signed off**: `s2_topics` is no longer written, and its 804 empty values were removed from `papers_enriched.json` (backup first); `openalex_enricher.py` and its config are deleted; 318 tests pass | `v2/phase-0-foundation` | Stage A: dedup report-only (805/805, metadata SHA-256 unchanged); non-seed bands relabelled in both metadata files (30 papers, approved rename only, backups + dry run); all 24 seed titles checked; IDs cleaned once at the metadata boundary, with clean-only file names (`clean_id` / `id_to_filename` / `filename_to_id`), and raw versioned and old-style IDs tested end to end, including the pipeline; the S2 enricher and diverse fetcher resume by clean ID; 139 tests pass. Plan revised after two reviews; decisions: dedup has nothing to delete; 3 mislabelled seeds stay, intended papers deferred to Phase 9; `s2_topics` to be removed |
-| 2–9 | Not started | n/a | n/a |
+| 2 | 📝 Plan revised before any code; **plan review round 1: D1–D5 approved, 4 of 4 findings confirmed and written into the plan** (a published v2 generation is required before any write; resume identity covers the encoder revision and the whole record; the upload log is separate and reconciled with the remote index; verification checks the full ID set and tolerates identical-text ties). Stage C (Pinecone) still needs its own approval | `v2/phase-0-foundation` | No code yet |
+| 3–9 | Not started | n/a | n/a |
 
 ---
 
@@ -369,39 +370,227 @@ Goal: **every paper we intend to keep survives ingestion with all of its retaine
 
 ## Phase 2: Indexing
 
-Goal: build a **separate v2 index** from the new chunks, so v1 stays available for comparison and rollback.
+Goal: build a **separate v2 index** from the published v2 corpus, so v1 stays available for comparison and rollback. **No Phase 2 step writes to a v1 file or to the v1 Pinecone index.**
 
-**Carried over from Phase 1** (each must be done in Phase 2):
-- Switch the index builders (`bm25_index`, `embedder`, `pinecone_store`, `check_embeddings`) from `data/chunks` (v1) to `corpus.resolve_corpus()`, **together with** their new v2 output paths. Switching the inputs alone would rebuild the v1 index from v2 chunks.
-- Join the enriched file to chunks by clean ID in `pinecone_store.load_enriched_map()` and `sanity_check.py` (no effect on today's data, which has no versioned IDs).
+*Revised before any code (2026-11-28), then again after plan review round 1: decisions D1–D5 approved, four revisions made (each finding re-checked first). The figures below were measured read-only on the real data unless marked as estimates.*
+
+**Measured starting point:**
+
+| Item | v1 (frozen) | v2 (to build) |
+|---|---|---|
+| Corpus | `data/chunks` | generation `20261128T231808Z-def548` (`data/corpus/CURRENT`) |
+| Vectors (children + abstracts) | 45,799 (44,999 + 800) | **90,497** (89,694 + 803) |
+| Parents (SQLite) | 25,977 | 27,877 |
+| Pinecone index | `paperpilot`: 1024 dims, cosine, serverless (AWS us-east-1) | `paperpilot-v2`, same settings |
+| Embeddings on disk | 1 GB of JSON | about 370 MB of float32 |
+
+- **Same IDs, different text.** v1 and v2 use the same chunk-ID format, and **28,416 IDs exist in both versions**. Of those, 23,048 hold different text:
+
+  | Chunk type | IDs in both versions | Different text under the same ID |
+  |---|---|---|
+  | Parents | 25,954 | 21,445 |
+  | Children | 1,662 | 1,584 |
+  | Abstracts | 800 | 19 |
+
+  Anything that resumes by chunk ID alone (v1's embedding cache, its upsert log, `INSERT OR IGNORE`) would silently keep v1 content under a v2 ID. So every Phase 2 output is new, and every resume check also compares the text's fingerprint.
+- **v1 truncates large citation counts.** `safe_int()` keeps only the first 4 characters ([pinecone_store.py:55](src/retrieval/pinecone_store.py#L55)), a rule meant for years.
+  - In v1's SQLite, 12 papers with 10,000 or more citations are wrong, e.g. ResNet 228,510 → 2,285 and "Attention is all you need" 177,284 → 1,772. 4 influential-citation counts are wrong too.
+  - The same function builds v1's Pinecone metadata.
+  - A 13th paper (`2605.22675`, 1 → 0) is a stale value left by `INSERT OR IGNORE`.
+- **Abstract text.** For an abstract hit, the retriever returns `papers.abstract`, the metadata abstract. The vector, though, was made from the abstract chunk, which is GROBID's text for 798 papers. The two differ for **571 of 803** papers.
+- **Embedding speed** (local GPU, measured on 2,048 v2 children): 115 chunks/s on the RTX 5070 Laptop, so **about 13 minutes** for all 90,497.
+  - Vectors are **bit-identical on a re-run**, even with the batches in a different order.
+  - v2's code reproduces v1's vectors exactly where the text is unchanged: 78 children, cosine 1.000000.
+  - So embeddings can be rebuilt and checked.
+- **BGE reads at most 512 tokens.** Children are at most 600 chars; 14 abstracts are over 2,000 chars. The build records every text over 512 tokens.
+- **Identical texts** (review round 1): **146 groups of identical text cover 342 children** (e.g. "..." 10 times, one boilerplate sentence 4 times). Identical text gives an identical vector, so their search scores tie.
+- **The model revision can be pinned:** `BAAI/bge-large-en-v1.5` is cached at revision `d4aa6901d3a41ba39fb536a557fa166f842b0e09`. The libraries are sentence-transformers 3.0.0, transformers 4.57.6 and tokenizers 0.22.2.
+- **Pinecone budget** (Starter plan limits, from Pinecone's documentation): 2 GB of storage per organization, 5 serverless indexes per project, 2M write units a month.
+  - **Already in use:** `paperpilot` (about 0.21 GB) and `medguide`, another project (11,718 vectors of 384 dims, about 0.03 GB). v2 adds about 0.42 GB, for **about 0.66 GB** in total.
+  - **Upload cost:** about 1 write unit per KB, so **about 420,000 write units** (about 4.6 KB per vector).
+  - **Resume:** replacing a vector that's already there costs extra write units, so resuming must be reliable.
+  - **Reads:** listing IDs costs 1 read unit per 100 IDs, so the full ID-set check costs about 906 read units. Fetching costs 1 read unit per 10 records. The Starter plan includes 1M read units a month.
+  - *These are estimates; the build reports the actual sizes. Check the month's remaining allowance in the Pinecone console before asking for Stage C approval.*
+- **Deletion protection:** Pinecone supports it for serverless indexes, but the installed client (`pinecone-client` 3.2.2) can't set it. `create_index` and `configure_index` have no such option. It's a console setting.
+
+**Implementation order:**
+- **Stage A:** build plumbing and guards (2.0). No new data.
+- **Stage B:** the local builds (2.1, 2.3, 2.4): GPU and disk only, no network.
+- **Stage C:** Pinecone (2.2). It's the only step that writes outside this machine, so it runs only after approval.
+- **Stage D:** the v2 snapshot (2.5) and Checkpoint 2.
+
+**Cost:** no LLM calls. Pinecone use is as estimated above.
+
+### Stage A: plumbing and guards
+
+### 2.0 🔴 Read the published corpus, write only v2 outputs (carried over from Phase 1)
+- **Problem:**
+  - Every builder reads `data/chunks` (v1) and writes v1's outputs: `data/embeddings`, `data/index`, `data/paperpilot.db` and Pinecone `paperpilot`. Running `python -m src.retrieval.pinecone_store` today would add rows to the frozen v1 database.
+  - Switching only the inputs would rebuild the v1 index from v2 chunks.
+  - The retriever has one fixed set of paths, so it can't query v2 unless everything switches to v2.
+  - `pinecone_store.load_enriched_map()` and `sanity_check.py` join the enriched file by stored ID.
+- **Fix:**
+  - **One `IndexLayout` per version** in `config.py`: Pinecone index, database, BM25 folder and embeddings folder.
+    - v1's layout is read-only.
+    - v2's layout is the git-ignored folder `data/index_v2/` plus Pinecone `paperpilot-v2` (decision D1).
+  - **The builders** (`embedder`, `bm25_index`, `pinecone_store`, `check_embeddings`) take the v2 layout and read the corpus through `corpus.resolve_corpus()`. Inputs and outputs switch in the same change. They **refuse** every v1 output path and the index name `paperpilot`.
+  - **A published v2 generation is required before anything is written** (review round 1). Without `CURRENT`, `resolve_corpus()` returns v1 on purpose, so a fresh checkout could build a "v2" index from v1 chunks while every output-path guard passes. Before writing anything, every builder therefore requires:
+    - `CURRENT` exists and resolves to a generation, never `v1`;
+    - the generation's files match its `generation.json` (`resolve_corpus(verify_hashes=True)`).
+
+    Otherwise it stops with zero writes; not even the output folder is created.
+  - **A build manifest** (`data/index_v2/build.json`) records the build's inputs:
+    - the corpus generation and the SHA-256 of each chunk file read;
+    - the SHA-256 of `papers_enriched.json`;
+    - the encoder's identity (2.1).
+
+    Each stage adds the SHA-256 of its outputs. A stage refuses inputs that don't match, for example embeddings from another generation, or a `CURRENT` that changed during the build.
+  - **The retriever** takes a layout. Its default stays **v1** until Phase 3 shows v2 is better; `PAPERPILOT_INDEX=v2` or a constructor argument selects v2.
+  - **The enriched file** is joined to chunks by clean ID.
+- **Tests:**
+  - every builder refuses each v1 output and the v1 index name;
+  - with `CURRENT` missing, or naming a broken or modified generation, every builder stops before writing anything: no output folder, no file, no Pinecone call;
+  - a faked build leaves the v1 files byte-identical;
+  - a stage refuses inputs from another generation;
+  - the retriever defaults to v1;
+  - a versioned ID in the enriched file joins.
+- **Done when:** no builder can write a v1 output, and the retriever can be pointed at either version.
+
+### Stage B: local builds
 
 ### 2.1 🟠 Store embeddings efficiently
-- **Problem:** embeddings are saved as a 1 GB JSON file that is rewritten every 10 batches ([embedder.py:78-82](src/retrieval/embedder.py#L78-L82)). That is quadratic I/O, and two scripts load the whole 1 GB into RAM.
-- **Fix:** save a `.npy` float32 matrix (about 4× smaller) plus a matching ID list. Resume by appending shards.
-- **Done when:** a full embed run never rewrites earlier data, and loading takes seconds.
-
-### 2.2 🟠 Create a new Pinecone index `paperpilot-v2`
-- **Problem:** the v2 chunk IDs differ from v1. Upserting into the old index would leave about 45k orphaned v1 vectors mixed in with the new ones.
-- **Fix:** create `paperpilot-v2` (1024 dims, cosine) and upsert the new child and abstract vectors there. Keep `paperpilot` (v1) until v2 is proven better.
-- **Done when:** the vector count equals children + abstracts and the failed upserts table is empty.
+- **Problem:**
+  - v1 stores 1 GB of JSON and rewrites the whole file every 10 batches ([embedder.py:71-75](src/retrieval/embedder.py#L71-L75)): quadratic I/O, and two scripts load the whole 1 GB into RAM.
+  - Its cache is keyed by chunk ID alone, so a chunk whose ID exists in v1 with different text would get the v1 vector.
+- **Fix:**
+  - **Shards:** write the vectors in shards of 4,096 rows, as float32 `.npy` plus each row's ID and text fingerprint. Each shard is written atomically.
+  - **A pinned encoder** (review round 1): the model is loaded at a fixed revision (`revision="d4aa6901…"`), not "latest". The encoder's identity is recorded in the build manifest and in each shard:
+    - model name and revision, tokenizer revision;
+    - maximum sequence length and normalization;
+    - the sentence-transformers, transformers, tokenizers and torch versions.
+  - **Resume:** a shard is reused only if its IDs, its text fingerprints **and** the encoder identity all match. The same text from a different encoder revision is embedded again. A finished shard is never rewritten.
+  - **Final files:** at the end, `embeddings_child.npy` and `embeddings_abstract.npy`, each with a row-ordered ID list (row i is chunk i of the chunk file). The model name, normalization and maximum sequence length go in the build manifest.
+  - **Long texts:** record each text's token count, and which texts are over 512 tokens (BGE truncates them). The report lists them.
+  - **`check_embeddings`** reads the new format.
+- **Tests** (with a fake, deterministic encoder, so no GPU is needed):
+  - the row order equals the chunk file;
+  - a resumed run embeds only the missing shards and leaves finished shards byte-identical;
+  - a changed text under an existing ID is re-embedded;
+  - a different encoder revision (or library version) re-embeds identical text;
+  - an interrupted shard isn't reused;
+  - vectors are float32 and normalized.
+- **Done when:** a full run never rewrites earlier data, loading takes seconds, and re-embedding a sample of rows with the same settings gives the same vectors. On this machine that's bit-identical (measured); checks on another machine use cosine ≥ 0.9999 (D3).
 
 ### 2.3 🟠 Rebuild SQLite properly
-- **Problem:** `INSERT OR IGNORE` ([pinecone_store.py:229](src/retrieval/pinecone_store.py#L229)) never updates existing rows, so refreshed citation counts and abstracts are silently ignored. Child chunks aren't stored at all, which breaks the BM25-only fallback (see 3.3).
-- **Fix:** build a fresh `data/paperpilot_v2.db`. Use upserts (`INSERT ... ON CONFLICT DO UPDATE`). Add a `child_chunks` table.
-- **Done when:** row counts match the chunk files and re-running updates rows instead of skipping them.
+- **Problem:**
+  - `INSERT OR IGNORE` ([pinecone_store.py:221](src/retrieval/pinecone_store.py#L221)) never updates a row: `2605.22675` still shows 0 citations, not 1.
+  - `safe_int()` truncates large counts (see the starting point).
+  - Child chunks aren't stored, which breaks the BM25-only fallback (3.3), and the abstract chunks' text isn't stored either.
+- **Fix:** build `data/index_v2/paperpilot_v2.db` fresh, into a temporary file that is renamed into place only when complete, so an interrupted build leaves no half-built database.
+  - **Tables:**
+    - `papers` (decision D2), `parent_chunks`;
+    - `child_chunks` (new);
+    - `abstract_chunks` (new): the exact text given to the encoder, its source, its token count and whether it was truncated (D4);
+    - `build_info`: the generation and the input hashes, including the SHA-256 of `papers_enriched.json` (review round 1). The `papers` table comes from that file, so a corrected citation count shows up as a different input.
+
+    The Pinecone upload log is **not** in this database (review round 1). Rebuilding the database must never erase upload progress; see 2.2.
+  - **Upserts:** `INSERT ... ON CONFLICT DO UPDATE`.
+  - **Integers:** parsing that never truncates. Years keep their own parser.
+- **Tests:**
+  - row counts equal the chunk files;
+  - a re-run updates a changed citation count, and `build_info` records the new enriched-file hash;
+  - 228,510 stays 228,510, and years still parse;
+  - an interrupted build leaves no database;
+  - every child's parent exists.
+- **Done when:** the row counts match the chunk files, and re-running updates rows instead of skipping them.
 
 ### 2.4 🟡 Rebuild BM25 over the v2 chunks
-- **Fix:** rebuild over the v2 children. Optionally add abstracts too, so dense and sparse search cover the same documents. Decide that with the eval in Phase 3.
+- **Fix:** rebuild over the v2 children, with v1's tokenizer, into `data/index_v2/`, written atomically.
+  - Children only for now, as in v1, so Phase 3 compares like with like.
+  - Whether to add the abstracts is decided with the eval in Phase 3.
+- **Tests and done when:** document i has exactly the terms of child i (the check `artifacts verify` already makes for v1), and the ID list equals the child chunk IDs, in order.
+
+### Stage C: Pinecone (after approval)
+
+### 2.2 🟠 Create a new Pinecone index `paperpilot-v2`
+- **Problem (corrected):** v2 reuses some of v1's IDs with different text (see the starting point). Uploading v2 into `paperpilot` would overwrite 2,462 v1 vectors (1,662 children, 800 abstracts) and leave 43,337 v1-only children mixed in, so neither version would exist intact.
+- **Fix:**
+  - **Create** `paperpilot-v2` with v1's settings (1024 dims, cosine, serverless on AWS us-east-1). Refuse if it already exists with other settings.
+  - **Metadata:** the same fields as v1, so Phase 3 compares like with like, but with untruncated citation counts and the enriched file joined by clean ID.
+  - **Upload** in batches of 100, about 460 KB each, under Pinecone's 2 MB request limit.
+  - **The upload log** (review round 1) is a file of its own, `data/index_v2/upload_log.sqlite`, which the database rebuild in 2.3 never touches.
+    - **Each entry** records the destination (index name, its host and the namespace), the record ID, the build ID and a **record fingerprint**: the SHA-256 of the ID, the vector's bytes and the metadata (serialized canonically). A corrected citation count therefore changes the fingerprint, even though the text and the vector don't.
+    - **Resume:** first list the remote IDs in the target namespace. A record is skipped only if all three hold:
+      1. it's logged for this destination;
+      2. its fingerprint matches;
+      3. its ID is present in the remote index.
+
+      Everything else is sent.
+      - An empty or recreated index is uploaded in full, even with an old log present.
+      - A rebuild of the local database loses no progress.
+    - A failed batch is recorded as failed, never as uploaded.
+    - Every resend costs write units, so the run reports how many records it will send, and the estimated cost, before sending.
+  - **Verification:**
+    1. **Settle:** wait until the remote state settles (Pinecone updates its counts and listings with a delay).
+    2. **ID set** (review round 1): the complete remote ID set in the target namespace must equal the expected IDs (children + abstracts), with none missing and none extra. A count alone could hide one missing ID replaced by a stale one. Costs about 906 read units.
+    3. **Sample:** fetch a random sample of about 200 records and compare their vectors (cosine ≥ 0.9999) and metadata with the local embeddings and the expected metadata. On a clean checkout without the embeddings, compare with a fresh embedding of those chunks. Costs about 20 read units.
+    4. **Self-queries:** query a few chunks with their own vectors, choosing only chunks whose text is unique, i.e. not in the 146 identical-text groups. Each must come back first, or tied at the top score with a chunk of identical text.
+- **Tests** (with a fake Pinecone client):
+  - metadata values are right (228,510 stays 228,510);
+  - a resume skips only records that have a matching fingerprint and are present remotely;
+  - a changed vector under a logged ID is re-sent;
+  - **a citation-only change re-sends the affected record without re-embedding it** (the embedding shards are reused, byte-identical);
+  - **a database rebuild halfway through an upload** keeps the progress: the resume sends only the rest;
+  - **an empty remote index with an existing local log** gets every record;
+  - a log written for another destination isn't used;
+  - failed batches stay failed;
+  - the index name `paperpilot` is refused;
+  - verification fails on a missing ID, a stale extra ID (with the count unchanged), a wrong vector and wrong metadata;
+  - a self-query tie between identical texts passes.
+- **Done when:** the remote ID set equals the expected set, the sample matches, the self-queries pass and nothing is left failed. `paperpilot` still holds 45,799 vectors.
+- **Approval needed before running:** about 420,000 write units (of 2M a month) and about 0.42 GB of storage. Check the month's remaining allowance in the Pinecone console first. Plan review round 1 authorizes no Pinecone changes.
+
+### Stage D: snapshot and checkpoint
 
 ### 2.5 🟠 Snapshot the v2 artifacts (deferred from the Phase 0 review)
 - **Fix:**
-  - Add a `V2_LAYOUT` to `scripts/artifacts.py` (the v2 DB and index name), run `snapshot --version v2`, and **commit the pinned manifest** `data/manifests/paperpilot-v2-artifacts.json`.
-  - Extend `check_structure` to check the v2 `child_chunks` table (2.3).
-- **Why here:** the v1 bundle covers v1 only. v2 artifacts must be just as restorable before Phase 3 measures against them.
+  - **A `V2_LAYOUT`** in `scripts/artifacts.py` covers:
+    - the published generation's folder: its chunk files, source record, reports, `validation_report.json` and `generation.json`;
+    - the v2 BM25 files, the v2 database and the build manifest;
+    - the index name `paperpilot-v2`.
+  - **Snapshot:** run `snapshot --version v2`, and **commit the pinned manifest** `data/manifests/paperpilot-v2-artifacts.json`.
+  - **Restore recreates `CURRENT`** (review round 1). It unpacks the generation folder, writes `CURRENT` (atomically), then checks that `CURRENT` resolves to the bundled generation with every hash matching. It refuses if `CURRENT` already names a different generation, unless `--force` is given. Without this, a restored checkout would have no `CURRENT`, and readers would quietly fall back to v1.
+  - **Checks:** extend `check_structure` to the v2 tables (`child_chunks`, `abstract_chunks`). Extend `--pinecone` to the ID-set, sample and self-query checks from 2.2.
+  - **Embeddings:** left out of the bundle, with their SHA-256 pinned (D3).
+- **Why here:** the v1 bundle covers v1 only. The v2 artifacts must be just as restorable before Phase 3 measures against them.
+- **Tests:**
+  - the v1 artifact tests, repeated on the v2 layout: missing, modified or reordered files fail, and a mismatched bundle is refused;
+  - a restore into an empty checkout recreates `CURRENT`, which resolves to the bundled generation;
+  - a restore refuses when `CURRENT` names a different generation.
 
 **Checkpoint 2:**
-- Pinecone, SQLite and BM25 counts all match the v2 chunk files (`scripts/artifacts.py verify --version v2 --pinecone` passes);
-- a clean checkout restores the **v2** bundle and completes a retrieval query against `paperpilot-v2`.
+- `scripts/artifacts.py verify --version v2 --pinecone` passes:
+  - SQLite and BM25 match the v2 chunk files, by count and by order;
+  - Pinecone's complete ID set equals the expected IDs;
+  - the sample vectors and the self-queries pass;
+- a clean checkout restores the **v2** bundle, including `CURRENT`, and completes a retrieval query against `paperpilot-v2`;
+- v1 is untouched: `verify --version v1 --pinecone` still passes, with 45,799 vectors;
+- `pytest` passes, including the guards against writing v1 outputs.
+
+**Decisions (all approved in plan review round 1):**
+
+| # | Question | Decision |
+|---|---|---|
+| D1 | Where the v2 build outputs live | One git-ignored folder, `data/index_v2/`: embeddings, BM25, `paperpilot_v2.db`, `upload_log.sqlite`, `build.json` |
+| D2 | Which papers go in the `papers` table | The 803 papers that have chunks. The two withdrawn papers keep their exclusions in the ingestion report |
+| D3 | Embeddings in the v2 bundle | Left out (about 370 MB), with their SHA-256 pinned. Bit-identical rebuilding counts as shown **on the measured machine**; checks across machines use the cosine tolerance (≥ 0.9999) |
+| D4 | Abstract text | Store the exact abstract text given to the encoder, and record whether it was truncated (`abstract_chunks`). Making the retriever return it is a Phase 3 change, measured there |
+| D5 | Protecting v1's index | Turn on deletion protection for `paperpilot`, where available. The installed client can't set it, so it's a console setting for you. The code's v1 write guards (2.0) stay either way |
+
+**Carried into Phase 3:**
+- Return the embedded abstract text for an abstract hit (D4);
+- the 14 abstracts over 2,000 chars;
+- the 42 tiny chunks (3.8).
 
 ---
 

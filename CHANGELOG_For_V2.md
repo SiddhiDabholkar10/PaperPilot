@@ -12,6 +12,53 @@ The record of **what changed in v2, why, and how we know it worked**. The plan (
 
 ---
 
+## Phase 2: Indexing (in progress)
+
+**Status:** 2026-11-28. The plan was revised before any code. In plan review round 1, decisions D1–D5 were approved and 4 of 4 findings confirmed and written into the plan. No code yet. Stage C (the Pinecone upload) needs its own approval.
+
+### Plan revision (2026-11-28, before any code)
+
+#### What changed (plan only)
+- **Goal made explicit:** no Phase 2 step writes to a v1 file or to the v1 Pinecone index.
+- **A measured starting point** (read-only, on the real data):
+  - 90,497 vectors to build (89,694 children + 803 abstracts);
+  - the Pinecone limits and budget;
+  - the embedding speed;
+  - the findings below.
+- **Four stages:** A, plumbing and guards (2.0, new); B, local builds (2.1, 2.3, 2.4); C, Pinecone (2.2, after approval); D, snapshot (2.5) and Checkpoint 2.
+- **2.2's problem corrected:** the old text said the v2 chunk IDs differ from v1's. They share the format, and many values.
+
+#### Why (measured)
+| Finding | Detail | Effect on the plan |
+|---|---|---|
+| v1 and v2 share chunk IDs | 28,416 IDs are in both versions; 23,048 of them hold different text (21,445 parents, 1,584 children, 19 abstracts) | Every output is new, and every resume check compares a fingerprint, not only the ID |
+| v1 truncates large citation counts | `safe_int()` keeps the first 4 characters. 12 papers are wrong in v1's SQLite (ResNet 228,510 → 2,285; "Attention is all you need" 177,284 → 1,772), plus 4 influential-citation counts. The same function builds the Pinecone metadata. A 13th paper (`2605.22675`, 1 → 0) is a stale value left by `INSERT OR IGNORE` | 2.2 and 2.3 parse integers without truncating, and the database is built with upserts |
+| The abstract returned isn't the one embedded | For an abstract hit the retriever returns the metadata abstract; it differs from the embedded text for 571 of 803 papers | 2.3 stores the embedded text (D4); the retriever change is in Phase 3 |
+| Embedding is fast and repeatable | 115 chunks/s on the RTX 5070 Laptop (about 13 minutes for all). Re-runs are bit-identical, even with a different batch order. v1's vectors are reproduced exactly where the text is unchanged (78 children, cosine 1.000000) | The embeddings stay out of the bundle (D3) |
+| Pinecone has room | Starter plan: 2 GB of storage, 5 indexes, 2M write units and 1M read units a month. In use: `paperpilot` (about 0.21 GB) and `medguide`, another project (about 0.03 GB). v2 adds about 0.42 GB; the upload is about 420,000 write units (estimates) | Stage C states its cost and waits for approval |
+
+#### Plan review (round 1)
+The reviewer approved D1–D5 and the stage order, with four revisions before coding. Each finding was re-checked here first:
+
+| Finding (reviewer) | Re-checked | Revision |
+|---|---|---|
+| 🔴 Without `CURRENT`, `resolve_corpus()` returns v1 on purpose, so a fresh checkout could build a "v2" index from v1 chunks while every output-path guard passes | ✅ On an empty corpus folder it returns `v1` and `data/chunks/chunks_child.json` | Every builder requires a published, hash-verified v2 generation before writing anything; a missing `CURRENT` stops it with zero writes (the test is planned for Stage A; only v1's fallback was reproduced here). Restore recreates `CURRENT` and checks that it resolves to the bundled generation |
+| 🟠 Resume identity: a citation fix changes the metadata, not the vector; a new encoder revision changes the vector, not the text | ✅ The draft fingerprinted only the text or vector, and loaded the model's latest revision (cached: `d4aa6901…`) | The encoder is pinned (model and tokenizer revision, library versions) and is part of the shard-reuse key. The enriched file's SHA-256 is recorded for the database build. Uploads fingerprint the whole record (ID, vector, metadata). Planned test: a citation-only change re-sends that record without re-embedding |
+| 🟠 The upload log sits in the database that Stage B rebuilds; a recreated empty index would be skipped by an old log | ✅ The draft put `upserted_chunks` in `paperpilot_v2.db` and trusted the log alone | A separate `upload_log.sqlite`, bound to the destination (index, host, namespace) and the build. A record is skipped only if it's logged, its fingerprint matches **and** its ID is present remotely. Planned tests: a database rebuild mid-upload; an empty remote index with an old log |
+| 🟠 Verification: a self-query can tie; a count can hide a swap | ✅ 146 identical-text groups cover 342 children (e.g. "..." 10 times); identical text gives identical vectors | Compare the complete remote ID set (about 906 read units); keep the sample checks; self-query only unique texts, or accept a tie with identical text |
+
+Found while checking: Pinecone supports deletion protection for serverless indexes, but the installed client (3.2.2) can't set it, so D5 is a console setting.
+
+#### Decisions
+- **D1:** all v2 build outputs go in `data/index_v2/`.
+- **D2:** the `papers` table holds the 803 papers with chunks; the two exclusions stay in the ingestion report.
+- **D3:** embeddings are left out of the bundle. Bit-identical rebuilding counts as shown on the measured machine; checks on another machine use cosine ≥ 0.9999.
+- **D4:** store the exact abstract text given to the encoder, and record whether it was truncated.
+- **D5:** deletion protection for `paperpilot` where available (in the console); the code's v1 write guards stay either way.
+- **Budget:** about 420,000 write units is the planning estimate for the first upload. Check the month's remaining allowance before asking for Stage C approval. The review authorizes no Pinecone changes.
+
+---
+
 ## Phase 1: Ingestion
 
 **Status:** ✅ Done and signed off, 2026-11-28; the reviewer closed the phase. Commits (local, branch `v2/phase-0-foundation`, not pushed): Stage A `a6c32e3`, Stage B `2c63b3f`, Stage C `79bd509`, Stage D `4a832d7`, Stage C sign-off `d637547`. The published corpus is generation `20261128T231808Z-def548`. Per stage: **Stage A (1.1–1.3): ✅ done and signed off** after two review rounds (5 of 5, then 3 of 3 findings confirmed and fixed). **Stage B (1.4–1.5): ✅ done and signed off** after two review rounds (5 of 5, then 1 of 1 findings confirmed and fixed). The reviewer approved the two revised exclusions. **Stage C (1.6, 1.8): ✅ done and signed off (commit `79bd509`). Review round 1: 2 of 2 findings confirmed and fixed; the offline dry run (7a) re-run and passed. The first real full run (7b) passed and, after approval, was published as generation `20261128T231808Z-def548`:** validation passed with 0 critical findings, the publication rules showed 0 problems, the output is byte-identical to the dry run, and v2 holds every word of v1's text. `data/corpus/CURRENT` now names it. **Stage D (1.7, 1.9): ✅ done and signed off**; 318 tests pass. After approval, the 804 empty `s2_topics` fields were removed from `papers_enriched.json`, with a backup first.
