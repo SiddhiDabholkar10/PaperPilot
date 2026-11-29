@@ -8,7 +8,7 @@ from typing import Optional
 from sentence_transformers import SentenceTransformer
 from pinecone import Pinecone
 from src.config import (
-    INDEX_DIR, DB_PATH, PINECONE_API_KEY, PINECONE_INDEX,
+    PINECONE_API_KEY, IndexLayout, index_layout,
     EMBED_MODEL, BGE_QUERY_PREFIX, get_device,
     TOP_K_DENSE, TOP_K_BM25, TOP_K_FINAL, RRF_K,
 )
@@ -45,24 +45,29 @@ class HybridRetriever:
     search with Reciprocal Rank Fusion.
     """
 
-    def __init__(self):
-        print("Initializing HybridRetriever...")
+    def __init__(self, layout: Optional[IndexLayout] = None):
+        """
+        `layout` picks the index version (plan 2.0). Without one, PAPERPILOT_INDEX decides,
+        else config.DEFAULT_INDEX (v1 until Phase 3 shows v2 retrieves better).
+        """
+        self.layout = layout or index_layout()
+        print(f"Initializing HybridRetriever (index {self.layout.name})...")
 
         self.model = SentenceTransformer(EMBED_MODEL, device=DEVICE)
         print(f"  Embedding model loaded on {DEVICE}")
 
         pc = Pinecone(api_key=PINECONE_API_KEY)
-        self.index = pc.Index(PINECONE_INDEX)
-        print(f"  Pinecone connected: {PINECONE_INDEX}")
+        self.index = pc.Index(self.layout.pinecone_index)
+        print(f"  Pinecone connected: {self.layout.pinecone_index}")
 
-        with open(INDEX_DIR / "bm25_index.pkl", "rb") as f:
+        with open(self.layout.bm25_index, "rb") as f:
             self.bm25 = pickle.load(f)
-        with open(INDEX_DIR / "bm25_chunk_ids.json", encoding="utf-8") as f:
+        with open(self.layout.bm25_ids, encoding="utf-8") as f:
             self.bm25_chunk_ids = json.load(f)
         print(f"  BM25 loaded: {len(self.bm25_chunk_ids)} documents")
 
-        self.db_path = DB_PATH
-        print(f"  SQLite: {DB_PATH.name}")
+        self.db_path = self.layout.db_path
+        print(f"  SQLite: {self.db_path.name}")
         print("HybridRetriever ready\n")
 
     def _get_db(self) -> sqlite3.Connection:

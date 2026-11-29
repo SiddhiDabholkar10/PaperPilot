@@ -13,6 +13,7 @@ Phase 0 rule: every value below is copied unchanged from v1. Changing a value
 is a behaviour change and belongs to the plan item that owns it.
 """
 import os
+from dataclasses import dataclass
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -79,6 +80,10 @@ S2_BASE_URL = "https://api.semanticscholar.org/graph/v1/paper"
 
 # --- Embeddings ----------------------------------------------------------------
 EMBED_MODEL = "BAAI/bge-large-en-v1.5"
+# The exact model revision the v2 index is built with (plan 2.1). The tokenizer ships in
+# the same Hugging Face repository, so this one commit pins both.
+EMBED_MODEL_REVISION = "d4aa6901d3a41ba39fb536a557fa166f842b0e09"
+EMBED_MAX_SEQ_LENGTH = 512  # tokens; BGE truncates anything longer
 EMBED_DIM = 1024
 EMBED_BATCH_SIZE = 64
 # v1 value, kept unchanged in Phase 0. Plan item 3.1 switches it to the official
@@ -95,6 +100,61 @@ def get_device() -> str:
 # --- Vector store ----------------------------------------------------------------
 PINECONE_API_KEY = os.getenv("PINECONE_API_KEY")
 PINECONE_INDEX = os.getenv("PINECONE_INDEX_NAME", "paperpilot")
+# The frozen v1 index, as pinned in data/manifests/paperpilot-v1-artifacts.json. Nothing
+# may write to it (plan 2.0), whatever PINECONE_INDEX_NAME says.
+V1_PINECONE_INDEX = "paperpilot"
+
+
+# --- Index versions (plan 2.0) -----------------------------------------------------------
+@dataclass(frozen=True)
+class IndexLayout:
+    """
+    Where one index version lives: its Pinecone index and its local files. `root` is the
+    one folder every build output goes in; v1 has none, because it is frozen (plan 0.6)
+    and only ever restored from its bundle, never built.
+    """
+    name: str
+    pinecone_index: str
+    root: Path | None
+    db_path: Path
+    bm25_dir: Path
+    embeddings_dir: Path
+
+    @property
+    def bm25_index(self) -> Path:
+        return self.bm25_dir / "bm25_index.pkl"
+
+    @property
+    def bm25_ids(self) -> Path:
+        return self.bm25_dir / "bm25_chunk_ids.json"
+
+    @property
+    def build_manifest(self) -> Path | None:
+        """What the build read and wrote, stage by stage (src/retrieval/index_build.py)."""
+        return self.root / "build.json" if self.root else None
+
+    @property
+    def upload_log(self) -> Path | None:
+        """The Pinecone upload log, kept apart from the database so a rebuild never erases it."""
+        return self.root / "upload_log.sqlite" if self.root else None
+
+
+INDEX_V2_DIR = DATA_DIR / "index_v2"  # git-ignored, like the rest of data/
+V1_INDEX = IndexLayout("v1", PINECONE_INDEX, None, DB_PATH, INDEX_DIR, EMBEDDINGS_DIR)
+V2_INDEX = IndexLayout("v2", "paperpilot-v2", INDEX_V2_DIR, INDEX_V2_DIR / "paperpilot_v2.db",
+                       INDEX_V2_DIR / "bm25", INDEX_V2_DIR / "embeddings")
+INDEX_LAYOUTS = {layout.name: layout for layout in (V1_INDEX, V2_INDEX)}
+# The version the retriever reads unless told otherwise. It stays v1 until Phase 3 shows
+# that v2 retrieves better; PAPERPILOT_INDEX=v2 (or an explicit layout) selects v2.
+DEFAULT_INDEX = "v1"
+
+
+def index_layout(name: str | None = None) -> IndexLayout:
+    """The layout named `name`, else PAPERPILOT_INDEX, else DEFAULT_INDEX."""
+    name = name or os.getenv("PAPERPILOT_INDEX", "").strip() or DEFAULT_INDEX
+    if name not in INDEX_LAYOUTS:
+        raise ValueError(f"unknown index version {name!r}; choose one of {sorted(INDEX_LAYOUTS)}")
+    return INDEX_LAYOUTS[name]
 
 # --- Retrieval ---------------------------------------------------------------------
 # HybridRetriever defaults

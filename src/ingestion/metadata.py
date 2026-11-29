@@ -32,3 +32,8 @@ def normalize_records(papers: list[dict]) -> list[dict]:
 def load_metadata(metadata_file: Path = METADATA_FILE) -> list[dict]:
     with open(metadata_file, "r", encoding="utf-8") as f:
         return normalize_records(json.load(f))
+
+
+def by_clean_id(papers: list[dict]) -> dict[str, dict]:
+    """Records keyed by clean paper ID, for joining to chunks (whose IDs are always clean)."""
+    return {p["arxiv_id"]: p for p in normalize_records(papers)}

@@ -14,7 +14,78 @@ The record of **what changed in v2, why, and how we know it worked**. The plan (
 
 ## Phase 2: Indexing (in progress)
 
-**Status:** 2026-11-28. The plan was revised before any code. In plan review round 1, decisions D1–D5 were approved and 4 of 4 findings confirmed and written into the plan. No code yet. Stage C (the Pinecone upload) needs its own approval.
+**Status:** 2026-11-28. The plan was revised before any code; in plan review round 1, decisions D1–D5 were approved and 4 of 4 findings confirmed and written into the plan (committed as `1c6ba8e`). **Stage A (2.0): ✅ done and signed off** (review round 1: 2 of 2 findings confirmed and fixed); 401 tests pass. Stage C (the Pinecone upload) needs its own allowance check and approval.
+
+### Stage A: plumbing and guards (2.0)
+
+#### What changed
+| Item | Change |
+|---|---|
+| Index versions | [config.py](src/config.py): one `IndexLayout` per version.<br>• **v1** is frozen: it has no build folder, and the same Pinecone index, BM25 folder and database as before.<br>• **v2** is `data/index_v2/` plus Pinecone `paperpilot-v2`.<br>`index_layout()` takes `PAPERPILOT_INDEX`, else `DEFAULT_INDEX = "v1"`. Also new: `EMBED_MODEL_REVISION` (`d4aa6901…`), `EMBED_MAX_SEQ_LENGTH` 512, and `V1_PINECONE_INDEX = "paperpilot"`, the pinned v1 name |
+| Build guards | New [index_build.py](src/retrieval/index_build.py):<br>• `check_layout()`: every output lies inside the build folder; the folder overlaps no protected path (the v1 outputs, the corpus, staging, the raw and processed data, the snapshots and pins); the Pinecone index isn't v1's, whatever `PINECONE_INDEX_NAME` says;<br>• `require_published_corpus()`: `CURRENT` must exist and name a generation whose files match its `generation.json`;<br>• `preflight()` runs both and writes nothing |
+| Build manifest | `open_build()` runs `preflight()`, and only then creates the build folder, takes a lock and opens `build.json`. `build.json` records the corpus generation and the chunk files' SHA-256; one build folder belongs to one generation. Per stage, it records the inputs and the outputs' SHA-256:<br>• `completed()` counts a stage only for identical inputs and unchanged outputs;<br>• `record()` re-checks `CURRENT` first;<br>• `read_corpus()` parses only bytes whose hash was recorded;<br>• `output()` keeps paths inside the folder (no `..`).<br>`encoder_identity()` gives the model and its revision, the tokenizer revision, the maximum length, the normalization and the library versions |
+| Builders | `embedder`, `bm25_index`, `check_embeddings` and `pinecone_store`: their v1 write code is removed. It read `data/chunks` and wrote `data/embeddings`, `data/index`, `data/paperpilot.db` and Pinecone `paperpilot`; it stays in git history. Each command now runs `preflight()`, then stops with exit 1 and "not rebuilt for v2 yet", naming its plan item. `pinecone_store` keeps its pure helpers (v1's metadata fields); `safe_int()`'s truncation is documented there and fixed in 2.2/2.3 |
+| Retriever | `HybridRetriever(layout=None)` reads the given layout's index, BM25 files and database. The default is v1, exactly what it read before |
+| Clean-ID join | `metadata.by_clean_id()`, used by `pinecone_store.load_enriched_map()` and `sanity_check.py` |
+| `.gitignore` | Adds `data/index_v2/` (D1). It wasn't covered: `git check-ignore` found no rule for it until this line was added |
+
+#### Why
+- **The review's finding:** without `CURRENT`, the readers fall back to v1, so output guards alone could build a "v2" index from v1 chunks.
+- **v1 defaults:** the old builders wrote v1's outputs by default; `python -m src.retrieval.pinecone_store` would have added rows to the frozen v1 database.
+- **Code not yet rebuilt stops.** Keeping it running would let v1-era code (ID-only caches, truncated counts) produce v2 outputs. Phase 1 Stage B did the same: a stand-in validator kept every real run staged until Stage C.
+
+#### Evidence
+- **Tests: 401 pass** (318 + 83 in [test_index_build.py](tests/test_index_build.py), with each parametrized case counted; 13 of them added in review round 1, see below). They run on a tiny corpus published offline, with temp stand-ins for the v1 outputs:
+  - **the guard**, on the real configuration:
+    - the v2 layout passes and v1's is frozen;
+    - each v1 output (database, BM25 folder, embeddings folder, chunks), a build folder containing or inside v1's or the corpus, the v1 index (both names) and an empty name are each refused;
+    - the protected name equals the v1 manifest pinned in git;
+  - **zero writes:**
+    - every builder and `open_build()` is tried with `CURRENT` missing, naming a missing generation, naming `v1`, and with a chunk file changed at the same size;
+    - each is refused, and the whole temp tree is byte-identical afterwards, with no build folder;
+    - each builder also refuses each v1 output before writing anything;
+    - with a valid corpus, each builder stops after the checks with nothing written;
+  - **the manifest:**
+    - opening records the generation and the hashes from `generation.json`, and writes only `build.json` and the lock;
+    - reopening continues the same build;
+    - a folder of another generation is refused, unchanged;
+    - a corpus published during a build stops `record()`;
+    - a stage counts only for the same inputs and unchanged outputs, also after reopening;
+    - outputs outside the folder, or missing, are refused;
+    - a chunk file changed after opening is refused by `read_corpus()`;
+    - a second build is locked out;
+    - a new model revision changes the encoder identity;
+  - **the retriever:**
+    - `index_layout()` defaults to v1 and follows `PAPERPILOT_INDEX`;
+    - v1's layout equals the constants it read before;
+    - with fake model and Pinecone objects, `HybridRetriever` reads the layout it's given, and defaults to v1;
+  - **the join:** versioned IDs join by clean ID, and duplicates raise.
+- **The tests catch a weak guard.** A throwaway pytest plugin weakened the guard; no source file was edited.
+  - With v1's fallback restored, all 20 zero-write cases fail.
+  - With the hash check removed, the changed-file case fails for all 5 entry points.
+- **On the real checkout:**
+  - each command passed the checks on generation `20261128T231808Z-def548`, stopped with exit 1 and created no `data/index_v2/`;
+  - a search through the default retriever used v1 (`paperpilot`, 44,999 BM25 documents) and returned results (one read-only query);
+  - `verify --version v1` passes.
+
+#### Review (round 1)
+The reviewer re-ran all 388 tests and `verify --version v1` (both passed), then held the commit for two gaps found with temporary fixtures. After the fixes, the reviewer signed Stage A off. Both were reproduced here first: the new tests below failed on the code as it was (9, plus 4 builder cases), and pass after the fix.
+
+| Finding (reviewer) | Reproduced | Fix | After the fix |
+|---|---|---|---|
+| 🔴 A build can record a stage after its corpus was superseded: `CURRENT` switched while `record()` hashed the outputs, the stage was still recorded, and `require()` accepted it | ✅ "DID NOT RAISE": `record()` checked `CURRENT` *before* hashing, so a switch during hashing went unseen | `record()` hashes first, then does the final `CURRENT` check and the manifest write while holding the **corpus publication lock**, so nothing can be published in between. While a publication holds the lock, the stage isn't recorded. `require()` checks `CURRENT` too | Refused, and the manifest is unchanged. Tests: `CURRENT` switched during output hashing; a stage recorded before `CURRENT` moved on is no longer required; a stage isn't recorded while a publisher holds the lock, and is once the lock is free |
+| 🟠 The layout guard accepts overlapping outputs: a database path equal to `upload_log.sqlite` passed, so a database rebuild (2.3) could erase the upload log (2.2) | ✅ `check_layout()` accepted it on the real v2 layout | No two outputs may be equal or nested: database, BM25 folder, embeddings folder, `build.json`, upload log and the build lock | Refused. Tests: that exact configuration (directly, and through every builder, with zero writes); the database as `build.json` or as the lock; the BM25 folder equal to, or inside, the embeddings folder; the database inside the BM25 folder |
+
+#### Decisions
+- **No data in Stage A:** a builder not yet rebuilt stops after `preflight()`, without opening a build, so Stage A writes nothing even with a valid corpus.
+- **A publication in progress blocks recording** (review round 1): `record()` refuses rather than waits. A publication changes `CURRENT`, which would refuse the record anyway.
+- **v1's index is protected by name:** both the pinned `paperpilot` and whatever `PINECONE_INDEX` resolves to.
+- **One build folder per generation:** a new generation needs a new folder; move the old one aside.
+- **Stage inputs are per stage,** so a corrected citation count redoes only the stages that read the enriched file.
+
+#### Deferred
+- **Stage B** (2.1, 2.3, 2.4) rebuilds the builders on `open_build()`.
+- **Still on v1, read-only:** `verify_pinecone.py` and `scripts/retrieval_sanity_check.py`. Their v2 checks come with 2.2 and 2.5. `app.py` and the eval scripts read v1's `DB_PATH` until Phase 3 switches retrieval.
 
 ### Plan revision (2026-11-28, before any code)
 

@@ -29,6 +29,7 @@ data/processed/
 data/chunks/
 data/embeddings/
 data/index/
+data/index_v2/
 src/ingestion/data/
 
 # Frontend

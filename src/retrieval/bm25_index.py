@@ -1,74 +1,23 @@
-import json
-import pickle
-import numpy as np
-from pathlib import Path
-from rank_bm25 import BM25Okapi
-from tqdm import tqdm
-from src.config import CHUNKS_DIR, INDEX_DIR
-from src.retrieval.retriever_utils import tokenize
+"""
+BM25 over the v2 child chunks (plan item 2.4).
+
+v1's builder read data/chunks and wrote data/index, the frozen v1 BM25 files. It is in git
+history (tag v1-baseline). Its v2 replacement (the published children, v1's tokenizer, an
+atomic write into the v2 build folder) is plan item 2.4, Stage B.
+
+Until then this command runs the build guards (plan 2.0) and stops, so it can't write v1's
+BM25 files and no v2 index comes from the old code:
+
+    python -m src.retrieval.bm25_index
+"""
+from src.config import V2_INDEX
+from src.retrieval.index_build import NotRebuiltYet, main_for, preflight
 
 
-def build_bm25_index(
-    chunks_dir: Path = CHUNKS_DIR,
-    index_dir: Path = INDEX_DIR
-):
-    index_dir.mkdir(parents=True, exist_ok=True)
-
-    print("Loading child chunks...")
-    with open(chunks_dir / "chunks_child.json", encoding="utf-8") as f:
-        child_chunks = json.load(f)
-
-    print(f"Building BM25 index over {len(child_chunks)} chunks...")
-
-    corpus = []
-    chunk_ids = []
-
-    for chunk in tqdm(child_chunks, desc="Tokenizing"):
-        tokens = tokenize(chunk["text"])
-        corpus.append(tokens)
-        chunk_ids.append(chunk["chunk_id"])
-
-    print("Building BM25 index...")
-    bm25 = BM25Okapi(corpus)
-
-    index_file = index_dir / "bm25_index.pkl"
-    ids_file = index_dir / "bm25_chunk_ids.json"
-
-    with open(index_file, "wb") as f:
-        pickle.dump(bm25, f)
-
-    with open(ids_file, "w", encoding="utf-8") as f:
-        json.dump(chunk_ids, f)
-
-    print(f"BM25 index saved → {index_file}")
-    print(f"Chunk IDs saved  → {ids_file}")
-    print(f"Corpus size: {len(corpus)} documents")
-
-    return bm25, chunk_ids
-
-
-def load_bm25_index(
-    index_dir: Path = INDEX_DIR
-) -> tuple:
-    """Load BM25 index and chunk IDs from disk."""
-    with open(index_dir / "bm25_index.pkl", "rb") as f:
-        bm25 = pickle.load(f)
-
-    with open(index_dir / "bm25_chunk_ids.json", encoding="utf-8") as f:
-        chunk_ids = json.load(f)
-
-    return bm25, chunk_ids
+def build_bm25_index(layout=V2_INDEX, **checks) -> None:
+    preflight(layout, **checks)
+    raise NotRebuiltYet("the BM25 builder", "2.4", "Stage B")
 
 
 if __name__ == "__main__":
-    bm25, chunk_ids = build_bm25_index()
-
-    print("\nTesting BM25...")
-    query_tokens = tokenize("attention mechanism transformer")
-    scores = bm25.get_scores(query_tokens)
-    top5_idx = np.argsort(scores)[::-1][:5]
-
-    print(f"Query: 'attention mechanism transformer'")
-    print(f"Top 5 BM25 results:")
-    for idx in top5_idx:
-        print(f"  [{scores[idx]:.4f}] {chunk_ids[idx]}")
+    raise SystemExit(main_for(build_bm25_index))

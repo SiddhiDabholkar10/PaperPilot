@@ -2,6 +2,7 @@
 import json
 from src.config import METADATA_FILE, ENRICHED_FILE, REFERENCES_FILE, MANIFEST_FILE
 from src.ingestion.corpus import resolve_corpus
+from src.ingestion.metadata import by_clean_id
 
 CORPUS = resolve_corpus()  # resolved once: every chunk file below comes from the same corpus
 
@@ -76,7 +77,7 @@ print(f"  Orphan children: {len(orphans)}")
 
 print("\n=== Enrichment-Chunk Join Test ===")
 # Verify we can join enriched metadata to chunks
-enriched_map = {p["arxiv_id"]: p for p in enriched}
+enriched_map = by_clean_id(enriched)  # chunk IDs are clean, so join by clean ID (plan 2.0)
 chunk_ids = {c["arxiv_id"] for c in children}
 enrichment_coverage = sum(
     1 for aid in chunk_ids
