@@ -17,6 +17,8 @@ Settings (all in src/config.py, overridable from .env):
     PAPERPILOT_TRACING=1                     turn tracing on
     PAPERPILOT_TRACING_EXPORTER=otlp         send spans to a trace viewer (default)
     PAPERPILOT_TRACING_EXPORTER=console      print spans to stdout (no Docker needed)
+    PAPERPILOT_TRACING_EXPORTER=none         record spans in-process only (e.g. the retrieval
+                                             eval's per-step timer, add_span_processor); send nothing
     OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=...   default http://localhost:6006/v1/traces (Phoenix)
     PAPERPILOT_TRACE_CONTENT=1               opt in to prompt/answer text in spans (default: off)
 
@@ -115,8 +117,10 @@ def init_tracing(
 
         _stats = _ExportStats(OTLPSpanExporter(endpoint=endpoint or OTLP_TRACES_ENDPOINT))
         provider.add_span_processor(BatchSpanProcessor(_stats))
+    elif kind == "none":
+        _stats = None  # spans reach only processors added with add_span_processor()
     else:
-        raise ValueError(f"Unknown tracing exporter {kind!r} (use 'otlp' or 'console')")
+        raise ValueError(f"Unknown tracing exporter {kind!r} (use 'otlp', 'console' or 'none')")
 
     _provider = provider
     # Become the global provider only if nobody else has one, so auto-instrumentation
@@ -134,6 +138,17 @@ def get_tracer(name: str) -> trace.Tracer:
     return _provider.get_tracer(name)
 
 
+def add_span_processor(processor) -> bool:
+    """
+    Also hand every finished PaperPilot span to `processor` (an OpenTelemetry SpanProcessor),
+    e.g. to time steps in-process. Returns False, adding nothing, while tracing is off.
+    """
+    if _provider is None:
+        return False
+    _provider.add_span_processor(processor)
+    return True
+
+
 def capture_content() -> bool:
     """Whether spans may include prompt and answer text. Off unless explicitly enabled."""
     return TRACE_CAPTURE_CONTENT
@@ -147,6 +162,8 @@ def flush() -> dict:
     if _provider is None:
         return {"active": False, "flushed": True, "exported": 0, "failed": 0, "last_error": None}
     flushed = _provider.force_flush()
+    if _stats is None:  # exporter "none": nothing is sent, so nothing can fail to arrive
+        return {"active": True, "flushed": flushed, "exported": 0, "failed": 0, "last_error": None}
     return {
         "active": True,
         "flushed": flushed,

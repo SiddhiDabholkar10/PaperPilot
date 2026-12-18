@@ -12,6 +12,61 @@ The record of **what changed in v2, why, and how we know it worked**. The plan (
 
 ---
 
+## Phase 3: Retrieval
+
+**Status:** 🔄 In progress. Three stages agreed (A measure, B fixes + Checkpoint 3, C improvements). **Stage A (3.0): ✅ done and signed off** (2026-12-18; review round 1: 4 of 4 findings confirmed and fixed); not yet committed.
+
+### Stage A: measure (3.0 + eval prep), ✅ signed off
+
+#### What changed
+| Item | Change |
+|---|---|
+| Retriever spans | [retriever.py](src/retrieval/retriever.py): `retrieve()` opens `retriever.retrieve` with five child spans (`STEP_SPANS`): `embed_query`, `dense_search`, `bm25_search`, `rrf_fusion`, `sqlite_lookup`. Attributes: the index, Pinecone index and settings; returned counts and score range per search; fusion candidates and overlap; lookup counts (BM25-only, paper-cap skips, same-parent skips, parent and paper lookups, abstracts added). Score aggregation runs only while a span is recording; the query text only with content capture on. The retrieval logic is unchanged, moved into `_retrieve_steps()` / `_assemble()` |
+| Precise durations | Each span also carries `retrieval.elapsed_ms` from `perf_counter`. Found on the first real run: Python 3.11 on Windows timestamps spans with `GetSystemTimeAsFileTime` (resolution 15.6 ms), too coarse for steps of a few ms |
+| Tracing | [tracing.py](src/tracing.py): exporter `none` (spans reach in-process processors only, nothing sent) and `add_span_processor()` |
+| Eval | [retrieval_eval.py](eval/retrieval_eval.py) rewritten as a CLI: `--index` required (the environment is ignored), `--gold original20/expanded100/both`, `--top-k`, `--out`, `--trace none/console/otlp`. Both gold schemas normalized and validated before the retriever connects. Each run writes a new report in `eval/results/` (never overwrites; refuses `eval/baseline_v1/`) recording the resolved Pinecone index and vector count, local files, build and generation (v2), git commit, the gold file's SHA-256 and the settings. An untimed warm-up query precedes the questions. With tracing on, per-step latency goes in the report, and a missing step span fails the run (exit 3). Recall is the same calculation as before |
+
+#### Review (before the build)
+Three findings, each checked against the code first; all held and are built in.
+
+| Finding (reviewer) | Confirmed | Fix |
+|---|---|---|
+| 🔴 The gold sets use different field names | ✅ 20 questions: `type`, `required_hops`; 100: `question_type`, `hops` | `normalize_question()`: one schema; missing, empty or conflicting fields and duplicate IDs refused before any query |
+| 🔴 Spans alone would record nothing | ✅ `get_tracer()` is a no-op until `init_tracing()` | The eval initializes tracing (`--trace`, else `PAPERPILOT_TRACING`) and fails if any of the five step spans is missing |
+| 🟡 Record what each run queried | ✅ `PAPERPILOT_INDEX` and `PINECONE_INDEX_NAME` can change it silently | `--index` explicit; the report records the resolved index, vector count, gold set and `top_k`; v1 pointed away from `paperpilot` is flagged (`v1_index_is_frozen_paperpilot`) with a warning |
+
+#### Evidence
+- **Tests: 615 pass** (595 + 20 in the new [test_retrieval_eval.py](tests/test_retrieval_eval.py)). The real `retrieve()` runs on a tiny world (real SQLite and BM25, fake Pinecone and encoder): both real gold files normalize (20 + 100, values preserved); bad questions refused; a bad gold set stops the run before the retriever connects; recall equals v1's formula; five step spans under one parent, with their attributes; query text only with content capture; tracing changes no result; score aggregation never runs untraced; an enabled run reports every step (warm-up excluded) and what it queried, with the CLI index winning over `PAPERPILOT_INDEX`; a missing span exits 3; a redirected v1 is flagged; reports never overwritten.
+- **Real runs (2026-12-18, Pinecone reads only, about 240 queries):**
+
+| Gold set | v1 (`paperpilot`, 45,799) | v2 as-is (`paperpilot-v2`, 90,497) | v2 vs v1 per question |
+|---|---|---|---|
+| 20 questions | **0.550** (perfect 5, zero 3) = frozen | **0.492** (4, 4) | 0 better / 3 worse |
+| 100 questions | **0.738** (48, 4) = frozen | **0.683** (37, 5) | 7 better / 20 worse |
+
+  - **v1 reproduces the frozen baseline exactly**, so the new eval measures what the old one did.
+  - **v2 as built is worse on both gold sets.** Not explained by fewer distinct papers in the top 10 (v2 8.75 / 9.42, v1 8.95 / 9.27), nor by gold questions written from v1 chunks (the 100 were generated from metadata abstracts). Abstract hits rose from 42 to 108 on the 100 questions. Every question type drops on the 100 (largest: definition 0.775 → 0.675).
+  - **Latency** (median, 100 questions; v2 / v1): whole call 1,023 / 484 ms; BM25 875 / 398 ms (twice the documents, scored by a full scan); Pinecone 61 / 56 ms; query embedding 73 / 18 ms; SQLite 1.9 ms; fusion under 0.1 ms. BM25, not Pinecone, is the slow step.
+  - Reports: `eval/results/retrieval_v1_both_20261218T053738Z.json`, `eval/results/retrieval_v2_both_20261218T053531Z.json`. A first v1 run with coarse span timings was deleted after the precise-duration fix (its recall was identical).
+
+#### Review (round 1)
+Four findings, each confirmed in the code first; all fixed.
+
+| Finding (reviewer) | Confirmed | Fix | After the fix |
+|---|---|---|---|
+| 🔴 Concurrent evals can overwrite a report | ✅ `check_output()` ran before retrieval; `write_text_atomic()` publishes with `os.replace()`, which replaces silently | New `fileutils.write_text_new()`: temporary file, then a hard link to the destination, which fails if it exists, whenever it appeared. `publish()` keeps a report whose path was taken under a new sibling name and the run exits 4. Default names add a random suffix, so runs in the same second differ. The early check stays as a friendly refusal only | Tests: a path created after the check keeps the other run's content, the report lands beside it, exit 4, no temporary file left; `write_text_new` refuses an existing file; two default names in one second differ |
+| 🔴 The frozen recall@10 is shown at any cutoff | ✅ | Shown only at `--top-k 10` (`FROZEN_TOP_K`); other cutoffs say there is no frozen value | Test: a `--top-k 5` run prints neither 0.550 nor 0.738; `--top-k 10` prints both |
+| 🟠 The span check counts totals per gold set | ✅ a missing span on one question and a duplicate on another summed to the right total | `check_spans()`: per question, exactly one root span and exactly one of each step, a child of that root in the same trace (spans are filed by question ID through `evaluate_retrieval(before_each=...)`). Bad questions are named in the report (`span_problems`) and on stderr, and left out of the latency summary | Tests: Q001 without its BM25 span and Q002 with two fail the run naming both; a wrong parent or trace, and stray spans, are problems |
+| 🟠 Gold validation accepts empty values | ✅ an empty ID or `hops: null` passed | Values checked before the retriever connects: ID, question, type and difficulty non-empty text; hops a whole number ≥ 1 (not a bool or a string); required papers non-blank | Tests: 10 new refusal cases; both real gold files still load |
+
+- **Tests: 630 pass** (615 + 15). **The tests catch each weakness put back** (throwaway plugin, no source edited): the old publish 1 test fails; totals per gold set 3; keys-only validation 14; the frozen value at any cutoff 1.
+- **Real check:** v2 on the 20 questions, 21 Pinecone reads, report in the scratchpad: no span problems (all 20 questions pass the per-question check), recall 0.492 as before.
+
+#### Decisions
+- Stage B starts with a diagnosis of the v2 drop (dense-only and BM25-only recall per version, as in Experiment 1) before any fix.
+
+---
+
 ## Phase 4: Agent (not started)
 
 ### Plan addition (2026-12-17): MCP server pilot (4.9)
