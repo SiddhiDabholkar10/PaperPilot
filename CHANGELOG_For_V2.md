@@ -12,9 +12,113 @@ The record of **what changed in v2, why, and how we know it worked**. The plan (
 
 ---
 
+## Phase 4: Agent (not started)
+
+### Plan addition (2026-12-17): MCP server pilot (4.9)
+- **What changed (plan only):** new item 4.9, an MCP server built with FastMCP as a local pilot after Checkpoint 4: `search_papers`, `get_paper`, `corpus_stats` (free) and `ask_question` (paid, with a call limit). A budget row was added (~$0.05).
+- **Why:** to let AI assistants use PaperPilot as a tool. It comes after Phase 4 so it exposes the fixed agent, not v1's.
+- **Decisions:** Phase 5 runs exactly as planned. The pilot is a thin wrapper that changes no agent or retriever code; its dependencies go in a separate requirements file; local stdio only.
+
 ## Phase 2: Indexing (in progress)
 
-**Status:** 2026-11-28. The plan was revised before any code; in plan review round 1, decisions D1–D5 were approved and 4 of 4 findings confirmed and written into the plan (committed as `1c6ba8e`). **Stage A (2.0): ✅ done and signed off** (review round 1: 2 of 2 findings confirmed and fixed); 401 tests pass. Stage C (the Pinecone upload) needs its own allowance check and approval.
+**Status:** 2026-12-17. The plan was revised before any code; in plan review round 1, decisions D1–D5 were approved and 4 of 4 findings confirmed and written into the plan (committed as `1c6ba8e`). **Stage A (2.0): ✅ done and signed off** (review round 1: 2 of 2 findings confirmed and fixed; committed as `832eb63`). **Stage B (2.1, 2.3, 2.4): ✅ done and signed off** (review round 1: 4 of 4 findings confirmed and fixed; review round 2: 1 of 1 confirmed and fixed); 481 tests pass; the real local build, redone in the new layout, is in `data/index_v2/`. Stage C (the Pinecone upload) needs its own allowance check and approval.
+
+### Stage B: local builds (2.1, 2.3, 2.4)
+
+#### What changed
+| Item | Change |
+|---|---|
+| 2.1 embeddings | [embedder.py](src/retrieval/embedder.py) rebuilt on `open_build()`:<br>• the model is loaded at the pinned revision with `local_files_only=True`, so the step makes no network request; `max_seq_length` is set to 512;<br>• **shards** of 4,096 rows (`embeddings/shards/<kind>-<n>.npy` + a `.json` sidecar holding the row IDs, the SHA-256 of each row's exact text, the encoder identity and the vectors' SHA-256). The vectors are written first and the sidecar last, each atomically, so an interrupted shard is never reused;<br>• a shard is **reused only if its IDs, text fingerprints and encoder identity all match** and its vectors match the sidecar's hash; anything else is embedded again. A finished shard is never rewritten;<br>• every block is checked before it's stored: one row per text, the right dimension, finite, unit length; float64 is stored as float32;<br>• **final files**, in the run's version folder `embeddings/v-<id>/` (review round 1): `embeddings_child.npy`, `embeddings_abstract.npy` (float32, row i = chunk i), their row-ordered ID lists, and `embeddings_report.json` (token counts per row, every text over 512 tokens, and one fingerprint of each kind's rows);<br>• the stage's inputs are the encoder identity (now including the dimension) and the files it reads; a completed stage loads no model |
+| 2.1 check | [check_embeddings.py](src/retrieval/check_embeddings.py) rewritten, read-only (`open_build(read_only=True)`: no folder, no lock, no write, and refused when nothing is built; review round 1): the stage's files match their recorded SHA-256; the ID lists equal the chunk files, in order; float32, shape, finite, unit length; a random sample (64 per kind by default) is embedded again and compared (cosine ≥ 0.9999, D3; it reports how many are bit-identical); the texts over 512 tokens are listed |
+| 2.3 database | New [database.py](src/retrieval/database.py) (`python -m src.retrieval.database`), split out of `pinecone_store`, which now stops only for 2.2. It builds `paperpilot_v2.db` **fresh, into a new version folder, `database/v-<id>/`, which counts once it is recorded** (review round 1):<br>• `papers`: the papers that have chunks (D2), joined by clean ID; a chunked paper missing from the enriched file stops the build;<br>• `parent_chunks`: v1's columns (the retriever reads them) plus the section positions;<br>• `child_chunks` (new): every child with `row_index`, its row in the chunk file, BM25 document and embedding row (for 3.3);<br>• `abstract_chunks` (new, D4): the exact text embedded, its source, its token count and `truncated`. The counts come from the embeddings report, and the rows must have the fingerprint the embedder recorded;<br>• `build_info`: the build, the generation, the SHA-256 of the chunk files, the enriched file and the embeddings report;<br>• foreign keys on (every child has its parent, every chunk its paper), then `foreign_key_check` and row counts against the inputs.<br>`parse_count()` never truncates and refuses anything that isn't a non-negative whole number (missing stays 0, as in v1); `parse_year()` is separate |
+| 2.4 BM25 | [bm25_index.py](src/retrieval/bm25_index.py) rebuilt on `open_build()`: v1's tokenizer and `BM25Okapi` parameters, children only, into `bm25/`. Before recording, every document is compared with its child (same terms, same counts) and the ID list with the child IDs in order; both files are written into one version folder and switch together (review round 1). The stage's inputs include the tokenizer's source SHA-256, the `rank_bm25` version and the parameters |
+| Plumbing | `fileutils.atomic_output()`: any file (binary, SQLite) is written beside its target and renamed in, or removed on error. `open_build(read_only=True)` for checkers. Version folders and `make_dir()` (review round 1). `encoder_identity()` adds the dimension |
+
+#### Why
+- **Resuming by ID alone is wrong for v2:** 28,416 chunk IDs are shared with v1, 23,048 of them with different text. The shard key is the exact text's fingerprint plus the encoder.
+- **v1's database never updated a row** (`INSERT OR IGNORE`) and truncated counts. Measured on the real build: v1's `papers` disagrees with the enriched file for 13 papers; v2's for 0.
+- **Token counts come with the embeddings:** "the exact text given to the encoder, and whether it was truncated" (D4) is something only the embedder knows, so the database reads it from the embeddings stage instead of tokenizing a second time.
+
+#### Evidence
+- **Tests: 455 pass** before review round 1 (473 after it, see below) (401 + 6 in [test_index_build.py](tests/test_index_build.py): the database builder joins every refusal case, and only the Pinecone upload still stops after the checks; + 48 in the new [test_index_v2_builds.py](tests/test_index_v2_builds.py)). They run on a tiny corpus published offline, with a fake, deterministic encoder (no GPU, no model):
+  - **embeddings:** row i is the vector of chunk i's text, float32, unit length; a full build of all three stages writes only inside the build folder (the corpus, the v1 stand-ins and the enriched file byte-identical, no partial files left); a completed stage loads no model and writes nothing; an interrupted run resumes with only the missing shards, the finished ones byte-identical and untouched; a shard with no sidecar, with vectors changed after it, or with an unreadable sidecar is embedded again; a changed text under an existing ID re-embeds only its shard; a new model revision or library version re-embeds identical text; bad vectors (not normalized, wrong dimension, not finite) are refused with no shard written; the token-limit report; the layout's embeddings folder is the one used;
+  - **the check:** passes and writes nothing; fails when a fresh embedding differs; refuses with nothing built (and creates nothing) or with a changed file;
+  - **database:** needs the embeddings stage; row counts and order equal the chunk files; only papers with chunks; every child has its parent; an orphan child is refused with no database; 228,510 stays 228,510 and years parse; `parse_count` refuses `"12k"`, `-1`, `3.5`, `True`, `"1,234"`; a re-run with the same inputs does nothing, and after a citation change updates the row and `build_info`'s enriched hash; an interrupted build leaves no database, and leaves an existing one byte-identical; a paper missing from the enriched file is refused; abstract token counts and `truncated` come from the embeddings; abstract rows that weren't the ones embedded are refused;
+  - **BM25:** document i has exactly child i's terms, the IDs are in order, v1's parameters; the check catches a reordered ID list and swapped documents; rebuilt only when its inputs change; an interrupted write leaves the previous files;
+  - **the retriever** opens the v2 build: it loads the BM25 files, and reads parents, paper metadata (228,510) and the BM25-only fallback from the v2 database.
+- **The tests catch a weakened protection** (a throwaway pytest plugin changed the code in memory; no source file was edited): reusing shards by ID alone (v1's rule) fails 3 tests; dropping the encoder from the key, 2; skipping the vectors' hash, 4; v1's truncating `safe_int()`, 6.
+- **Real local build** (GPU and disk only, no network; generation `20261128T231808Z-def548`; everything in `data/index_v2/`):
+
+  | Item | Result |
+  |---|---|
+  | Embeddings | 89,694 children in 22 shards + 803 abstracts in 1, on the RTX 5070 Laptop: **14 min 40 s**. Shapes (89,694, 1024) and (803, 1024), float32, all unit length |
+  | Over 512 tokens | **Children: 0** (longest 374 tokens). **Abstracts: 4**: `2503.20201` (1,054 tokens, 4,424 chars), `2506.13923` (920), `2503.10664` (767), `2501.17510` (747); recorded as `truncated` in the database |
+  | Re-run | "already built", nothing written (0.9 s); the same for the database and BM25 |
+  | Check | **PASS**: 64 child and 64 abstract rows embedded again, **all 128 bit-identical** (lowest cosine 0.9999999, float rounding in the dot product) |
+  | Loading | `embeddings_child.npy` in 0.08 s |
+  | Database | 3.6 s. 803 papers, 27,877 parents, 89,694 children, 803 abstracts (4 truncated); `foreign_key_check` empty, `integrity_check` ok. ResNet 228,510 / 32,153 (v1: 2,285 / 3,215); "Attention is all you need" 177,284 / 19,856 (v1: 1,772 / 1,985); `2605.22675` 1 (v1: 0). **Every v2 count equals the enriched file; v1 differs for 13 papers** |
+  | BM25 | 4.9 s. 89,694 documents, 0 term mismatches; 26 children have no terms under v1's tokenizer (e.g. "...") |
+  | Sizes | embeddings 721 MB (360 MB of final files + the same again in shards), database 100 MB, BM25 37 MB |
+  | v1 | `verify --version v1` passes; the corpus still resolves, hash-verified, to the same generation; `python -m src.retrieval.pinecone_store` still stops (exit 1) |
+
+#### Review (round 1)
+The reviewer re-ran all 455 tests and `verify --version v1` (both passed), and re-checked the real build: all 128 re-embedded rows bit-identical, all 89,694 BM25 rows matching in order and term counts, SQLite passing its integrity and foreign-key checks, every citation count equal to the enriched file. The reviewer agreed with the fresh database, the token counts from the embeddings and keeping the shards, and reported four gaps found with temporary fixtures. All four were reproduced here first, with a throwaway test file run against the code as it was: each happened as described. All four are fixed.
+
+| Finding (reviewer) | Reproduced | Fix | After the fix |
+|---|---|---|---|
+| 🔴 Embedding shards can overwrite protected files: a Windows junction under `embeddings/shards` redirected the writes into a guarded v1 stand-in; the builder replaced a file there and recorded success | ✅ `child-00000.npy` in the protected stand-in was replaced, and the stage was recorded | `Build.make_dir()` creates a folder one level at a time. Each level is resolved and refused if it leads out of the build folder or into a protected path, before anything is created in it, and the stage writes to the resolved folder. The shard folder, the stage folders and the version folders all go through it. A file-level link is replaced by the rename, never written through | Refused, with nothing written through the link. Tests: a link at `embeddings/shards`, `embeddings`, `bm25` and `database`, each to a protected folder and to one outside the build (8 cases); the target is byte-identical afterwards and no stage is recorded |
+| 🔴 An interrupted BM25 rebuild invalidates the previous build: with the ID list's write failing after the pickle was replaced, the old manifest rejected the files, while the retriever loaded the unrecorded pickle | ✅ the recorded stage no longer matched its files, and a reader of the fixed path loaded the new pickle. The database and the embeddings had the same gap: each replaced its files before recording them | **Version folders:**<br>• each run of a stage writes into a new `v-<id>` folder inside its stage folder, and `record()` names it in `build.json`. That one manifest write switches all of the stage's files at once;<br>• a run that stops before recording removes its folder and leaves the previous version recorded and valid. Once a new version is recorded, the older ones are deleted;<br>• readers open only recorded versions: `Build.stage_file()` and `read_output()` for the next stage and the check, and `committed_file()`, hash-checked, for the v2 retriever.<br>v2's database moves to `data/index_v2/database/` so that it has a stage folder; v1 keeps its fixed paths | Tests:<br>• for each of the three stages, a rebuild that writes everything but stops before recording leaves `build.json` byte-identical, the previous version untouched and still required, and the retriever on the previous files;<br>• the reviewer's exact case (the ID list's write fails);<br>• a recorded rebuild switches to the new version and removes the old one;<br>• the retriever refuses a recorded file that changed |
+| 🟠 Resumed token counts can silently corrupt SQLite: a changed shard token count survived resume, passed `check_embeddings`, and falsely marked an abstract as truncated | ✅ the altered count reached the report and the database (`truncated` = 1), and the check passed | The shards hold vectors only. Every run counts every row's tokens again with the pinned tokenizer, whether its shard is reused or not. The check also counts them all again and compares them with the report (`--sample 0` skips this, as it skips the re-embedding) | Tests: an altered count in a sidecar is ignored on resume, and the report and the database get the tokenizer's counts; the check fails on one altered count in the report, even with its hashes rewritten to match |
+| 🟡 The read-only checker creates a file: with `.build.lock` absent, `check_embeddings` recreated it and passed | ✅ the lock file was created | `open_build(read_only=True)` (was `create=False`) creates no folder, takes no lock and writes nothing. It reads `build.json` once and checks everything against that snapshot. Recorded versions never change (they are only deleted once replaced), so no lock is needed. A read-only build refuses `make_dir()`, `new_version()` and `record()` | Tests: with the lock absent, the whole temp tree is byte-identical after the check; the check runs while a build holds the lock; a read-only build refuses to write |
+
+- **Tests: 473 pass** (455 + 18 new).
+- **The tests catch each fix being undone** (the same throwaway-plugin method; no source file was edited):
+
+  | Fix undone | Tests that fail |
+  |---|---|
+  | Folders made without the level-by-level check | 3 (the links at `shards`; at the other positions, the layout guard refuses them) |
+  | Unrecorded versions kept and read | 12 |
+  | The check trusting the report's token counts | the recount test |
+  | The check taking the lock | 12 |
+
+- **The real build, redone in the new layout** (GPU and disk only, no network):
+
+  | Item | Result |
+  |---|---|
+  | Embeddings | All 23 shards reused (0 embedded); every token counted again, in **17 s** in total. Same results: 0 children and 4 abstracts over 512 tokens |
+  | Database | 3.5 s, with the same row counts and 4 truncated abstracts |
+  | BM25 | 5.1 s |
+  | Check | Run with `.build.lock` deleted first: **PASS**. Every token count equals the tokenizer's, 128 of 128 re-embedded rows are bit-identical, and no lock file was created |
+  | Retriever | Its v2 lookup opens `bm25/v-…/` and `database/v-…/`, hash check included, in 0.12 s. `integrity_check` ok, 0 foreign-key problems, ResNet 228,510 |
+  | Old files | The unversioned build's 8 files were deleted once `build.json` no longer named them. The folder is 858 MB, as before |
+  | v1 | `verify --version v1` passes; `pinecone_store` still exits 1 |
+
+- **Accepted limits:**
+  - **A running retriever should be restarted after a rebuild.** Its version is deleted once a newer one is recorded. On Windows, a file still open stays until a later run deletes it.
+  - **A link swapped in while a build runs isn't caught.** The gap between checking a folder and writing into it remains open; the threat here is a link that is already in place.
+
+#### Review (round 2)
+One finding, reproduced first with a throwaway test (a real SIGINT raised right after `os.replace` puts in the new `build.json`): 6 of 6 cases failed (3 stages × first build / rebuild). Fixed.
+
+| Finding (reviewer) | Reproduced | Fix | After the fix |
+|---|---|---|---|
+| 🔴 Ctrl+C can delete the newly published version: `record()` replaces `build.json`, then updates the in-memory manifest; a SIGINT in between made `new_version()`'s cleanup see the folder as unrecorded and delete it, while `build.json` named it. A fresh reader refused the stage | ✅ for embeddings, database and BM25, on a first build and on a rebuild | `new_version()`'s cleanup asks `build.json` **on disk** (`Build._recorded_on_disk()`) before deleting anything. It holds the build lock, as every writable build does. If the file on disk names the folder, the folder is kept and the in-memory manifest updated. If the file is unreadable or belongs to another build, the folder is kept too (uncertain). It's deleted only when the file names another version | Tests (8 new): a real SIGINT after the switch, for each stage, first build and rebuild, keeps the recorded folder, and `require()` passes; an unreadable `build.json` during cleanup keeps the folder, the recorded version stays in use, and the next recorded run removes the leftover; a switch that fails before `build.json` is replaced still removes the new folder |
+
+- **Tests: 481 pass** (473 + 8). With the fix undone in memory, 7 of the 8 fail. The eighth (a failed switch still cleans up) guards against keeping too much and passes either way.
+- **Real build:** untouched by the fix; `check_embeddings --sample 0` passes.
+- **Accepted limit:** a folder kept by this rule but not in use stays on disk until the stage's next recorded run removes it. That covers an uncertain leftover, and the previous version after a Ctrl+C-after-switch rebuild. It uses disk only (up to about 360 MB for the embeddings) and is never read.
+
+#### Decisions
+- **A fresh database instead of upserts** (agreed in review round 1). The plan says `INSERT ... ON CONFLICT DO UPDATE`. Every build starts from an empty temporary file, so each run writes current values anyway (tested), and a key that occurs twice is an error rather than a silent overwrite. The plan's goal, updating rows instead of skipping them, holds.
+- **The database depends on the embeddings stage** (its token counts; agreed in review round 1). A database rebuild needs a completed embeddings stage; a new encoder rebuilds the database too.
+- **The device isn't part of the shard key;** it is recorded in each sidecar. The plan's identity (model, tokenizer, length, normalization, libraries) is the key; GPU and CPU vectors differ only within the D3 tolerance.
+- **A missing citation count is 0**, as in v1 (the one S2 `not_found` paper); a malformed one stops the build.
+- **The shards are kept** as the resume cache (agreed in review round 1), doubling the embeddings' disk use (git-ignored, and left out of the bundle, D3).
+
+#### Deferred
+- **Stage C** (2.2): the Pinecone upload, from these embeddings, with `parse_count()` for the metadata; needs the allowance check and approval.
+- **Stage D** (2.5): the v2 snapshot, with `check_structure` extended to `child_chunks` and `abstract_chunks`; it reads the recorded versions (`committed_file()`), not fixed paths.
+- **Phase 3:** the 4 truncated abstracts (with the 14 over 2,000 chars); the 26 children with no BM25 terms (with the 42 tiny chunks, 3.8); the retriever's BM25-only fallback switching to `child_chunks` (3.3).
 
 ### Stage A: plumbing and guards (2.0)
 

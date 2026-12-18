@@ -1,22 +1,25 @@
 """
-The SQLite database and the Pinecone upload for the v2 index (plan items 2.3 and 2.2).
+The Pinecone upload for the v2 index (plan item 2.2, Stage C).
 
 v1's version wrote the frozen v1 database (data/paperpilot.db, with INSERT OR IGNORE, so
 rows were never updated) and uploaded to the v1 index, logging uploads by chunk ID inside
 that same database. It is in git history (tag v1-baseline). Its v2 replacements are:
-- plan 2.3 (Stage B): a fresh database in the v2 build folder, with upserts;
+- plan 2.3 (Stage B, done): src/retrieval/database.py builds a fresh database in the v2
+  build folder;
 - plan 2.2 (Stage C, after approval): a new index `paperpilot-v2`, with an upload log of
   its own, resumed only for records whose whole fingerprint matches and that are present
   in the remote index.
 
-Until then the command runs the build guards (plan 2.0) and stops, so it can't write v1's
-database or index, and nothing reaches Pinecone:
+Until Stage C the command runs the build guards (plan 2.0) and stops, so it can't write
+v1's index, and nothing reaches Pinecone:
 
     python -m src.retrieval.pinecone_store
 
 Kept from v1, because 2.2 keeps v1's metadata fields: the pure helpers below. Known bug,
-fixed in 2.2/2.3 with a test: safe_int() keeps only the first 4 characters (a rule meant for
-years), so 12 large citation counts are truncated in v1 (e.g. 228,510 -> 2,285).
+fixed in 2.2 with a test: safe_int() keeps only the first 4 characters (a rule meant for
+years), so 12 large citation counts are truncated in v1 (e.g. 228,510 -> 2,285). The
+database (2.3) already uses database.parse_count(), which never truncates; 2.2 switches
+the metadata to it.
 """
 import json
 from pathlib import Path
@@ -123,7 +126,7 @@ def build_pinecone_metadata(
 
 def run_store(layout=V2_INDEX, **checks) -> None:
     preflight(layout, **checks)
-    raise NotRebuiltYet("the database build and the Pinecone upload", "2.3 and 2.2", "Stages B and C")
+    raise NotRebuiltYet("the Pinecone upload", "2.2", "Stage C")
 
 
 if __name__ == "__main__":

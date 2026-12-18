@@ -60,15 +60,31 @@ class HybridRetriever:
         self.index = pc.Index(self.layout.pinecone_index)
         print(f"  Pinecone connected: {self.layout.pinecone_index}")
 
-        with open(self.layout.bm25_index, "rb") as f:
+        bm25_index, bm25_ids, self.db_path = self._local_files()
+        with open(bm25_index, "rb") as f:
             self.bm25 = pickle.load(f)
-        with open(self.layout.bm25_ids, encoding="utf-8") as f:
+        with open(bm25_ids, encoding="utf-8") as f:
             self.bm25_chunk_ids = json.load(f)
         print(f"  BM25 loaded: {len(self.bm25_chunk_ids)} documents")
 
-        self.db_path = self.layout.db_path
         print(f"  SQLite: {self.db_path.name}")
         print("HybridRetriever ready\n")
+
+    def _local_files(self):
+        """
+        The BM25 index, its ID list and the database. A frozen layout (v1) has them at fixed
+        paths. A built layout (v2) writes each rebuild into a new version folder, so only the
+        versions build.json records are opened, hash-checked (review of Stage B: a rebuild
+        that stopped halfway must never be read).
+        """
+        if self.layout.root is None:
+            return self.layout.bm25_index, self.layout.bm25_ids, self.layout.db_path
+        from src.retrieval import bm25_index, database, index_build
+        manifest = index_build.read_manifest(self.layout)
+        def committed(stage, path):
+            return index_build.committed_file(self.layout, manifest, stage, path.name)
+        return (committed(bm25_index.STAGE, self.layout.bm25_index), committed(bm25_index.STAGE, self.layout.bm25_ids),
+                committed(database.STAGE, self.layout.db_path))
 
     def _get_db(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.db_path)

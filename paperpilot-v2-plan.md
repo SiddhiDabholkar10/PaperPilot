@@ -37,7 +37,7 @@ Where a fix depends on a measurement, the plan says so. See [Experiment results]
 |---|---|---|---|
 | 0 | ✅ Done and signed off; committed as `8f16b9f` (local, formerly `34c1262`; includes the pinned manifest `data/manifests/paperpilot-v1-artifacts.json`) | `v2/phase-0-foundation` | Legacy files stay deleted (recoverable from tag `v1-baseline`). Trace viewer: Arize Phoenix 22.1. Review: 4 items fixed in Phase 0; 3 parts deferred with checkpoints (2.5 v2 artifact bundle, 5.1 install conflicts, 7.5 bundle hosting). Follow-up reviews: artifact tooling hardened (immutable, git-pinned versions; strict verify with a term-frequency order check; lock-reserved, recoverable publication); 29 tests pass. Sign-off item closed: the manifest is committed in `8f16b9f` |
 | 1 | ✅ Done and signed off (2026-11-28; the reviewer closed the phase). Checkpoint 1: all 4 items hold (see the changelog). Published corpus: generation `20261128T231808Z-def548`. **Stage A (1.1–1.3): ✅ done and signed off** (2026-11-28; review rounds 1 and 2: 5 of 5, then 3 of 3 findings confirmed and fixed). **Stage B (1.4–1.5): ✅ done and signed off** (review rounds 1 and 2: 5 of 5, then 1 of 1 findings confirmed and fixed); targeted real retry done: both GROBID retries failed again (HTTP 500), both downloads 404 (both papers withdrawn on arXiv), so the two pre-approved exclusions apply; 220 tests pass. **Stage C (1.6, 1.8): ✅ done and signed off (commit `79bd509`); review round 1: 2 of 2 findings confirmed and fixed** (the fallback's reference-list skips ran into supplementary results; the validator accepted an unauthorised skip). Shared chunker, source-section record and validator; 313 tests pass; the validator fails the v1 chunks; the offline dry run, re-run, passed (805 targets, 803 body + 803 abstract, 0 lost, Figure S3 / Figure 11 / Table 4 in the child chunks, 89,694 children, p90 380, max 499, 0 critical findings). **First real full run (7b): done and published** after approval, as generation `20261128T231808Z-def548`, now `data/corpus/CURRENT`: 805/805 outcomes, 803 body + 803 abstract, validation passed, publication rules 0 problems, byte-identical to the dry run, every v1 word kept. **Stage D (1.7, 1.9): ✅ done and signed off**: `s2_topics` is no longer written, and its 804 empty values were removed from `papers_enriched.json` (backup first); `openalex_enricher.py` and its config are deleted; 318 tests pass | `v2/phase-0-foundation` | Stage A: dedup report-only (805/805, metadata SHA-256 unchanged); non-seed bands relabelled in both metadata files (30 papers, approved rename only, backups + dry run); all 24 seed titles checked; IDs cleaned once at the metadata boundary, with clean-only file names (`clean_id` / `id_to_filename` / `filename_to_id`), and raw versioned and old-style IDs tested end to end, including the pipeline; the S2 enricher and diverse fetcher resume by clean ID; 139 tests pass. Plan revised after two reviews; decisions: dedup has nothing to delete; 3 mislabelled seeds stay, intended papers deferred to Phase 9; `s2_topics` to be removed |
-| 2 | 📝 Plan revised before any code; **plan review round 1: D1–D5 approved, 4 of 4 findings confirmed and written into the plan** (a published v2 generation is required before any write; resume identity covers the encoder revision and the whole record; the upload log is separate and reconciled with the remote index; verification checks the full ID set and tolerates identical-text ties). **Stage A (2.0): ✅ done and signed off; review round 1: 2 of 2 findings confirmed and fixed** (a stage is recorded only under the corpus publication lock; outputs may not overlap each other): index layouts (v1 frozen, v2 in `data/index_v2/`); builders require a published, hash-verified generation and write nothing otherwise; build manifest; v1 write code removed (builders stop until their Stage B/C rebuild); the retriever takes a layout, v1 by default; enriched joined by clean ID; 401 tests pass. Stage C (Pinecone) still needs its own allowance check and approval | `v2/phase-0-foundation` | Plan committed as `1c6ba8e` |
+| 2 | 📝 Plan revised before any code; **plan review round 1: D1–D5 approved, 4 of 4 findings confirmed and written into the plan** (a published v2 generation is required before any write; resume identity covers the encoder revision and the whole record; the upload log is separate and reconciled with the remote index; verification checks the full ID set and tolerates identical-text ties). **Stage A (2.0): ✅ done and signed off; review round 1: 2 of 2 findings confirmed and fixed** (a stage is recorded only under the corpus publication lock; outputs may not overlap each other): index layouts (v1 frozen, v2 in `data/index_v2/`); builders require a published, hash-verified generation and write nothing otherwise; build manifest; v1 write code removed (builders stop until their Stage B/C rebuild); the retriever takes a layout, v1 by default; enriched joined by clean ID; 401 tests pass. **Stage B (2.1, 2.3, 2.4): ✅ done and signed off** (2026-12-17); **review round 1: 4 of 4 findings confirmed and fixed; review round 2: 1 of 1 confirmed and fixed** (a Ctrl+C right after the `build.json` switch no longer deletes the recorded version: cleanup asks the file on disk and keeps the folder when unsure); 481 tests pass (round 1: each run of a stage writes a version folder that `build.json` switches to, and readers open only recorded versions; folders are checked level by level against links; token counts are always counted again; the check opens the build read-only, with no lock): sharded float32 embeddings keyed by text fingerprint + pinned encoder; a fresh database with `child_chunks`, `abstract_chunks`, `build_info` and untruncated counts (new `database.py`); BM25 with v1's tokenizer; 473 tests pass. Real local build in `data/index_v2/`: 89,694 + 803 vectors in 14 min 40 s, the check's 128 re-embedded rows bit-identical, 4 abstracts over 512 tokens, every count equal to the enriched file (v1: 13 wrong), `verify --version v1` passes. Stage C (Pinecone) still needs its own allowance check and approval | `v2/phase-0-foundation` | Plan committed as `1c6ba8e` |
 | 3–9 | Not started | n/a | n/a |
 
 ---
@@ -84,6 +84,7 @@ All 5 agents stay through the v2 fixes. Whether each one is **worth its cost** i
 | Phases 0–3 | n/a | **$0** |
 | Phase 4 development | 10-question dev set, many runs, cached | ~$1.00 |
 | Checkpoint 4 | 100 questions × 1 | ~$0.70 |
+| MCP pilot (4.9) | a handful of `ask_question` calls | ~$0.05 |
 | Model-switch gate (5.0) | 30 questions × 1–2 | ~$0.20–0.40 |
 | Phase 5: RAGAS + ablations | 30-question subsets | ~$1.50–2.00 |
 | **Total** | n/a | **≈ $3.50–4.00** |
@@ -458,6 +459,8 @@ Goal: build a **separate v2 index** from the published v2 corpus, so v1 stays av
 
 ### Stage B: local builds
 
+- **Decided in review round 1** (all three stages): each run writes into a new version folder (`<stage folder>/v-<id>/`), and recording it in `build.json` is the switch, so a run that stops halfway leaves the previous version in use. Readers, including the v2 retriever, open only recorded, hash-checked versions. v2's database gets its own folder, `data/index_v2/database/`.
+
 ### 2.1 🟠 Store embeddings efficiently
 - **Problem:**
   - v1 stores 1 GB of JSON and rewrites the whole file every 10 batches ([embedder.py:71-75](src/retrieval/embedder.py#L71-L75)): quadratic I/O, and two scripts load the whole 1 GB into RAM.
@@ -503,6 +506,7 @@ Goal: build a **separate v2 index** from the published v2 corpus, so v1 stays av
   - an interrupted build leaves no database;
   - every child's parent exists.
 - **Done when:** the row counts match the chunk files, and re-running updates rows instead of skipping them.
+- **Decided in Stage B** (agreed in review round 1): the database is built fresh each time, so plain inserts replace the upserts (a duplicate key is an error, not an overwrite). The abstract token counts come from the embeddings stage, which the database requires.
 
 ### 2.4 🟡 Rebuild BM25 over the v2 chunks
 - **Fix:** rebuild over the v2 children, with v1's tokenizer, into `data/index_v2/`, written atomically.
@@ -754,6 +758,24 @@ Goal: grounded answers that cite only the papers that support them, and a verifi
 - the verifier's statuses include `failed` where it is deserved.
 
 This run uses the **v1 models**, so it is also the baseline for the model switch in 5.0.
+
+### 4.9 🟢 MCP server pilot (FastMCP), after Checkpoint 4
+*Added 2026-12-17. A pilot only: Phase 5 runs exactly as planned.*
+- **Why here:** after Checkpoint 4 the agent's known failures are fixed, so the pilot exposes a working system rather than v1's. Using PaperPilot from an assistant with real questions can also surface weak answers before the gold-set review (5.3).
+- **Scope:** a local MCP server built with FastMCP, using the stdio transport (Claude Desktop, Claude Code). No hosting and no login (hosting waits for 7.3; live progress waits for real streaming, 6.1).
+- **Tools:**
+  - `search_papers(query)`: the `HybridRetriever` results (chunks with paper IDs and scores). Free.
+  - `get_paper(arxiv_id)`: paper metadata from the database. Free.
+  - `corpus_stats()`: paper, parent and child counts. Free.
+  - `ask_question(question)`: the full agent (`run_agent`). Paid (about $0.007 per call), so it has a per-session call limit.
+- **Rules:**
+  1. **A thin wrapper only.** The pilot changes no agent or retriever code, so Phase 5 measures the same code. The eval scripts keep calling `run_agent` and the retriever directly, never through MCP.
+  2. **No dependence on a particular agent.** 5.0 may switch models and 5.4 may remove the decomposer, the critic loop or the verifier; the tools must keep working if they do.
+  3. **Separate requirements:** FastMCP and its dependencies go in `requirements-mcp.txt`, checked in a throwaway venv first, so they add no conflict to the ones 5.1 resolves. The pinned `fastapi 0.111` / `uvicorn 0.30` may need a check against the `mcp` SDK's requirements.
+  4. **Load once:** the retriever (BGE model, BM25) and the agent graph are loaded at server start, not per call.
+  5. **Budget:** pilot testing uses the free tools; `ask_question` only for a handful of calls (see [budget](#budget)).
+- **Tests:** each tool through FastMCP's in-memory client, with fake retriever and agent stand-ins (no GPU, no Pinecone, no LLM); the `ask_question` call limit.
+- **Done when:** Claude Code calls each tool successfully, the tests pass, and `git diff` shows no change to the agent or retriever code.
 
 ---
 

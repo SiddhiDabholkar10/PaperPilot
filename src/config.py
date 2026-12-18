@@ -112,6 +112,12 @@ class IndexLayout:
     Where one index version lives: its Pinecone index and its local files. `root` is the
     one folder every build output goes in; v1 has none, because it is frozen (plan 0.6)
     and only ever restored from its bundle, never built.
+
+    v1's files are at the paths below. A built layout (v2) writes each run of a stage into
+    a new version folder inside the stage's folder (`embeddings_dir`, `bm25_dir`, and
+    `db_path.parent` for the database), and build.json names the version that counts
+    (src/retrieval/index_build.py); there, `bm25_index`, `bm25_ids` and `db_path` give the
+    folders and the file names, not the files themselves.
     """
     name: str
     pinecone_index: str
@@ -141,7 +147,7 @@ class IndexLayout:
 
 INDEX_V2_DIR = DATA_DIR / "index_v2"  # git-ignored, like the rest of data/
 V1_INDEX = IndexLayout("v1", PINECONE_INDEX, None, DB_PATH, INDEX_DIR, EMBEDDINGS_DIR)
-V2_INDEX = IndexLayout("v2", "paperpilot-v2", INDEX_V2_DIR, INDEX_V2_DIR / "paperpilot_v2.db",
+V2_INDEX = IndexLayout("v2", "paperpilot-v2", INDEX_V2_DIR, INDEX_V2_DIR / "database" / "paperpilot_v2.db",
                        INDEX_V2_DIR / "bm25", INDEX_V2_DIR / "embeddings")
 INDEX_LAYOUTS = {layout.name: layout for layout in (V1_INDEX, V2_INDEX)}
 # The version the retriever reads unless told otherwise. It stays v1 until Phase 3 shows

@@ -5,6 +5,7 @@ the clean-ID join. Offline, in temp folders: a tiny corpus is published with the
 tests/pipeline_fixtures.py, and the "v1" outputs are temp stand-ins.
 """
 import dataclasses
+from contextlib import contextmanager
 import json
 import pickle
 from pathlib import Path
@@ -16,7 +17,7 @@ from src import config, fileutils
 from src.config import V1_INDEX, V2_INDEX, IndexLayout, index_layout
 from src.ingestion import corpus
 from src.ingestion.metadata import by_clean_id
-from src.retrieval import bm25_index, check_embeddings, embedder, index_build, pinecone_store
+from src.retrieval import bm25_index, check_embeddings, database, embedder, index_build, pinecone_store
 from src.retrieval.index_build import (
     BuildRefused, NotRebuiltYet, check_layout, encoder_identity, main_for, open_build, sha256_file,
 )
@@ -27,6 +28,7 @@ BUILDERS = {
     "embedder": embedder.run_embedding,
     "bm25": bm25_index.build_bm25_index,
     "check_embeddings": check_embeddings.check_embeddings,
+    "database": database.build_database,
     "store": pinecone_store.run_store,
 }
 
@@ -71,7 +73,7 @@ def world(tmp_path, monkeypatch):
     (v1_embeddings / "embeddings_child.json").write_text("{}", encoding="utf-8")
 
     root = tmp_path / "index_v2"
-    layout = IndexLayout("v2", "test-v2", root, root / "v2.db", root / "bm25", root / "embeddings")
+    layout = IndexLayout("v2", "test-v2", root, root / "database" / "v2.db", root / "bm25", root / "embeddings")
     checks = {"corpus_dir": paths.corpus_dir, "v1_dir": paths.v1_chunks_dir,
               "protected_paths": (paths.v1_chunks_dir, v1_index, v1_embeddings, v1_db, paths.corpus_dir,
                                   paths.staging_dir),
@@ -191,12 +193,12 @@ def test_every_builder_refuses_a_database_that_is_the_upload_log(world, entry):
     assert tree(world.tmp) == before
 
 
-@pytest.mark.parametrize("entry", BUILDERS)
-def test_in_stage_a_every_builder_stops_after_the_checks_and_writes_nothing(world, entry):
+def test_until_stage_c_the_pinecone_upload_stops_after_the_checks_and_writes_nothing(world):
+    # Stage A stopped every builder here; Stage B rebuilt the local ones (tests/test_index_v2_builds.py)
     before = tree(world.tmp)
 
-    with pytest.raises(NotRebuiltYet, match=r"not rebuilt for v2 yet: .*\(plan 2\.\d"):
-        BUILDERS[entry](world.layout, **world.checks)
+    with pytest.raises(NotRebuiltYet, match=r"not rebuilt for v2 yet: the Pinecone upload \(plan 2\.2, Stage C"):
+        pinecone_store.run_store(world.layout, **world.checks)
 
     assert tree(world.tmp) == before  # the v1 stand-ins, the corpus and everything else unchanged
     assert not world.layout.root.exists()
@@ -249,13 +251,21 @@ def test_a_build_folder_of_another_generation_is_refused(world):
 
 def test_a_corpus_published_during_the_build_stops_it_from_recording(world):
     with open_build(world.layout, **world.checks) as build:
-        out = build.output("bm25", "bm25_index.pkl")
-        out.parent.mkdir(parents=True)
-        out.write_bytes(b"index")
-        publish(world.paths)
-        with pytest.raises(BuildRefused, match="changed during the build"):
-            build.record("bm25", {"tokenizer": "v1"}, [out])
+        with bm25_version(build, world) as (folder, out):
+            publish(world.paths)
+            with pytest.raises(BuildRefused, match="changed during the build"):
+                build.record("bm25", {"tokenizer": "v1"}, folder, [out])
     assert json.loads(world.layout.build_manifest.read_text(encoding="utf-8"))["stages"] == {}
+    assert list(world.layout.bm25_dir.iterdir()) == []  # the unrecorded version was removed
+
+
+@contextmanager
+def bm25_version(build, world):
+    """A new BM25 version folder holding one file, as a builder would write it."""
+    with build.new_version("bm25", world.layout.bm25_dir) as folder:
+        out = folder / "bm25_index.pkl"
+        out.write_bytes(b"index")
+        yield folder, out
 
 
 def set_current(world, generation):
@@ -274,22 +284,19 @@ def test_a_corpus_switch_while_the_outputs_are_hashed_stops_the_record(world, mo
     older, newer = two_generations(world)
     with open_build(world.layout, **world.checks) as build:
         assert build.generation == older
-        out = build.output("bm25", "bm25_index.pkl")
-        out.parent.mkdir(parents=True)
-        out.write_bytes(b"index")
+        with bm25_version(build, world) as (folder, out):
+            real_hash = index_build.sha256_file
 
-        real_hash = index_build.sha256_file
+            def hash_while_a_generation_is_published(path):  # review: CURRENT switched during hashing
+                digest = real_hash(path)
+                if Path(path).resolve() == out.resolve():
+                    set_current(world, newer)
+                return digest
+            monkeypatch.setattr(index_build, "sha256_file", hash_while_a_generation_is_published)
 
-        def hash_while_a_generation_is_published(path):  # review: CURRENT switched during hashing
-            digest = real_hash(path)
-            if Path(path).resolve() == out.resolve():
-                set_current(world, newer)
-            return digest
-        monkeypatch.setattr(index_build, "sha256_file", hash_while_a_generation_is_published)
-
-        with pytest.raises(BuildRefused, match="changed during the build"):
-            build.record("bm25", {"tokenizer": "v1"}, [out])
-        monkeypatch.setattr(index_build, "sha256_file", real_hash)
+            with pytest.raises(BuildRefused, match="changed during the build"):
+                build.record("bm25", {"tokenizer": "v1"}, folder, [out])
+            monkeypatch.setattr(index_build, "sha256_file", real_hash)
         with pytest.raises(BuildRefused):
             build.require("bm25")
     assert json.loads(world.layout.build_manifest.read_text(encoding="utf-8"))["stages"] == {}
@@ -298,10 +305,8 @@ def test_a_corpus_switch_while_the_outputs_are_hashed_stops_the_record(world, mo
 def test_a_recorded_stage_is_not_required_once_the_corpus_has_moved_on(world):
     older, newer = two_generations(world)
     with open_build(world.layout, **world.checks) as build:
-        out = build.output("bm25", "bm25_index.pkl")
-        out.parent.mkdir(parents=True)
-        out.write_bytes(b"index")
-        build.record("bm25", {"tokenizer": "v1"}, [out])
+        with bm25_version(build, world) as (folder, out):
+            build.record("bm25", {"tokenizer": "v1"}, folder, [out])
         assert build.require("bm25")
         set_current(world, newer)
         with pytest.raises(BuildRefused, match="changed during the build"):
@@ -309,24 +314,19 @@ def test_a_recorded_stage_is_not_required_once_the_corpus_has_moved_on(world):
 
 
 def test_a_stage_is_not_recorded_while_a_publication_holds_the_corpus_lock(world):
-    with open_build(world.layout, **world.checks) as build:
-        out = build.output("bm25", "bm25_index.pkl")
-        out.parent.mkdir(parents=True)
-        out.write_bytes(b"index")
+    with open_build(world.layout, **world.checks) as build, bm25_version(build, world) as (folder, out):
         with fileutils.exclusive_lock(world.paths.corpus_dir / corpus.LOCK_NAME):  # a publisher mid-publish
             with pytest.raises(BuildRefused, match="publication is in progress"):
-                build.record("bm25", {"tokenizer": "v1"}, [out])
-        build.record("bm25", {"tokenizer": "v1"}, [out])  # once it's done (and nothing changed), it records
+                build.record("bm25", {"tokenizer": "v1"}, folder, [out])
+        build.record("bm25", {"tokenizer": "v1"}, folder, [out])  # once it's done (and nothing changed), it records
     assert set(json.loads(world.layout.build_manifest.read_text(encoding="utf-8"))["stages"]) == {"bm25"}
 
 
 def test_a_stage_counts_only_for_the_same_inputs_and_unchanged_outputs(world):
     with open_build(world.layout, **world.checks) as build:
-        out = build.output("bm25", "bm25_index.pkl")
-        out.parent.mkdir(parents=True)
-        out.write_bytes(b"index")
-        build.record("bm25", {"tokenizer": "v1"}, [out])
-        expected = {"bm25/bm25_index.pkl": sha256_file(out)}
+        with bm25_version(build, world) as (folder, out):
+            build.record("bm25", {"tokenizer": "v1"}, folder, [out])
+        expected = {f"bm25/{folder.name}/bm25_index.pkl": sha256_file(out)}
 
         assert build.completed("bm25", {"tokenizer": "v1"}) == expected
         assert build.completed("bm25", {"tokenizer": "v2"}) is None  # other inputs: redo the stage
@@ -345,13 +345,17 @@ def test_a_stage_counts_only_for_the_same_inputs_and_unchanged_outputs(world):
 def test_only_paths_inside_the_build_folder_can_be_outputs(world):
     elsewhere = world.tmp / "elsewhere.bin"
     elsewhere.write_bytes(b"x")
-    with open_build(world.layout, **world.checks) as build:
+    with open_build(world.layout, **world.checks) as build, bm25_version(build, world) as (folder, out):
         with pytest.raises(BuildRefused, match="not inside the build folder"):
             build.output("..", "elsewhere.bin")
         with pytest.raises(BuildRefused, match="not inside the build folder"):
-            build.record("bm25", {}, [elsewhere])
+            build.record("bm25", {}, folder, [elsewhere])
+        with pytest.raises(BuildRefused, match="not in the version folder"):
+            build.record("bm25", {}, folder, [build.output("bm25", "beside.bin")])
         with pytest.raises(BuildRefused, match="doesn't exist"):
-            build.record("bm25", {}, [build.output("missing.bin")])
+            build.record("bm25", {}, folder, [folder / "missing.bin"])
+        with pytest.raises(BuildRefused, match="not a version folder"):
+            build.record("bm25", {}, world.layout.bm25_dir, [out])
 
 
 def test_corpus_files_are_read_from_the_bytes_the_build_recorded(world):
@@ -414,7 +418,9 @@ def fake_retriever(monkeypatch, tmp_path):
 
     def layout(name):
         root = tmp_path / name
-        made = IndexLayout(name, f"index-{name}", root, root / "db.sqlite", root / "bm25", root / "embeddings")
+        # frozen (no build folder), so the retriever reads fixed paths, as for v1; reading a
+        # built layout's recorded versions is tested in tests/test_index_v2_builds.py
+        made = IndexLayout(name, f"index-{name}", None, root / "db.sqlite", root / "bm25", root / "embeddings")
         made.bm25_dir.mkdir(parents=True)
         made.bm25_index.write_bytes(pickle.dumps({"bm25": name}))
         made.bm25_ids.write_text(json.dumps([f"{name}::chunk"]), encoding="utf-8")

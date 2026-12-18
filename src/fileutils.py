@@ -33,6 +33,24 @@ def write_text_atomic(path: Path, text: str) -> None:
 
 
 @contextmanager
+def atomic_output(path: Path):
+    """
+    Yield a temporary path beside `path` to write a file of any kind (binary, SQLite...).
+    If the block finishes, the file replaces `path` in one rename; if it raises, the
+    temporary file is removed and `path` is left as it was (or still absent).
+    The block must close the file before it ends (Windows can't rename an open file).
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = unique_partial(path)
+    try:
+        yield tmp
+        os.replace(tmp, path)
+    finally:
+        if tmp.exists():
+            tmp.unlink()
+
+
+@contextmanager
 def exclusive_lock(path: Path):
     """Hold an exclusive lock on `path` (created if needed). Raises LockHeld if taken."""
     path.parent.mkdir(parents=True, exist_ok=True)
