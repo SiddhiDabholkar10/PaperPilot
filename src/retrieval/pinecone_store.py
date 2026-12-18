@@ -87,7 +87,7 @@ import random
 import sqlite3
 import time
 from collections import Counter, deque
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -204,6 +204,15 @@ class Record:
     def request_bytes(self) -> int:
         """The record's size in the JSON request the client sends (json.dumps, as the client encodes it)."""
         return len(json.dumps(self.payload()).encode("utf-8"))
+
+
+def corpus_records(chunks: dict[str, list[dict]], enriched_raw: bytes) -> list[Record]:
+    """Every record without its vector (vector None, fingerprint ""), from the chunk files and
+    the enriched file alone: for verifying a checkout that has no embeddings (plan 2.5), with
+    verify_remote(embed=...)."""
+    enriched = by_clean_id(json.loads(enriched_raw.decode("utf-8")))
+    return [Record(c["chunk_id"], None, build_pinecone_metadata(c, enriched), embedder.text_fingerprint(c["text"]), "")
+            for kind in embedder.KINDS for c in chunks[kind]]
 
 
 def build_records(build, enriched_raw: bytes) -> tuple[list[Record], int]:
@@ -578,13 +587,24 @@ def self_query_ok(own_id: str, matches: list[tuple[str, float]], text_of: dict) 
 def verify_remote(index, records: list[Record], namespace: str = NAMESPACE, sample: int = SAMPLE_SIZE,
                   self_queries: int = SELF_QUERIES, seed: int = 0, settle_timeout: float = SETTLE_TIMEOUT,
                   poll: float = SETTLE_POLL, recheck_poll: float = RECHECK_POLL,
-                  sleep=time.sleep) -> tuple[bool, dict]:
+                  sleep=time.sleep, embed=None) -> tuple[bool, dict]:
     """Checks 1-4 of the module doc, re-checking what fails until the settle time limit. Reads
     only. Returns (passed, report); report["mismatched"] lists the records found missing or
     different: sampled ones, and those fetched after a failed self-query (the queried record and
-    any ranked above it)."""
+    any ranked above it).
+
+    Records may come without vectors (vector None, a checkout without the embeddings, plan 2.5):
+    then `embed` (records -> one vector per record) embeds the ones checked, afresh."""
     expected = {r.id for r in records}
     by_id = {r.id: r for r in records}
+
+    def with_vectors(ids) -> None:
+        need = [by_id[i] for i in sorted(ids) if by_id[i].vector is None]
+        if need:
+            if embed is None:
+                raise BuildRefused(f"{len(need)} records to check have no vector, and nothing to embed them with")
+            for r, v in zip(need, np.asarray(embed(need), dtype=np.float32)):
+                by_id[r.id] = replace(r, vector=v)
     # 1. settle: the count
     waited, count = 0.0, namespace_count(index.describe_index_stats(), namespace)
     while count != len(expected) and waited < settle_timeout:
@@ -601,6 +621,8 @@ def verify_remote(index, records: list[Record], namespace: str = NAMESPACE, samp
     picks = rng.sample(unique, min(self_queries, len(unique)))
     picks += rng.sample(shared, min(self_queries - len(picks), len(shared)))
     text_of = {r.id: r.text_sha256 for r in records}
+    with_vectors(set(chosen) | {r.id for r in picks})
+    picks = [by_id[r.id] for r in picks]
 
     id_problem = None                     # (missing, extra) while the ID set differs
     pending_sample, sample_state = list(chosen), {}   # id -> "absent" / "vector" / "metadata"
@@ -634,6 +656,7 @@ def verify_remote(index, records: list[Record], namespace: str = NAMESPACE, samp
         ranked = [mid for mid, _ in query_matches[r.id]]
         suspects.update(mid for mid in [r.id] + ranked[:ranked.index(r.id) if r.id in ranked else None]
                         if mid in by_id)
+    with_vectors(suspects - set(pending_sample))
     query_state, _ = _differences(index, sorted(suspects - set(pending_sample)), by_id, namespace)
 
     report, ok = {"settle": {"vector_count": count, "expected": len(expected), "waited_seconds": waited,

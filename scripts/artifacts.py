@@ -7,6 +7,7 @@ Git doesn't track the large generated files (BM25 index, chunks). This script:
   verify    proves a checkout's artifacts are complete, unmodified and consistent with each other
 
     python -m scripts.artifacts snapshot --version v1
+    python -m scripts.artifacts snapshot --version v2            # the v2 layout (plan 2.5)
     python -m scripts.artifacts restore --bundle data/snapshots/paperpilot-v1-artifacts.zip
     python -m scripts.artifacts verify --version v1 [--pinecone]
 
@@ -32,6 +33,22 @@ Publishing a version (snapshot):
 
 Not included: data/embeddings (about 1 GB). The vectors live in the Pinecone index named in
 the manifest, and they're only needed to re-upsert.
+
+The v2 layout (plan 2.5). Its files have no fixed paths: they are read from the checkout,
+from the generation data/corpus/CURRENT names and the versions data/index_v2/build.json
+records (see v2_layout):
+  - the generation's folder: its chunk files, source record, reports and generation.json;
+  - the v2 BM25 files, database and verified Pinecone upload report, and build.json;
+  - the enriched paper file and the upload log (so a restored checkout can verify the
+    remote metadata and resumes an upload instead of sending everything again);
+  - CURRENT itself. A restore writes it, and build.json, last, then checks that CURRENT
+    resolves to the bundled generation with every hash matching. A CURRENT naming another
+    generation is refused unless --force: without CURRENT, readers fall back to v1.
+The embeddings (about 370 MB) are left out, with their SHA-256 pinned (D3). A v2 snapshot
+needs the verified Pinecone upload recorded, and holds the build and publication locks
+while it reads. verify --pinecone checks the remote index as the upload does (2.2): the full
+ID set, a sample and self-queries; without the embeddings, the records checked are
+embedded afresh with the pinned encoder.
 """
 import argparse
 import hashlib
@@ -47,8 +64,10 @@ from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from src.config import BASE_DIR, PINECONE_INDEX
+from src.config import BASE_DIR, CHUNKS_DIR, CORPUS_DIR, DB_PATH, EMBEDDINGS_DIR, ENRICHED_FILE, INDEX_DIR, \
+    PINECONE_INDEX, V2_INDEX
 from src.fileutils import LockHeld, exclusive_lock, unique_partial, write_text_atomic
+from src.ingestion import corpus
 from src.ingestion.ids import get_parent_id_from_child
 from src.retrieval.retriever_utils import tokenize
 
@@ -63,10 +82,70 @@ V1_LAYOUT = {
     "db": "data/paperpilot.db",
 }
 MANIFEST_NAME = "MANIFEST.json"
+KINDS = ("v1", "v2")
+
+# The v2 layout's folders, relative to the repo root, and the roles in them (plan 2.5).
+V2_CORPUS_DIR = CORPUS_DIR.relative_to(BASE_DIR).as_posix()        # data/corpus
+V2_INDEX_DIR = V2_INDEX.root.relative_to(BASE_DIR).as_posix()     # data/index_v2
+V2_ENRICHED = ENRICHED_FILE.relative_to(BASE_DIR).as_posix()
+GENERATION_ROLES = {"child_chunks": corpus.CHUNK_FILES["child"], "parent_chunks": corpus.CHUNK_FILES["parent"],
+                    "abstract_chunks": corpus.CHUNK_FILES["abstract"], "source_sections": corpus.SOURCE_FILE,
+                    "ingestion_report": corpus.REPORT_FILE, "validation_report": corpus.VALIDATION_FILE,
+                    "generation_manifest": corpus.GENERATION_FILE}
+STAGE_ROLES = {"bm25_index": ("bm25", "bm25_index.pkl"), "bm25_ids": ("bm25", "bm25_chunk_ids.json"),
+               "db": ("database", "paperpilot_v2.db"), "pinecone_report": ("pinecone", "upload_report.json")}
+POINTER_ROLES = ("build_manifest", "corpus_pointer")   # restored last: they switch to the files before them
+V1_PATHS = tuple(p.relative_to(BASE_DIR).as_posix() for p in (CHUNKS_DIR, INDEX_DIR, EMBEDDINGS_DIR, DB_PATH))
+V2_LOCKS = (f"{V2_INDEX_DIR}/.build.lock", f"{V2_CORPUS_DIR}/{corpus.LOCK_NAME}")   # always taken in this order
 
 
 class ArtifactError(Exception):
     """A snapshot or restore that must not go ahead."""
+
+
+def _read_build(root: Path) -> tuple[str, dict]:
+    """(the generation CURRENT names, build.json), refused unless build.json was built from it."""
+    pointer = root / V2_CORPUS_DIR / corpus.POINTER_NAME
+    build_file = root / V2_INDEX_DIR / "build.json"
+    if not pointer.is_file():
+        raise ArtifactError(f"no published v2 corpus: {pointer} is missing")
+    if not build_file.is_file():
+        raise ArtifactError(f"nothing has been built in {build_file.parent}: no build.json")
+    generation = pointer.read_text(encoding="utf-8").strip()
+    build = json.loads(build_file.read_text(encoding="utf-8"))
+    built_from = (build.get("corpus") or {}).get("generation")
+    if built_from != generation:
+        raise ArtifactError(f"build.json was built from generation {built_from!r}, but CURRENT names {generation!r}")
+    return generation, build
+
+
+def v2_layout(root: Path) -> dict:
+    """Role -> path of every v2 file in the bundle, as the checkout stands: the generation CURRENT
+    names and the versions build.json records. Refused unless every stage, the verified
+    Pinecone upload included, is recorded."""
+    generation, build = _read_build(root)
+    layout = {role: f"{V2_CORPUS_DIR}/{generation}/{name}" for role, name in GENERATION_ROLES.items()}
+    for role, (stage, name) in STAGE_ROLES.items():
+        record = build.get("stages", {}).get(stage)
+        if record is None or "folder" not in record:
+            raise ArtifactError(f"stage {stage!r} isn't recorded in build.json; finish the v2 build "
+                                f"(the verified Pinecone upload included) first")
+        rel = f"{record['folder']}/{name}"
+        if rel not in record["outputs"]:
+            raise ArtifactError(f"stage {stage!r} recorded no file {name!r}")
+        layout[role] = f"{V2_INDEX_DIR}/{rel}"
+    layout.update(enriched=V2_ENRICHED, upload_log=f"{V2_INDEX_DIR}/upload_log.sqlite",
+                  build_manifest=f"{V2_INDEX_DIR}/build.json",
+                  corpus_pointer=f"{V2_CORPUS_DIR}/{corpus.POINTER_NAME}")
+    return layout
+
+
+def v2_excluded(root: Path) -> dict:
+    """The embeddings stage's files, left out of the bundle with their SHA-256 pinned (D3)."""
+    record = _read_build(root)[1]["stages"].get("embeddings")
+    if record is None:
+        raise ArtifactError("stage 'embeddings' isn't recorded in build.json")
+    return {f"{V2_INDEX_DIR}/{rel}": {"sha256": digest} for rel, digest in record["outputs"].items()}
 
 
 def bundle_path(root: Path, version: str) -> Path:
@@ -115,7 +194,27 @@ def check_structure(root: Path, layout: dict, pinecone_index: str, rep: _Report)
     Returns the upsert-log counts per chunk type.
     """
     p = {role: root / rel for role, rel in layout.items()}
+    ids = _check_bm25(p, rep)
 
+    conn = sqlite3.connect(p["db"])
+    try:
+        parents = {r[0] for r in conn.execute("SELECT chunk_id FROM parent_chunks")}
+        upserted = dict(conn.execute(
+            "SELECT chunk_type, COUNT(*) FROM upserted_chunks WHERE pinecone_index = ? GROUP BY chunk_type",
+            (pinecone_index,),
+        ).fetchall())
+    finally:
+        conn.close()
+    missing = sum(1 for cid in ids if get_parent_id_from_child(cid) not in parents)
+    rep.check(missing == 0, f"every BM25 child has its parent in SQLite (missing: {missing})")
+    rep.check(upserted.get("child", 0) == len(ids),
+              f"SQLite upsert log for '{pinecone_index}' has the same {len(ids)} children "
+              f"(log: {upserted.get('child', 0)})")
+    return upserted
+
+
+def _check_bm25(p: dict, rep: _Report) -> list[str]:
+    """BM25 index <-> BM25 id list <-> child chunks, in both layouts. Returns the id list."""
     ids = json.loads(p["bm25_ids"].read_text(encoding="utf-8"))
     rep.check(len(ids) == len(set(ids)), f"BM25 ids are unique ({len(ids)})")
 
@@ -136,26 +235,101 @@ def check_structure(root: Path, layout: dict, pinecone_index: str, rep: _Report)
         mismatched = sum(1 for c, freqs in zip(children, doc_freqs) if Counter(tokenize(c["text"])) != freqs)
         rep.check(mismatched == 0,
                   f"BM25 document i has exactly the terms of child chunk i (mismatches: {mismatched})")
+    return ids
 
-    conn = sqlite3.connect(p["db"])
+
+def _read_only(path: Path) -> sqlite3.Connection:
+    return sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
+
+
+def check_structure_v2(root: Path, layout: dict, rep: _Report) -> int:
+    """
+    The v2 files against each other: BM25 <-> child chunks (as v1); SQLite's parent, child and
+    abstract tables <-> the chunk files, in order; build.json <-> the generation CURRENT names
+    and the files it recorded; the verified upload <-> every chunk, the enriched file and the
+    upload log. Loads the BM25 pickle (see check_structure). Returns the expected vector count.
+    """
+    p = {role: root / rel for role, rel in layout.items()}
+    ids = _check_bm25(p, rep)
+    load = lambda role: json.loads(p[role].read_text(encoding="utf-8"))   # noqa: E731
+    parents, abstracts = load("parent_chunks"), load("abstract_chunks")
+
+    conn = _read_only(p["db"])
     try:
-        parents = {r[0] for r in conn.execute("SELECT chunk_id FROM parent_chunks")}
-        upserted = dict(conn.execute(
-            "SELECT chunk_type, COUNT(*) FROM upserted_chunks WHERE pinecone_index = ? GROUP BY chunk_type",
-            (pinecone_index,),
-        ).fetchall())
+        db_parents = {r[0] for r in conn.execute("SELECT chunk_id FROM parent_chunks")}
+        db_children = [r[0] for r in conn.execute("SELECT chunk_id FROM child_chunks ORDER BY row_index")]
+        db_abstracts = [r[0] for r in conn.execute("SELECT chunk_id FROM abstract_chunks ORDER BY row_index")]
     finally:
         conn.close()
-    missing = sum(1 for cid in ids if get_parent_id_from_child(cid) not in parents)
-    rep.check(missing == 0, f"every BM25 child has its parent in SQLite (missing: {missing})")
-    rep.check(upserted.get("child", 0) == len(ids),
-              f"SQLite upsert log for '{pinecone_index}' has the same {len(ids)} children "
-              f"(log: {upserted.get('child', 0)})")
-    return upserted
+    rep.check(db_parents == {c["chunk_id"] for c in parents},
+              f"SQLite parent_chunks equal the {len(parents)} parent chunks")
+    rep.check(db_children == ids, f"SQLite child_chunks equal the {len(ids)} child chunks, in order")
+    rep.check(db_abstracts == [c["chunk_id"] for c in abstracts],
+              f"SQLite abstract_chunks equal the {len(abstracts)} abstract chunks, in order")
+    missing = sum(1 for cid in ids if get_parent_id_from_child(cid) not in db_parents)
+    rep.check(missing == 0, f"every child has its parent in SQLite (missing: {missing})")
+
+    generation = p["corpus_pointer"].read_text(encoding="utf-8").strip()
+    gen_dir = p["generation_manifest"].parent
+    try:
+        published = corpus.check_generation(gen_dir, verify_hashes=True)["files"]
+        gen_ok = gen_dir.name == generation
+    except corpus.CorpusError as e:
+        published, gen_ok = {}, rep.check(False, f"the generation CURRENT names is complete ({e})")
+    build = load("build_manifest")
+    chunk_hashes = {name: (published.get(name) or {}).get("sha256") for name in corpus.CHUNK_FILES.values()}
+    rep.check(gen_ok and build.get("corpus") == {"generation": generation, "files": chunk_hashes},
+              f"build.json was built from generation {generation}, the one CURRENT names, with its chunk files")
+    for role, (stage, name) in STAGE_ROLES.items():
+        rel = Path(layout[role]).relative_to(V2_INDEX_DIR).as_posix()
+        recorded = build["stages"].get(stage, {}).get("outputs", {}).get(rel)
+        rep.check(recorded == _sha256_file(p[role]), f"{layout[role]} is the version build.json recorded")
+
+    expected_ids = ids + [c["chunk_id"] for c in abstracts]     # the upload's record order: children, abstracts
+    expected = len(expected_ids)
+    report = load("pinecone_report")
+    stages = build["stages"]
+    inputs = stages.get("pinecone", {}).get("inputs", {})
+    rep.check(report.get("records") == expected and inputs.get("records") == expected,
+              f"the verified upload covered all {expected} chunks (report: {report.get('records')})")
+
+    # provenance (review of Stage D): the database and the upload were built from the files being pinned
+    enriched = _sha256_file(p["enriched"])
+    db_inputs = stages.get("database", {}).get("inputs", {})
+    conn = _read_only(p["db"])
+    try:
+        info = dict(conn.execute("SELECT key, value FROM build_info").fetchall())
+    finally:
+        conn.close()
+    rep.check(inputs.get("enriched_sha256") == enriched == db_inputs.get("enriched_sha256")
+              == info.get("enriched_sha256"),
+              "the database and the verified upload were both built from the bundled enriched file")
+    embeddings = stages.get("embeddings", {}).get("outputs")
+    report_rel = next((rel for rel in embeddings or {} if rel.endswith("/embeddings_report.json")), None)
+    rep.check(embeddings is not None and inputs.get("embeddings") == embeddings
+              and db_inputs.get("embeddings_report_sha256") == embeddings.get(report_rel),
+              "the verified upload and the database used the embeddings being pinned")
+
+    destination = report.get("destination") or [None, None, None]
+    conn = _read_only(p["upload_log"])
+    try:
+        logged = dict(conn.execute("SELECT record_id, fingerprint FROM uploads WHERE index_name = ? AND host = ? "
+                                   "AND namespace = ? AND status = 'uploaded'", tuple(destination)).fetchall())
+    finally:
+        conn.close()
+    missing, extra = set(expected_ids) - set(logged), set(logged) - set(expected_ids)
+    rep.check(not missing and not extra,
+              f"the upload log holds exactly the {expected} records as uploaded (missing: {len(missing)}, "
+              f"extra: {len(extra)})")
+    digest = hashlib.sha256("\n".join(logged.get(i, "") for i in expected_ids).encode("utf-8")).hexdigest()
+    rep.check(digest == inputs.get("records_sha256"),
+              "the upload log's fingerprints, in record order, match the verified upload's records digest")
+    return expected
 
 
 # ----------------------------------------------------------------------------- verify
-def verify(version: str, root: Path = BASE_DIR, check_pinecone: bool = False) -> bool:
+def verify(version: str, root: Path = BASE_DIR, check_pinecone: bool = False, client=None, encoder=None,
+           verify_options: dict | None = None) -> bool:
     """True only if every pinned file is present, unmodified, and consistent with the others."""
     rep = _Report()
     pin_file = pinned_path(root, version)
@@ -179,6 +353,13 @@ def verify(version: str, root: Path = BASE_DIR, check_pinecone: bool = False) ->
         print("VERIFY: FAIL")
         return False
 
+    if pinned.get("kind", "v1") == "v2":
+        expected = check_structure_v2(root, pinned["layout"], rep)
+        if check_pinecone and rep.ok:
+            _verify_pinecone_v2(root, pinned, expected, rep, client, encoder, verify_options)
+        print("VERIFY:", "PASS" if rep.ok else "FAIL")
+        return rep.ok
+
     upserted = check_structure(root, pinned["layout"], pinned["pinecone_index"], rep)
 
     if check_pinecone:
@@ -193,6 +374,57 @@ def verify(version: str, root: Path = BASE_DIR, check_pinecone: bool = False) ->
 
     print("VERIFY:", "PASS" if rep.ok else "FAIL")
     return rep.ok
+
+
+def _verify_pinecone_v2(root: Path, pinned: dict, expected: int, rep: _Report, client, encoder,
+                        verify_options: dict | None) -> None:
+    """The upload's own remote checks (plan 2.2), against the pinned files. The recorded
+    embeddings are used when present and unmodified; otherwise the records checked are
+    embedded afresh (cosine >= 0.9999 across machines, D3)."""
+    import numpy as np
+
+    from src.retrieval import embedder, pinecone_store
+
+    layout = pinned["layout"]
+    load = lambda role: json.loads((root / layout[role]).read_text(encoding="utf-8"))   # noqa: E731
+    chunks = {"child": load("child_chunks"), "abstract": load("abstract_chunks")}
+    records = pinecone_store.corpus_records(chunks, (root / layout["enriched"]).read_bytes())
+    build = load("build_manifest")
+    dim = build["stages"]["embeddings"]["inputs"]["encoder"]["dim"]
+
+    excluded = pinned.get("excluded", {})
+    present = bool(excluded) and all((root / rel).is_file() and _sha256_file(root / rel) == meta["sha256"]
+                                     for rel, meta in excluded.items())
+    embed = None
+    if present:
+        folder = build["stages"]["embeddings"]["folder"]
+        vectors = {}
+        for kind in embedder.KINDS:
+            base = root / V2_INDEX_DIR / folder
+            ids = json.loads((base / embedder.ids_name(kind)).read_text(encoding="utf-8"))
+            vectors.update(zip(ids, np.load(base / embedder.vectors_name(kind), allow_pickle=False)))
+        records = [pinecone_store.replace(r, vector=vectors[r.id]) for r in records]
+        print("  [INFO] using the recorded embeddings (their SHA-256 matches the pinned one)")
+    else:
+        text_of = {c["chunk_id"]: c["text"] for kind in embedder.KINDS for c in chunks[kind]}
+        state = {"encoder": encoder}
+
+        def embed(recs):
+            if state["encoder"] is None:
+                state["encoder"] = embedder.BGEEncoder()
+            return embedder.encode_block(state["encoder"], [text_of[r.id] for r in recs])
+        print("  [INFO] no recorded embeddings here: the records checked are embedded afresh")
+
+    pc = client if client is not None else pinecone_store._real_client()
+    name = pinned["pinecone_index"]
+    description = pinecone_store.describe(pc, name)
+    if not rep.check(description is not None, f"Pinecone index '{name}' exists"):
+        return
+    problems = pinecone_store.settings_problems(description, dim)
+    rep.check(not problems, f"'{name}' has the v2 settings{': ' + '; '.join(problems) if problems else ''}")
+    passed, _ = pinecone_store.verify_remote(pc.Index(host=description["host"]), records, embed=embed,
+                                             **(verify_options or {}))
+    rep.check(passed, f"Pinecone '{name}': the full ID set ({expected}), the sample and the self-queries pass")
 
 
 # ----------------------------------------------------------------------------- snapshot
@@ -259,7 +491,40 @@ def _pin(bundle: Path, manifest: dict, pin_file: Path) -> None:
 
 
 def snapshot(version: str, note: str = "", root: Path = BASE_DIR, layout: dict = V1_LAYOUT,
-             pinecone_index: str = PINECONE_INDEX, discard_incomplete: bool = False) -> Path:
+             pinecone_index: str = PINECONE_INDEX, discard_incomplete: bool = False, kind: str = "v1") -> Path:
+    """Pack and pin a new version. kind "v2" takes its layout from the checkout (v2_layout),
+    while holding the v2 build lock and the corpus publication lock, so nothing it reads changes."""
+    if kind not in KINDS:
+        raise ArtifactError(f"unknown layout {kind!r}; choose one of {KINDS}")
+    if kind == "v1":
+        return _snapshot(version, note, root, layout, pinecone_index, discard_incomplete, kind)
+    with _v2_locks(root, create=False):
+        layout = v2_layout(root)
+        return _snapshot(version, note, root, layout, _read_build(root)[1]["pinecone_index"], discard_incomplete,
+                         kind, extra={"generation": _read_build(root)[0], "excluded": v2_excluded(root)})
+
+
+@contextmanager
+def _v2_locks(root: Path, create: bool):
+    """The v2 build lock, then the corpus publication lock (one order everywhere): no build,
+    upload or publication can change the v2 files meanwhile. With create (a restore into a clean
+    checkout), their folders are made first, through no link."""
+    with ExitStack() as stack:
+        for rel in V2_LOCKS:
+            lock = root / rel
+            if create:
+                _destination(root, rel, "v2")
+            elif not lock.parent.is_dir():
+                raise ArtifactError(f"{lock.parent} doesn't exist; build v2 first")
+            try:
+                stack.enter_context(exclusive_lock(lock))
+            except LockHeld:
+                raise ArtifactError(f"a v2 build, upload or publication is running ({lock} is locked)") from None
+        yield
+
+
+def _snapshot(version: str, note: str, root: Path, layout: dict, pinecone_index: str, discard_incomplete: bool,
+              kind: str, extra: dict | None = None) -> Path:
     bundle, pin_file = bundle_path(root, version), pinned_path(root, version)
     already = ArtifactError(f"Version '{version}' is already published ({pin_file.relative_to(root).as_posix()}). "
                             "Published versions are immutable; choose a new version name.")
@@ -275,7 +540,10 @@ def snapshot(version: str, note: str = "", root: Path = BASE_DIR, layout: dict =
 
         print("Checking artifacts before packing...")
         rep = _Report()
-        check_structure(root, layout, pinecone_index, rep)
+        if kind == "v2":
+            check_structure_v2(root, layout, rep)
+        else:
+            check_structure(root, layout, pinecone_index, rep)
         if not rep.ok:
             raise ArtifactError("Refusing to snapshot artifacts that don't match each other.")
         files = {rel: {"sha256": _sha256_file(root / rel), "bytes": (root / rel).stat().st_size}
@@ -301,11 +569,13 @@ def snapshot(version: str, note: str = "", root: Path = BASE_DIR, layout: dict =
 
         manifest = {
             "version": version,
+            "kind": kind,
             "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "pinecone_index": pinecone_index,
             "note": note,
             "layout": layout,
             "files": files,
+            **(extra or {}),
         }
         partial = _unique_partial(bundle)
         try:
@@ -323,6 +593,30 @@ def snapshot(version: str, note: str = "", root: Path = BASE_DIR, layout: dict =
 
 
 # ----------------------------------------------------------------------------- restore
+def _destination(root: Path, rel: str, kind: str) -> Path:
+    """
+    Where `rel` is restored: exactly root/rel, reached through no link (review of Stage D: a
+    junction inside data/ resolves inside the checkout yet redirects the write, e.g. a v2 BM25
+    folder linked to v1's index). Every level that exists must resolve to itself. For v2, only
+    the v2 areas are accepted, never a v1 file or folder.
+    """
+    parts = Path(rel).parts
+    if not rel.startswith("data/") or Path(rel).is_absolute() or ".." in parts:
+        raise ArtifactError(f"Refusing unsafe path in bundle: {rel}")
+    if kind == "v2":
+        in_v2 = rel == V2_ENRICHED or rel.startswith((V2_CORPUS_DIR + "/", V2_INDEX_DIR + "/"))
+        in_v1 = any(rel == v1 or rel.startswith(v1 + "/") for v1 in V1_PATHS)
+        if not in_v2 or in_v1:
+            raise ArtifactError(f"Refusing {rel}: not a v2 path")
+    level = root.resolve()
+    for part in parts:
+        level = level / part
+        if os.path.lexists(level) and (os.path.islink(level) or
+                                       os.path.normcase(str(level.resolve())) != os.path.normcase(str(level))):
+            raise ArtifactError(f"Refusing to restore {rel}: {level} is a link (it would redirect the write)")
+    return level
+
+
 def restore(bundle: Path, root: Path = BASE_DIR, force: bool = False) -> None:
     with zipfile.ZipFile(bundle) as zf:
         inner = json.loads(zf.read(MANIFEST_NAME))
@@ -335,17 +629,35 @@ def restore(bundle: Path, root: Path = BASE_DIR, force: bool = False) -> None:
         raise ArtifactError(f"Bundle doesn't match the pinned identity of '{version}' (SHA-256 differs).")
     if inner["files"] != pinned["files"]:
         raise ArtifactError("Bundle manifest disagrees with the pinned manifest.")
+    kind = pinned.get("kind", "v1")
     print(f"Bundle '{version}' matches its pinned identity (Pinecone index '{pinned['pinecone_index']}')")
-    if pinned["pinecone_index"] != PINECONE_INDEX:
-        print(f"  WARNING: this checkout is configured for Pinecone index '{PINECONE_INDEX}'")
+    configured = V2_INDEX.pinecone_index if kind == "v2" else PINECONE_INDEX
+    if pinned["pinecone_index"] != configured:
+        print(f"  WARNING: this checkout is configured for Pinecone index '{configured}'")
+    last = {pinned["layout"][role] for role in POINTER_ROLES if role in pinned["layout"]}
+    order = sorted(pinned["files"].items(), key=lambda item: item[0] in last)   # the pointers last
 
-    root_resolved = root.resolve()
+    with ExitStack() as stack:
+        if kind == "v2":                          # as the snapshot: no build or publication meanwhile
+            stack.enter_context(_v2_locks(root, create=True))
+        _restore_files(bundle, root, pinned, order, kind, force)
+        if kind == "v2":   # CURRENT must now resolve to the bundled generation, every hash matching
+            try:
+                current = corpus.resolve_corpus(root / V2_CORPUS_DIR, root / "data" / "chunks", verify_hashes=True)
+            except corpus.CorpusError as e:
+                raise ArtifactError(f"after the restore, CURRENT doesn't resolve: {e}") from None
+            if current.generation != pinned["generation"]:
+                raise ArtifactError(f"after the restore, CURRENT names {current.generation!r}, not the bundled "
+                                    f"{pinned['generation']!r}")
+            print(f"  CURRENT resolves to the bundled generation {current.generation}, every hash matching")
+    print(f"Restore complete. Next: python -m scripts.artifacts verify --version {version} --pinecone")
+
+
+def _restore_files(bundle: Path, root: Path, pinned: dict, order: list, kind: str, force: bool) -> None:
     with zipfile.ZipFile(bundle) as zf, tempfile.TemporaryDirectory() as tmp:
         staged = []
-        for rel, meta in pinned["files"].items():
-            target = (root / rel).resolve()
-            if not rel.startswith("data/") or root_resolved not in target.parents:
-                raise ArtifactError(f"Refusing unsafe path in bundle: {rel}")
+        for rel, meta in order:
+            target = _destination(root, rel, kind)
             if target.exists() and _sha256_file(target) == meta["sha256"]:
                 print(f"  [same] {rel}")
                 continue
@@ -360,9 +672,9 @@ def restore(bundle: Path, root: Path = BASE_DIR, force: bool = False) -> None:
             staged.append((tmp_path, target, rel))
         for tmp_path, target, rel in staged:  # write only after every file has verified
             target.parent.mkdir(parents=True, exist_ok=True)
+            target = _destination(root, rel, kind)        # checked again, just before the write
             os.replace(tmp_path, target)
             print(f"  [restored] {rel}")
-    print(f"Restore complete. Next: python -m scripts.artifacts verify --version {version} --pinecone")
 
 
 # ----------------------------------------------------------------------------- CLI
@@ -373,6 +685,7 @@ def main(argv=None) -> int:
     s = sub.add_parser("snapshot", help="pack and pin a new, immutable version")
     s.add_argument("--version", required=True)
     s.add_argument("--note", default="")
+    s.add_argument("--layout", choices=KINDS, help="which files (default: v2 for a version named v2..., else v1)")
     s.add_argument("--discard-incomplete", action="store_true",
                    help="move aside an unpinned bundle left by an interrupted run that no longer matches")
     r = sub.add_parser("restore", help="unpack a bundle after checking its pinned identity")
@@ -380,12 +693,14 @@ def main(argv=None) -> int:
     r.add_argument("--force", action="store_true", help="replace files whose content differs")
     v = sub.add_parser("verify", help="check presence, digests and consistency")
     v.add_argument("--version", required=True)
-    v.add_argument("--pinecone", action="store_true", help="also compare Pinecone's vector count")
+    v.add_argument("--pinecone", action="store_true",
+                   help="also check Pinecone (v1: the vector count; v2: the ID set, a sample and self-queries)")
     args = parser.parse_args(argv)
 
     try:
         if args.cmd == "snapshot":
-            snapshot(args.version, args.note, root=args.root, discard_incomplete=args.discard_incomplete)
+            kind = args.layout or ("v2" if args.version.startswith("v2") else "v1")
+            snapshot(args.version, args.note, root=args.root, discard_incomplete=args.discard_incomplete, kind=kind)
         elif args.cmd == "restore":
             restore(args.bundle, root=args.root, force=args.force)
         else:

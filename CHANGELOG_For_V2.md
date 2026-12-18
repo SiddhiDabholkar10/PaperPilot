@@ -21,9 +21,60 @@ The record of **what changed in v2, why, and how we know it worked**. The plan (
 
 ## Phase 2: Indexing (in progress)
 
-**Status:** 2026-12-17. The plan was revised before any code; in plan review round 1, decisions D1–D5 were approved and 4 of 4 findings confirmed and written into the plan (committed as `1c6ba8e`). **Stage A (2.0): ✅ done and signed off** (review round 1: 2 of 2 findings confirmed and fixed; committed as `832eb63`). **Stage B (2.1, 2.3, 2.4): ✅ done and signed off** (review round 1: 4 of 4 findings confirmed and fixed; review round 2: 1 of 1 confirmed and fixed; committed as `17d639e`); the real local build, redone in the new layout, is in `data/index_v2/`. **Stage C (2.2): code ✅ signed off for a local commit** (review rounds 1–4: 5 of 5, 4 of 4, 2 of 2, 1 of 1 findings confirmed and fixed); **the real upload is not run yet**. The empty index `paperpilot-v2` is created (v1's settings); no records uploaded yet** (the write-unit basis needs a trial, then approval for the full upload); 545 tests pass.
+**Status:** 2026-12-17. The plan was revised before any code; in plan review round 1, decisions D1–D5 were approved and 4 of 4 findings confirmed and written into the plan (committed as `1c6ba8e`). **Stage A (2.0): ✅ done and signed off** (review round 1: 2 of 2 findings confirmed and fixed; committed as `832eb63`). **Stage B (2.1, 2.3, 2.4): ✅ done and signed off** (review round 1: 4 of 4 findings confirmed and fixed; review round 2: 1 of 1 confirmed and fixed; committed as `17d639e`); the real local build, redone in the new layout, is in `data/index_v2/`. **Stage C (2.2): ✅ code signed off and committed as `670b7cf`** (review rounds 1–4: 5 of 5, 4 of 4, 2 of 2, 1 of 1 findings confirmed and fixed); **uploaded and verified: 90,497 vectors in `paperpilot-v2`**, v1 untouched (45,799). **Stage D (2.5): ✅ code signed off** (review round 1: 4 of 4 findings confirmed and fixed); snapshot pinned; **Checkpoint 2 passed** (v2 verifies against Pinecone, a clean checkout restores v2 and answers a query against `paperpilot-v2`, v1 untouched, 595 tests pass). The empty index `paperpilot-v2` is created (v1's settings); no records uploaded yet** (the write-unit basis needs a trial, then approval for the full upload); 545 tests pass.
 
-### Stage C: the Pinecone upload (2.2), code signed off, not run
+### Stage D: the v2 snapshot (2.5), ✅ code signed off; snapshot taken; Checkpoint 2 passed
+
+#### What changed
+| Item | Change |
+|---|---|
+| v2 layout | [artifacts.py](scripts/artifacts.py): `v2_layout()` reads the file list from the checkout, because v2's files have no fixed paths: the generation `CURRENT` names (chunk files, source record, ingestion and validation reports, `generation.json`), the versions `build.json` records (BM25, database, the verified upload's report), `build.json`, the enriched file, the upload log and `CURRENT` itself. Refused unless `build.json` was built from the generation `CURRENT` names and every stage, the verified upload included, is recorded |
+| Snapshot | `snapshot --version v2` (the CLI picks the v2 layout for a version named `v2…`; `--layout` overrides). It holds the v2 build lock and the corpus publication lock while reading, so no build, upload or publication can change a file mid-pack. The pinned manifest adds `kind`, `generation` and `excluded`: the embeddings' SHA-256 (left out of the bundle, D3) |
+| Checks | `check_structure_v2()`: BM25 ↔ child chunks (v1's check); SQLite `parent_chunks` = the parent file, `child_chunks` and `abstract_chunks` = the chunk files in order; `build.json` ↔ the generation `CURRENT` names (complete, hashes matching) and the file versions it recorded; the upload report and stage inputs ↔ all chunks and the enriched file; the upload log holds every record as uploaded |
+| Restore | Writes `build.json` and `CURRENT` last, whatever the manifest's order, then checks that `CURRENT` resolves to the bundled generation with every hash matching. A `CURRENT` naming another generation is refused (nothing written) unless `--force` |
+| verify --pinecone | For v2, the upload's own checks (2.2): settings, the complete ID set, a 200-record sample, self-queries. With the recorded embeddings present and unmodified, they are used; without them (a clean checkout), the records checked are embedded afresh with the pinned encoder (cosine ≥ 0.9999, D3). New `pinecone_store.corpus_records()` (records without vectors) and `verify_remote(embed=...)` |
+
+#### Evidence
+- **Tests: 582 pass** (545 + 37 in the new [test_artifacts_v2.py](tests/test_artifacts_v2.py); the 22 v1 artifact tests unchanged). On the tiny published corpus, a fake-encoder build and the fake Pinecone, laid out as a checkout:
+  - the layout comes from `CURRENT` and `build.json`; a snapshot pins every file, leaves the embeddings out with their hashes pinned, and verifies;
+  - refused: before the verified upload is recorded; while the build or publication lock is held; with a build made from another generation;
+  - verify fails for each of the 15 files missing, and for a modified one; the structure check catches reordered child rows, a missing abstract row, a missing or extra parent row, a failed log entry and a wrong report count (each damage recorded in `build.json`, so only the check meant for it can catch it);
+  - a restore into a clean checkout recreates `CURRENT`, which resolves to the bundled generation, and verifies; `build.json` and `CURRENT` are written last even when the manifest lists them first; another generation in `CURRENT` is refused with nothing written, then replaced with `--force`;
+  - `verify --pinecone` passes with the recorded embeddings and, in a clean checkout, with fresh embeddings; a flipped remote vector fails it both ways.
+- **The tests catch a weakened check:** with each removed, its test fails: pointers not last 1, no locks 2, child order 1, abstracts 1, parents 1, upload log 1, report count 1, remote result ignored 2, build from another generation 1.
+
+#### Review (round 1)
+Four findings, each confirmed in the code first; all fixed.
+
+| Finding (reviewer) | Confirmed | Fix | After the fix |
+|---|---|---|---|
+| 🔴 A forced restore can overwrite frozen v1 files | ✅ the guard only checked that the resolved path is inside the checkout; a junction from a v2 BM25 folder to `data/index` passes, and the file names are the same as v1's | `_destination()`: the target must be exactly `root/rel`, every existing level resolving to itself (no link anywhere on the way), checked when staging and again just before each write; a v2 restore accepts only the v2 areas and never a v1 path | Tests: a forced restore through that junction is refused and v1's file is untouched; v1 paths, other folders and `..` are refused |
+| 🟠 A snapshot can pin a stale database | ✅ the enriched file was compared with the upload's inputs only | The enriched file's SHA-256 must equal the upload's inputs, the database stage's inputs and the database's own `build_info`; the upload's embeddings inputs and the database's embeddings report must be the embeddings being pinned | Test: a citation change re-uploaded without rebuilding the database is refused; rebuilt, accepted. A changed embeddings input fails the check |
+| 🟠 The upload log is checked by count only | ✅ | The exact uploaded ID set must equal the records, and the log's fingerprints in record order must hash to the upload's recorded digest (`records_sha256`) | Tests: one ID swapped for an unrelated one, and one fingerprint changed, each fail the check meant for it |
+| 🟠 Restore runs without the locks | ✅ | A v2 restore takes the build lock, then the publication lock (`V2_LOCKS`, the snapshot's order), before checking or replacing anything | Tests: with either lock held, the restore is refused and writes nothing |
+
+- **Tests: 595 pass** (582 + 13). With each fix undone, its tests fail: no link check 1, no v2-area check 5, database enriched 1, embeddings 1, log by count 1, no digest 1, no restore locks 2.
+- **On the real build** (read-only): every check passes, the new ones included (90,497 records logged exactly, the digest matching, the database and the upload built from the same enriched file and embeddings).
+
+#### The snapshot and Checkpoint 2 (2026-12-17)
+- **Snapshot:** `snapshot --version v2` passed every check, wrote `data/snapshots/paperpilot-v2-artifacts.zip` (67 MB; git-ignored) and pinned `data/manifests/paperpilot-v2-artifacts.json` (tracked).
+- **Checkpoint 2:**
+
+| Item | Result |
+|---|---|
+| `verify --version v2 --pinecone` passes | ✅ BM25 ↔ chunks (89,694, terms identical) ↔ SQLite (27,877 parents; children and abstracts in order) ↔ `build.json` ↔ the upload log (90,497, exact IDs and digest); Pinecone: 90,497 vectors, the complete ID set, 200 sampled records (lowest cosine 1.0000000), 5 self-queries |
+| A clean checkout restores the v2 bundle, `CURRENT` included, and completes a retrieval query against `paperpilot-v2` | ✅ A temporary git worktree with no data: the restore wrote `build.json` and `CURRENT` last, and `CURRENT` resolved to `20261128T231808Z-def548`, every hash matching. `verify --version v2 --pinecone` passed there with the sample **embedded afresh** (no embeddings in the checkout; lowest cosine 1.0000000). `HybridRetriever` (`PAPERPILOT_INDEX=v2`) loaded the restored BM25 and database and returned 5 results for a LoRA question, from `paperpilot-v2` |
+| v1 is untouched | ✅ `verify --version v1 --pinecone` passes: 45,799 vectors |
+| `pytest` passes, including the v1 write guards | ✅ 595 tests |
+
+### Stage C: the Pinecone upload (2.2), ✅ code signed off (`670b7cf`), uploaded and verified
+
+#### The real upload (2026-12-17, each run approved)
+- **The write-unit basis, settled by a trial** (`--limit 800 --max-write-units 20000`): the console showed **3.7K WU**, against estimates of 3,645 (stored size) and 18,583 (JSON). Pinecone bills by stored size, so the full upload was about 413,000 WU, not 2.1M.
+- **Run 1** (`--write-unit-basis record --max-write-units 450000`): 83,680 records sent, then it stopped at the cap as designed. Two batches (128 records) failed three times on "Failed to connect" and never landed; every retry after a connection error counts against the cap as a possible replacement, so the cap's conservative running count (449,866) ran out with 6,689 unsent. The log matched the remote listing exactly.
+- **Run 2** (`--max-write-units 80000`): the remaining 6,817 sent (the 128 priced as possible replacements, round 3). **Verification passed:** 90,497 vectors, the complete ID set (0 missing, 0 extra), 200 sampled records (lowest cosine 1.0000000, metadata equal), 5 self-queries on unique texts. Recorded in `build.json` (`pinecone/v-20261218T035534Z-495669`).
+- **v1 untouched:** `verify --version v1 --pinecone` passes, `paperpilot` holds 45,799 vectors. Deletion protection on `paperpilot` is on.
+
 
 #### What changed
 | Item | Change |
