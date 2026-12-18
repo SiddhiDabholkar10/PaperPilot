@@ -193,15 +193,26 @@ def test_every_builder_refuses_a_database_that_is_the_upload_log(world, entry):
     assert tree(world.tmp) == before
 
 
-def test_until_stage_c_the_pinecone_upload_stops_after_the_checks_and_writes_nothing(world):
-    # Stage A stopped every builder here; Stage B rebuilt the local ones (tests/test_index_v2_builds.py)
+@pytest.mark.parametrize("upload", [False, True], ids=["plan", "upload"])
+def test_the_pinecone_upload_needs_the_local_build_first_and_calls_nothing_without_it(world, upload):
+    # Stage A stopped every builder here; Stages B and C rebuilt them (tests/test_index_v2_builds.py,
+    # tests/test_pinecone_store.py). With nothing built, the upload stops before any Pinecone call.
+    class NoCallsAllowed:
+        calls = []
+
+        def __getattr__(self, name):
+            self.calls.append(name)
+            raise AssertionError(f"Pinecone was called: {name}")
+
     before = tree(world.tmp)
+    client = NoCallsAllowed()
 
-    with pytest.raises(NotRebuiltYet, match=r"not rebuilt for v2 yet: the Pinecone upload \(plan 2\.2, Stage C"):
-        pinecone_store.run_store(world.layout, **world.checks)
+    with pytest.raises(BuildRefused, match="nothing has been built" if not upload else "hasn't completed"):
+        pinecone_store.run_store(world.layout, client=client, upload=upload, max_write_units=10**9, **world.checks)
 
-    assert tree(world.tmp) == before  # the v1 stand-ins, the corpus and everything else unchanged
-    assert not world.layout.root.exists()
+    assert client.calls == []
+    if not upload:
+        assert tree(world.tmp) == before  # the plan writes nothing at all
 
 
 def test_the_command_line_prints_the_refusal_and_exits_1(world, capsys):
@@ -460,6 +471,6 @@ def test_the_store_joins_the_enriched_file_by_clean_id(tmp_path):
     enriched.write_text(json.dumps([{"arxiv_id": "2401.12345v2", "citation_count": 37,
                                      "influential_citation_count": 3}]), encoding="utf-8")
     joined = pinecone_store.load_enriched_map(enriched)
-    chunk = {"chunk_id": "2401.12345::abstract", "arxiv_id": "2401.12345", "chunk_type": "abstract"}
+    chunk = {"chunk_id": "2401.12345::abstract", "arxiv_id": "2401.12345", "chunk_type": "abstract", "year": "2024"}
     metadata = pinecone_store.build_pinecone_metadata(chunk, joined)
     assert (metadata["citation_count"], metadata["influential_citation_count"]) == (37, 3)

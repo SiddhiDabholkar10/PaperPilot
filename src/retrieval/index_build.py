@@ -126,7 +126,8 @@ def check_layout(layout: IndexLayout, protected_paths=PROTECTED_PATHS,
             problems.append(f"the build folder {root} overlaps the protected path {p}")
     outputs = {"database folder": Path(layout.db_path).parent, "BM25 folder": layout.bm25_dir,
                "embeddings folder": layout.embeddings_dir, "build manifest": layout.build_manifest,
-               "upload log": layout.upload_log, "build lock": root / LOCK_NAME}
+               "upload log": layout.upload_log, "Pinecone report folder": layout.pinecone_dir,
+               "build lock": root / LOCK_NAME}
     for label, path in outputs.items():
         if not _within(path, root) or Path(path).resolve() == root.resolve():
             problems.append(f"the {label} {path} is not inside the build folder {root}")
@@ -439,6 +440,21 @@ class Build:
             write_text_atomic(self.layout.build_manifest, json.dumps(manifest, indent=2, ensure_ascii=False))
         self.manifest = manifest
         self._remove_old_versions(folder)
+
+
+    def unrecord(self, stage: str) -> None:
+        """
+        Remove a stage's record from build.json, so nothing counts it as current any more
+        (review of Stage C: a partial re-upload left the previous verified upload recorded
+        while the remote index held a mix of old and new records). The stage's folder stays
+        until the stage's next recorded run deletes it; nothing reads it meanwhile.
+        """
+        self._require_writable()
+        if stage not in self.manifest["stages"]:
+            return
+        manifest = {**self.manifest, "stages": {k: v for k, v in self.manifest["stages"].items() if k != stage}}
+        write_text_atomic(self.layout.build_manifest, json.dumps(manifest, indent=2, ensure_ascii=False))
+        self.manifest = manifest
 
 
 def _new_build_id(now: datetime) -> str:

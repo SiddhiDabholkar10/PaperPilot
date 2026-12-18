@@ -21,7 +21,90 @@ The record of **what changed in v2, why, and how we know it worked**. The plan (
 
 ## Phase 2: Indexing (in progress)
 
-**Status:** 2026-12-17. The plan was revised before any code; in plan review round 1, decisions D1–D5 were approved and 4 of 4 findings confirmed and written into the plan (committed as `1c6ba8e`). **Stage A (2.0): ✅ done and signed off** (review round 1: 2 of 2 findings confirmed and fixed; committed as `832eb63`). **Stage B (2.1, 2.3, 2.4): ✅ done and signed off** (review round 1: 4 of 4 findings confirmed and fixed; review round 2: 1 of 1 confirmed and fixed); 481 tests pass; the real local build, redone in the new layout, is in `data/index_v2/`. Stage C (the Pinecone upload) needs its own allowance check and approval.
+**Status:** 2026-12-17. The plan was revised before any code; in plan review round 1, decisions D1–D5 were approved and 4 of 4 findings confirmed and written into the plan (committed as `1c6ba8e`). **Stage A (2.0): ✅ done and signed off** (review round 1: 2 of 2 findings confirmed and fixed; committed as `832eb63`). **Stage B (2.1, 2.3, 2.4): ✅ done and signed off** (review round 1: 4 of 4 findings confirmed and fixed; review round 2: 1 of 1 confirmed and fixed; committed as `17d639e`); the real local build, redone in the new layout, is in `data/index_v2/`. **Stage C (2.2): code ✅ signed off for a local commit** (review rounds 1–4: 5 of 5, 4 of 4, 2 of 2, 1 of 1 findings confirmed and fixed); **the real upload is not run yet**. The empty index `paperpilot-v2` is created (v1's settings); no records uploaded yet** (the write-unit basis needs a trial, then approval for the full upload); 545 tests pass.
+
+### Stage C: the Pinecone upload (2.2), code signed off, not run
+
+#### What changed
+| Item | Change |
+|---|---|
+| Commands | [pinecone_store.py](src/retrieval/pinecone_store.py) rewritten. **Plan** (the default): reads the build and the remote index and reports what an upload would send, with estimated write units and storage; writes nothing, locally or remotely. **`--verify`**: the verification alone; writes nothing. **`--upload --max-write-units N`**: creates the index if needed, uploads, verifies, records. An estimate over `N`, or no `N`, is refused before anything is created or sent |
+| Records | One per child and abstract (90,497), from the recorded embeddings (bytes hash-checked) and v1's metadata fields. Counts use `parse_count()` (never truncated), years `parse_year()`, the enriched file joined by clean ID. A chunked paper missing from the enriched file, or a malformed count, is refused (v1 gave 0, the v2 database refuses). Each record's fingerprint is the SHA-256 of the ID, the float32 vector bytes and the canonical metadata |
+| Index | `paperpilot-v2` (the layout's; `paperpilot` refused by the Stage A guard), created with v1's settings (new `PINECONE_METRIC` / `PINECONE_CLOUD` / `PINECONE_REGION` in `config.py`) and the embeddings' dimension. An existing index with another dimension, metric or region is refused |
+| Upload log | `upload_log.sqlite`, apart from the database. Key: index name, host, namespace, record ID; with the build, fingerprint, `uploaded`/`failed` and error. A resume lists the remote IDs and skips a record only if it is logged as uploaded for this destination, with the same fingerprint, and present remotely. Batches of 100; 3 tries per batch with backoff; a failed batch is logged as failed; 3 failed batches in a row stop the run. The log is opened for writing only once the upload goes ahead; a log that is a link (or hard link) is refused |
+| Verification | Settle (wait for the namespace count, up to 300 s), the complete ID set (none missing, none extra), a 200-record sample (cosine ≥ 0.9999 and metadata; Pinecone's float numbers compared as numbers), 5 self-queries. Stale extra IDs are reported, never deleted |
+| Recording | A verified upload is recorded in `build.json` as stage `pinecone`, with `pinecone/v-<id>/upload_report.json` (new `IndexLayout.pinecone_dir`, added to the layout guard). Its inputs include the embeddings' output hashes, the enriched file's SHA-256, a digest of every record fingerprint and the destination host |
+
+#### Why
+- **Resuming by ID or by log alone is wrong:** 28,416 IDs are shared with v1 (23,048 with other text), a corrected citation count changes a record without changing its vector, and a recreated or emptied index makes the log stale. Hence fingerprint + destination + remote presence.
+- **A hard cap on write units** turns "approval needed" into something the command enforces.
+
+#### Evidence
+- **Tests: 517 pass** (481 + 36). The new [test_pinecone_store.py](tests/test_pinecone_store.py) (35 tests) uses a fake Pinecone client (hosts, paged ID lists, float metadata, late counts, failures and Ctrl+C on demand), covering every test the plan lists for 2.2, and more:
+  - metadata: v1's fields; 228,510 / 12,345 kept; a versioned enriched ID joins; a missing paper or `"12k"` is refused before any call;
+  - the plan writes nothing anywhere and, after an upload, lists nothing to send; no cap or an estimate over the cap: no create, no upsert, no log file;
+  - the v1 index name, or no published corpus: no Pinecone call; an existing index with another dimension, metric or region: refused; a hard-linked log: refused;
+  - an upload creates the index with v1's settings, sends each record once in batches, verifies and records the stage and its report; writes nothing outside the build folder;
+  - a resume skips only records logged, unchanged and present (a deleted, a re-fingerprinted and a failed record are sent); a changed vector is re-sent; **a citation-only change re-sends only that paper's records, with the shards and the embeddings stage unchanged**; failed batches stay failed (backoff 2 s, 4 s), the stage isn't recorded, and a re-run sends only them; 3 failed batches in a row stop the run; a Ctrl+C mid-upload resumes with only the rest; **a database rebuild halfway through leaves the log byte-identical and the resume sends only the rest**; an emptied index gets every record; a recreated index (new host) gets every record;
+  - verification: passes and writes nothing; fails on a missing ID and on a stale extra ID with the count unchanged (**the ID-set check itself, with no sample**), a wrong vector and wrong metadata (the sample); waits for counts to settle; ties between identical texts pass, ties with other text don't.
+- **The tests catch a weakened protection** (throwaway plugin, no source edited): resume by ID alone, 3 tests fail; trusting the log without the remote list, 2; log entries from any host, 1; failed batches logged as uploaded, 1; v1's truncation, 4; a count-only ID check, 1 (the stale-extra case); no cap, 2; no settings check, 3.
+- **The plan on the real build, offline** (a client with no indexes; no network, nothing written): 90,497 records, **about 413,000 write units, about 413 MB** (plan: about 420,000 and 0.42 GB); 4,559 bytes per record on average; ResNet 228,510 in all 115 of its chunks; 90,155 records with unique text, the largest identical group 10 (plan: 342 children in groups).
+
+#### Decisions
+- **Self-queries prefer unique texts;** only when there are too few (never on the real corpus) do they use chunks that share their text, asking for enough matches to hold all the twins, under the plan's tie rule. The test corpus gives its three papers identical texts, so the end-to-end tests exercise the tie rule.
+- **The write-unit estimate** is about 1 unit per 1,000 bytes of record (ID + 4 bytes per dimension + metadata), at least 5 per request. Pinecone's console shows the real usage.
+- **Extra remote IDs are never deleted** by the upload; verification fails and names them.
+
+#### Review (round 1)
+Five findings, each reproduced first (a throwaway test against the code as it was, plus the installed client and Pinecone's docs for the two P1 limits). All five held; all are fixed.
+
+| Finding (reviewer) | Reproduced | Fix | After the fix |
+|---|---|---|---|
+| 🔴 Batches over Pinecone's 2 MB request limit | ✅ The installed client encodes 100 real records as **2.32 MB** of JSON (about 23 KB a record, five times the stored size); the docs: "1,000 records, up to 2 MB total" | Batches packed by each record's encoded size, up to 1.5 MB (`size_batches`, `MAX_REQUEST_BYTES`); a request rejected for its size (HTTP 413, or 400 naming the size) is split in half and both halves sent; a single record rejected is logged as failed | Real build: 1,415 requests of up to 64 records, the largest 1.49 MB. Tests: batches stay under the limit and keep every record in order; **real-size batches, encoded by the installed client itself, are under 2,000,000 bytes**; a fake that rejects anything over two records still gets every record once |
+| 🔴 The cap undercounts replacements and retries | ✅ a landed batch whose response timed out was sent again: 31 units against a cap of 25. Docs: "When an upsert modifies an existing record, the request also uses 1 WU for each 1 KB of the existing record" | The estimate counts a record present remotely as replaced. During sending, every attempt's cost is added to a running upper bound **before** it's made, and an attempt (a retry included) that would pass the cap isn't made; after a failed attempt the batch counts as present, so its retry is costed as a replacement | Tests, with a fake that charges as the docs describe: the plan's estimate covers a fresh upload and a citation change (replacements) exactly; with the cap at the estimate, a timed-out last batch isn't retried, the charge stays under the cap, the batch is logged failed and a re-run sends only it; a retry's replacement shows in the upper bound |
+| 🔴 A partial re-upload leaves the old verification recorded | ✅ remote citations mixed 228,510 / 228,511 while `build.require("pinecone")` still passed | New `Build.unrecord()`: before an upload's first write to Pinecone, the stage's record is removed from `build.json`; it comes back only when the new verification passes. A plan, or an upload with nothing to send, leaves it alone | Tests: after the partial re-upload `require()` refuses; after a full one it passes again; nothing-to-send keeps the record |
+| 🟠 A rerun can't repair what the verifier finds | ✅ a wrong remote citation failed verification twice; both runs skipped the record | When the upload's verification fails, the sampled records found missing or different are logged as failed, so the next run sends them | Test: the first run fails and marks the record; the second sends only it and the remote value is right |
+| 🟠 Verification can run before an update is visible | ✅ one stale fetch after a citation update failed the upload (the count doesn't change, so the settle loop didn't wait) | Within the settle time limit, whatever failed is checked again every 30 s, and only that: the ID set is listed again only if it differed, only the failing sample records are fetched, only the failing self-queries repeated | Tests: two stale reads pass after two re-checks; a real mismatch still fails, stops at the time limit, and doesn't list the IDs again |
+
+- **Tests: 529 pass** (517 + 12). With each fix undone in memory, its tests fail: count-only batches 2, no split 1, no replacement cost 2, no per-attempt cap 1, no unrecord 1, no mismatch marking 2, no re-check 2.
+- **The plan on the real build, offline:** 90,497 records, 2,102 MB of requests; **about 2,103,000 write units if Pinecone counts the JSON request, about 413,000 if it counts stored sizes.** The docs say "1 WU for each 1 KB of the request" without saying which bytes. The cap is checked against the JSON figure by default (`--write-unit-basis request`, the upper bound); that is **more than the Starter plan's 2M write units a month**. Which basis applies needs settling before the real upload (see Deferred).
+
+#### Review (round 2)
+Four findings, each checked against the code first. All four held; all are fixed.
+
+| Finding (reviewer) | Confirmed | Fix | After the fix |
+|---|---|---|---|
+| 🔴 Replacing a larger remote record can pass the cap | ✅ `attempt_units` priced the replaced record at the new record's size | Each remote record to be replaced is fetched first (reads only) and its own size counted (`existing_sizes`); one the fetch doesn't return counts as the largest record Pinecone accepts (`record_bound`). A retry after a write that may have landed counts the larger of the remote record and the one sent | Tests: a remote record padded by 30 KB, replaced with the cap at the estimate (fetched, not fetched, and retried after a landed timeout) stays under the cap; the bound covers a 512-byte ID with 40 KB of escaped metadata |
+| 🔴 A failed verification can leave an old upload recorded | ✅ with nothing to send, `unrecord()` didn't run, so `build.require("pinecone")` still passed after a failed `--upload` | A failed verification removes the stage's record too | Test: a remote mismatch with nothing to send fails, `require()` refuses, and the repair run records it again |
+| 🟠 A self-query finds a bad vector that reruns never repair | ✅ only sampled records were marked | After a failed self-query, the queried record and every record ranked above it are fetched and compared; those that differ are marked for resending | Tests: a flipped vector outside the sample is marked and resent by the next run; a record outranking a healthy one is the one marked |
+| 🟠 The proposed low-cap trial would send nothing | ✅ the cap was compared with the whole upload's estimate (2.1M against 20,000) | `--limit K`: only the first K records to send; the plan and the cap use those alone. If that leaves records unsent, the run stops after sending: no verification, no record | Tests: a 3-record trial under a cap below the full estimate sends exactly those 3 and logs them; the next full run sends only the rest and records the stage; a limit covering everything is an ordinary upload; a limit under 1 is refused |
+
+- **Tests: 538 pass** (529 + 9). With each fix undone, its tests fail: old size 3, no bound 1, retry not costed 1, no unrecord 1, self-query not marked 2, ranked-above not fetched 1, limit ignored 1, trial verified 1.
+- **The trial plan on the real build** (`--limit 800`, reads only): about 18,583 write units on the JSON basis, about 3,645 on the stored basis.
+- **`paperpilot-v2` created** (asked for; no write units): 1024 dimensions, cosine, serverless AWS us-east-1, empty. Deletion protection on `paperpilot` is now on (D5).
+
+#### Review (round 3)
+Two findings, both confirmed in the code; both fixed. One related gap found while checking, fixed too.
+
+| Finding (reviewer) | Confirmed | Fix | After the fix |
+|---|---|---|---|
+| 🔴 A lagging listing makes replacements look new | ✅ only IDs in the listing were priced as replacements | A record logged for this destination but missing from the listing is priced as a replacement: its fetched size, or the bound if the fetch misses it too. The plan reports how many (`logged_but_unlisted`) | Tests: 4 uploaded records hidden from the listing (fetched, and hidden from the fetch too) stay within a cap at the estimate |
+| 🟠 A log error can leave a failed verification current | ✅ the repair entries were written before `unrecord()` | `unrecord()` first, then the repair entries | Test: SQLite refusing the repair entries still leaves `require()` refusing |
+| Related (found while checking): a Ctrl+C mid-request left the batch unlogged though it may have landed | ✅ | Each batch is logged as failed ("sent, not confirmed") before its first attempt, as uploaded once confirmed | Tests: an interrupted batch is logged as failed; one that landed, then hidden from the listing, is priced as a replacement on resume |
+
+- **Tests: 542 pass** (538 + 4). With each fix undone, its tests fail: unlisted priced as new 3, no write-ahead 2, unrecord after the log write 1.
+
+#### Review (round 4)
+| Finding (reviewer) | Confirmed | Fix | After the fix |
+|---|---|---|---|
+| 🟠 A genuinely emptied index is too expensive to rebuild on paper | ✅ emptied on the same host, all 90,497 logged records fall back to the bound: about 22.7M WU (stored basis), 25.0M (JSON basis) | `confirm_empty()`: when the listing is empty and records are logged, the namespace counts as empty only if its count is 0, a fetch of up to 1,000 logged IDs returns none, and the count and listing still show nothing after 60 s. Then every record is a fresh insert. Otherwise the conservative pricing stays, and a refusal says to run again once the count shows 0. Reads only; the plan reports `confirmed_empty` | Tests: an emptied index plans exactly the fresh estimate and rebuilds within it; an empty listing and count with a logged record still fetchable, and an empty look that doesn't hold after the wait, are not confirmed |
+
+- **Tests: 545 pass** (542 + 3). With each part undone, its test fails: no recovery path 1, no fetch probe 1, no second look 1.
+
+#### Deferred
+- **Which bytes Pinecone counts** (new, found while checking the review): about 413,000 or about 2,103,000 write units for the full upload. The console's usage panel shows the current month only, so the v1 upload can't settle it. The way: a trial, `--upload --limit 800 --max-write-units 20000` (estimate: 18,583 JSON / 3,645 stored), then the console's write units about an hour later. If it is the JSON size, the upload doesn't fit one month's allowance as it stands.
+- **The real upload** (Stage C run): needs approval, then `--upload --max-write-units <cap>`. Afterwards `verify --version v1 --pinecone` must still show 45,799 vectors in `paperpilot`.
+- **Verification on a clean checkout without the embeddings** (a fresh embedding of the sample): with `artifacts verify --version v2 --pinecone` in Stage D (2.5); `--verify` here needs the recorded embeddings.
 
 ### Stage B: local builds (2.1, 2.3, 2.4)
 

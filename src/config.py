@@ -103,6 +103,11 @@ PINECONE_INDEX = os.getenv("PINECONE_INDEX_NAME", "paperpilot")
 # The frozen v1 index, as pinned in data/manifests/paperpilot-v1-artifacts.json. Nothing
 # may write to it (plan 2.0), whatever PINECONE_INDEX_NAME says.
 V1_PINECONE_INDEX = "paperpilot"
+# v1's index settings; the v2 index is created with the same ones (plan 2.2). Its dimension
+# is the embeddings' (EMBED_DIM).
+PINECONE_METRIC = "cosine"
+PINECONE_CLOUD = "aws"
+PINECONE_REGION = "us-east-1"
 
 
 # --- Index versions (plan 2.0) -----------------------------------------------------------
@@ -143,6 +148,11 @@ class IndexLayout:
     def upload_log(self) -> Path | None:
         """The Pinecone upload log, kept apart from the database so a rebuild never erases it."""
         return self.root / "upload_log.sqlite" if self.root else None
+
+    @property
+    def pinecone_dir(self) -> Path | None:
+        """The verified upload's report, in a version folder like the other stages (plan 2.2)."""
+        return self.root / "pinecone" if self.root else None
 
 
 INDEX_V2_DIR = DATA_DIR / "index_v2"  # git-ignored, like the rest of data/
