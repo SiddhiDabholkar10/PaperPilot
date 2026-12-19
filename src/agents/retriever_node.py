@@ -1,16 +1,6 @@
 from src.retrieval.retriever import HybridRetriever
 from src.agents.state import AgentState
-from src.config import (
-    AGENT_INCLUDE_ABSTRACTS as INCLUDE_ABSTRACTS,
-    # Iteration 0: base search breadth
-    AGENT_TOP_K_DENSE_BASE as TOP_K_DENSE_BASE,
-    AGENT_TOP_K_BM25_BASE as TOP_K_BM25_BASE,
-    AGENT_TOP_K_FINAL_BASE as TOP_K_FINAL_BASE,
-    # Iteration 1+: wider upstream search on retry
-    AGENT_TOP_K_DENSE_RETRY as TOP_K_DENSE_RETRY,
-    AGENT_TOP_K_BM25_RETRY as TOP_K_BM25_RETRY,
-    AGENT_TOP_K_FINAL_RETRY as TOP_K_FINAL_RETRY,
-)
+from src.config import AGENT_INCLUDE_ABSTRACTS as INCLUDE_ABSTRACTS, agent_retrieval, index_layout
 
 # Singleton — load once, reuse across all nodes
 _retriever_instance = None
@@ -20,12 +10,21 @@ def get_retriever() -> HybridRetriever:
     """
     Lazy singleton — initialize retriever once and reuse.
     Avoids reloading BGE model and BM25 index on every call.
+
+    Built for the active index (PAPERPILOT_INDEX, else config.DEFAULT_INDEX) with that index's agent
+    configuration (plan 3.10 rollout): on v2 the parent BM25 with RRF 1:1, as measured at Checkpoint 3.
     """
     global _retriever_instance
     if _retriever_instance is None:
-        print("  Initializing HybridRetriever (first call)...")
-        _retriever_instance = HybridRetriever()
+        layout = index_layout()
+        print(f"  Initializing HybridRetriever (first call, index {layout.name})...")
+        _retriever_instance = HybridRetriever(layout, **agent_retrieval(layout.name)["retriever"])
     return _retriever_instance
+
+
+def pass_budgets(index_name: str, retrieval_iterations: int) -> dict:
+    """The first pass's budgets on iteration 0, the retry's after (top_k, top_k_dense, top_k_bm25)."""
+    return agent_retrieval(index_name)["first" if retrieval_iterations == 0 else "retry"]
 
 
 ABSTRACT_SUPPLEMENT = "abstract_supplement"
@@ -69,17 +68,14 @@ def run_retriever_node(state: AgentState) -> AgentState:
     reformulated_queries = state.get("reformulated_queries", {})
     retrieval_iterations = state.get("retrieval_iterations", 0)
 
-    # Adaptive top_k — broader search on retry iterations
-    if retrieval_iterations == 0:
-        top_k_dense = TOP_K_DENSE_BASE
-        top_k_bm25 = TOP_K_BM25_BASE
-        top_k_final = TOP_K_FINAL_BASE
-    else:
-        top_k_dense = TOP_K_DENSE_RETRY
-        top_k_bm25 = TOP_K_BM25_RETRY
-        top_k_final = TOP_K_FINAL_RETRY
+    # Budgets per index version and pass (plan 3.10 rollout); a retry never shrinks the search
+    budgets = pass_budgets(retriever.layout.name, retrieval_iterations)
+    top_k_dense = budgets["top_k_dense"]
+    top_k_bm25 = budgets["top_k_bm25"]
+    top_k_final = budgets["top_k"]
 
-    print(f"\n  Retrieval iteration {retrieval_iterations + 1} | dense={top_k_dense} bm25={top_k_bm25} final={top_k_final}")
+    print(f"\n  Retrieval iteration {retrieval_iterations + 1} | index {retriever.layout.name} "
+          f"| dense={top_k_dense} bm25={top_k_bm25} final={top_k_final}")
 
     if not sub_questions:
         print("  WARNING: No sub-questions in state, skipping retrieval")
@@ -139,7 +135,9 @@ def run_retriever_node(state: AgentState) -> AgentState:
                 "is_reformulated": is_reformulated,
                 "chunks_found": len(chunks),
                 "papers_found": papers_found,
-                "abstract_papers": abstract_papers
+                "abstract_papers": abstract_papers,
+                "index": retriever.layout.name,
+                "budgets": dict(budgets),
             })
 
         except Exception as e:

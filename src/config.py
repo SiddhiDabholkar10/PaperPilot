@@ -200,14 +200,39 @@ RRF_WEIGHTS = (2.0, 1.0)
 MAX_CHUNKS_PER_PAPER = 1
 BM25_LEVELS = ("child", "parent")   # plan 3.9: which chunks the keyword search covers
 
-# Agent retriever node: first pass, then wider search on reformulation retries
+# Agent retriever node (plan 3.10 rollout): the retrieval configuration per index version. The agent
+# builds its retriever from "retriever", asks for "first" on its first pass and "retry" after a
+# reformulation (top_k = results, top_k_dense / top_k_bm25 = candidate chunk budgets). v1 keeps its
+# old agent settings. v2 uses the configuration that passed Checkpoint 3 (parent BM25, RRF 1:1,
+# 30 dense / 10 BM25 parents, 10 results); its retry keeps those budgets and returns 15 results.
+# A retry never asks for fewer candidates than the first pass (review of 3.10; agent_retrieval checks).
 AGENT_INCLUDE_ABSTRACTS = True
-AGENT_TOP_K_DENSE_BASE = 10
-AGENT_TOP_K_BM25_BASE = 10
-AGENT_TOP_K_FINAL_BASE = 10
-AGENT_TOP_K_DENSE_RETRY = 20
-AGENT_TOP_K_BM25_RETRY = 20
-AGENT_TOP_K_FINAL_RETRY = 15
+AGENT_RETRIEVAL = {
+    "v1": {
+        "retriever": {"bm25_level": "child"},
+        "first": {"top_k_dense": 10, "top_k_bm25": 10, "top_k": 10},
+        "retry": {"top_k_dense": 20, "top_k_bm25": 20, "top_k": 15},
+    },
+    "v2": {
+        "retriever": {"bm25_level": "parent", "rrf_weights": (1.0, 1.0)},
+        "first": {"top_k_dense": 30, "top_k_bm25": 10, "top_k": 10},
+        "retry": {"top_k_dense": 30, "top_k_bm25": 10, "top_k": 15},
+    },
+}
+
+
+def agent_retrieval(index_name: str) -> dict:
+    """The agent's retrieval configuration for an index version (plan 3.10 rollout). Refuses an
+    unknown version, and a retry that asks for fewer candidates or results than the first pass."""
+    if index_name not in AGENT_RETRIEVAL:
+        raise ValueError(f"no agent retrieval configuration for index {index_name!r}; "
+                         f"configured: {sorted(AGENT_RETRIEVAL)}")
+    cfg = AGENT_RETRIEVAL[index_name]
+    for name in ("top_k_dense", "top_k_bm25", "top_k"):
+        if cfg["retry"][name] < cfg["first"][name]:
+            raise ValueError(f"index {index_name}: the retry's {name} ({cfg['retry'][name]}) is below the first "
+                             f"pass's ({cfg['first'][name]}); a retry must not shrink the search")
+    return cfg
 
 # --- LLMs (OpenRouter) ---------------------------------------------------------------
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")

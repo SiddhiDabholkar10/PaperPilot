@@ -368,6 +368,8 @@ def test_a_retry_keeps_the_ranked_abstract_from_the_first_round(monkeypatch):
     ranked = _chunk("B::abstract", "hybrid", 0.03, "embedded")
 
     class Retry:
+        layout = SimpleNamespace(name="v1")
+
         def retrieve(self, **kw):
             return [_chunk("B::abstract", "abstract_supplement", 0.0, "metadata"),
                     _chunk("A::parent::0000::child::0000", "hybrid", 0.02)]
@@ -701,6 +703,108 @@ def test_the_eval_refuses_bad_fusion_settings_before_connecting(argv):
 def test_the_eval_accepts_the_default_weights_in_child_mode():
     args = retrieval_eval.parse_args(["--index", "v1", "--rrf-weights", "2:1"])
     assert args.rrf_weights == (2.0, 1.0)
+
+
+# --- 3.10 rollout: the agent uses the configuration that passed Checkpoint 3 ------------------------
+
+CHECKPOINT3 = {"bm25_level": "parent", "rrf_weights": (1.0, 1.0), "top_k_dense": 30, "top_k_bm25": 10, "top_k": 10}
+
+
+def test_the_agent_table_covers_every_index_and_v1_stays_the_default():
+    assert set(config.AGENT_RETRIEVAL) == set(config.INDEX_LAYOUTS)
+    assert config.DEFAULT_INDEX == "v1", "v1 stays the default until the rollout is reviewed"
+    v1 = config.agent_retrieval("v1")                     # v1's agent settings, unchanged
+    assert v1["retriever"] == {"bm25_level": "child"}
+    assert v1["first"] == {"top_k_dense": 10, "top_k_bm25": 10, "top_k": 10}
+    assert v1["retry"] == {"top_k_dense": 20, "top_k_bm25": 20, "top_k": 15}
+
+
+def test_v2s_first_pass_is_the_checkpoint_configuration_and_the_retry_never_shrinks_it():
+    v2 = config.agent_retrieval("v2")
+    assert {**v2["retriever"], **v2["first"]} == CHECKPOINT3
+    for name in config.AGENT_RETRIEVAL:
+        cfg = config.agent_retrieval(name)
+        assert all(cfg["retry"][k] >= cfg["first"][k] for k in ("top_k_dense", "top_k_bm25", "top_k"))
+    assert config.AGENT_INCLUDE_ABSTRACTS is True          # as the eval's include_abstracts=True
+
+
+def test_agent_retrieval_refuses_a_shrinking_retry_and_unknown_indexes(monkeypatch):
+    with pytest.raises(ValueError, match="no agent retrieval configuration"):
+        config.agent_retrieval("v3")
+    bad = {"retriever": {}, "first": {"top_k_dense": 30, "top_k_bm25": 10, "top_k": 10},
+           "retry": {"top_k_dense": 20, "top_k_bm25": 20, "top_k": 15}}          # the old 20-dense retry
+    monkeypatch.setitem(config.AGENT_RETRIEVAL, "v2", bad)
+    with pytest.raises(ValueError, match="retry's top_k_dense"):
+        config.agent_retrieval("v2")
+
+
+@pytest.fixture
+def agent_on(monkeypatch):
+    """The agent's retriever singleton built fresh for the named world (PAPERPILOT_INDEX)."""
+    def use(name, layout):
+        monkeypatch.setitem(config.INDEX_LAYOUTS, name, layout)
+        monkeypatch.setenv("PAPERPILOT_INDEX", name)
+        monkeypatch.setattr(retriever_node, "_retriever_instance", None)
+        return retriever_node.get_retriever()
+    return use
+
+
+def test_the_agent_builds_v2_with_parent_bm25_and_equal_weights(v2p, agent_on):
+    r = agent_on("v2", v2p)
+    s = r.settings()
+    assert (r.layout.name, s["bm25_level"], s["fusion"]) == ("v2", "parent", "parent")
+    assert s["rrf_weights"] == {"dense": 1.0, "bm25": 1.0}
+
+
+def test_the_agent_on_v1_keeps_child_bm25_and_2_to_1(v1, agent_on):
+    s = agent_on("v1", v1).settings()
+    assert (s["bm25_level"], s["rrf_weights"]) == ("child", {"dense": 2.0, "bm25": 1.0})
+
+
+def _node_calls(retriever, monkeypatch):
+    calls = []
+    real = retriever.retrieve
+    monkeypatch.setattr(retriever, "retrieve", lambda **kw: (calls.append(kw), real(**kw))[1])
+    return calls
+
+
+@pytest.mark.parametrize("dense, query", PARENT_CASES)
+def test_the_agents_v2_first_pass_returns_what_the_checkpoint_measured(v2p, agent_on, monkeypatch, dense, query):
+    """The node's first pass on v2 = the eval's 3.10 call (1:1, 30 / 10, top 10, abstracts)."""
+    FakeIndex.dense = dense
+    r = agent_on("v2", v2p)
+    calls = _node_calls(r, monkeypatch)
+    state = {"sub_questions": [query], "retrieval_iterations": 0, "reasoning_trace": []}
+    out = retriever_node.run_retriever_node(state)
+    assert calls == [{"query": query, "top_k": 10, "top_k_dense": 30, "top_k_bm25": 10,
+                      "use_parent": True, "include_abstracts": True}]
+    measured = retriever_mod.HybridRetriever(v2p, bm25_level="parent", rrf_weights=EQUAL, top_k_dense=30, top_k_bm25=10)
+    want = measured.retrieve(query, top_k=10, include_abstracts=True)
+    assert [c.chunk_id for c in out["retrieved_chunks"][query]] == [c.chunk_id for c in want]
+    assert out["reasoning_trace"][-1]["index"] == "v2" and out["reasoning_trace"][-1]["budgets"]["top_k_dense"] == 30
+
+
+def test_the_agents_v2_retry_keeps_the_first_pass_budgets(v2p, agent_on, monkeypatch):
+    FakeIndex.dense = ["A::parent::0000::child::0001", "D::parent::0000::child::0000", "C::parent::0000::child::0000"]
+    r = agent_on("v2", v2p)
+    calls = _node_calls(r, monkeypatch)
+    first = retriever_node.run_retriever_node({"sub_questions": ["sq"], "retrieval_iterations": 0,
+                                               "reasoning_trace": []})
+    retry = retriever_node.run_retriever_node({**first, "reformulated_queries": {"sq": "lora adapters"}})
+    assert [(c["top_k_dense"], c["top_k_bm25"], c["top_k"]) for c in calls] == [(30, 10, 10), (30, 10, 15)]
+    assert calls[1]["query"] == "lora adapters" and retry["retrieval_iterations"] == 2
+    kept = {c.chunk_id for c in first["retrieved_chunks"]["sq"]}
+    assert kept <= {c.chunk_id for c in retry["retrieved_chunks"]["sq"]}   # the retry merges, never drops
+
+
+def test_the_agents_v1_passes_are_unchanged(v1, agent_on, monkeypatch):
+    FakeIndex.dense = ["A::parent::0000::child::0000", "C::parent::0000::child::0000"]
+    r = agent_on("v1", v1)
+    calls = _node_calls(r, monkeypatch)
+    first = retriever_node.run_retriever_node({"sub_questions": ["sq"], "retrieval_iterations": 0,
+                                               "reasoning_trace": []})
+    retriever_node.run_retriever_node({**first, "reformulated_queries": {"sq": "lora"}})
+    assert [(c["top_k_dense"], c["top_k_bm25"], c["top_k"]) for c in calls] == [(10, 10, 10), (20, 20, 15)]
 
 
 # --- the reviewed 20-question answer key (Stage B, 2026-12-19) ---------------------------------
