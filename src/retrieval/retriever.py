@@ -6,6 +6,7 @@ import time
 import numpy as np
 from contextlib import contextmanager
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Optional
 from sentence_transformers import SentenceTransformer
 from pinecone import Pinecone
@@ -59,6 +60,20 @@ def _score_attributes(results: list[dict], requested: int) -> dict:
         attrs["retrieval.score.max"] = max(scores)
         attrs["retrieval.score.min"] = min(scores)
     return attrs
+
+
+def database_path(layout: IndexLayout, manifest: Optional[dict] = None) -> Path:
+    """
+    The SQLite database the retriever opens for `layout`: a frozen layout's (v1) fixed path, a
+    built layout's (v2) version that build.json records, hash-checked. The retriever and the API
+    (paper details, citation cards, stats) both call this, so they read the same file (review of
+    the 3.10 rollout).
+    """
+    if layout.root is None:
+        return layout.db_path
+    from src.retrieval import database, index_build
+    manifest = manifest if manifest is not None else index_build.read_manifest(layout)
+    return index_build.committed_file(layout, manifest, database.STAGE, layout.db_path.name)
 
 
 @dataclass
@@ -206,13 +221,13 @@ class HybridRetriever:
             if self.bm25_level == "parent":
                 raise ValueError(f"index {self.layout.name} has no parent BM25 (plan 3.9 builds it for v2 only)")
             return self.layout.bm25_index, self.layout.bm25_ids, self.layout.db_path
-        from src.retrieval import bm25_index, database, index_build
+        from src.retrieval import bm25_index, index_build
         manifest = index_build.read_manifest(self.layout)
         def committed(stage, name):
             return index_build.committed_file(self.layout, manifest, stage, name)
         stage = bm25_index.PARENT_STAGE if self.bm25_level == "parent" else bm25_index.STAGE
         return (committed(stage, bm25_index.INDEX_NAME), committed(stage, bm25_index.IDS_NAME),
-                committed(database.STAGE, self.layout.db_path.name))
+                database_path(self.layout, manifest))
 
     def _get_db(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.db_path)

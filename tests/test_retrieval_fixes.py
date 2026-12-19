@@ -807,6 +807,145 @@ def test_the_agents_v1_passes_are_unchanged(v1, agent_on, monkeypatch):
     assert [(c["top_k_dense"], c["top_k_bm25"], c["top_k"]) for c in calls] == [(10, 10, 10), (20, 20, 15)]
 
 
+# --- 3.10 rollout review: the API reads the active index's database ----------------------------
+
+@pytest.fixture
+def api_on(monkeypatch):
+    """The API with the named world as the active index (PAPERPILOT_INDEX), nothing resolved yet."""
+    from fastapi.testclient import TestClient
+    import app as api
+
+    def use(name, layout):
+        monkeypatch.setitem(config.INDEX_LAYOUTS, name, layout)
+        monkeypatch.setenv("PAPERPILOT_INDEX", name)
+        monkeypatch.setattr(retriever_node, "_retriever_instance", None)
+        monkeypatch.setattr(retriever_node, "_database_paths", {})
+        return TestClient(api.app)
+    return use
+
+
+@pytest.fixture
+def two_dbs(v1, v2):
+    """v1 and v2 worlds whose databases differ: v2's titles say v2, v1 lacks one parent chunk. The v1
+    world's papers table gains `authors`, which the real v1 database has (the API reads it)."""
+    import contextlib
+    with contextlib.closing(sqlite3.connect(v2.db_path)) as db, db:
+        db.execute("UPDATE papers SET title = title || ' (v2)'")
+    with contextlib.closing(sqlite3.connect(v1.db_path)) as db, db:
+        db.execute("ALTER TABLE papers ADD COLUMN authors TEXT DEFAULT '[]'")
+        db.execute("DELETE FROM parent_chunks WHERE chunk_id = 'D::parent::0000'")
+    return v1, v2
+
+
+def test_the_api_reads_the_active_index_database(two_dbs, api_on):
+    v1, v2 = two_dbs
+    client = api_on("v2", v2)
+    assert client.get("/papers/A").json()["title"] == "Paper A (v2)"
+    assert client.get("/stats").json() == {"papers": 4, "chunks": 4}
+    assert client.get("/health").json() == {"status": "healthy", "corpus": {"papers": 4, "chunks": 4}}
+    assert client.get("/papers/ZZZ").status_code == 404
+    client = api_on("v1", v1)
+    assert client.get("/papers/A").json()["title"] == "Paper A"
+    assert client.get("/stats").json() == {"papers": 4, "chunks": 3}
+
+
+def test_the_citation_cards_come_from_the_active_index_database(two_dbs, api_on, monkeypatch):
+    import asyncio
+    import sys
+    import app as api
+    _, v2 = two_dbs
+    api_on("v2", v2)
+    monkeypatch.setitem(sys.modules, "src.agents.graph", SimpleNamespace(
+        run_agent=lambda query, max_iterations: {"answer": "x", "citations": ["A", "ZZZ"]}))
+
+    async def events():
+        return [e async for e in api.run_agent_streaming("q", 1)]
+    cards = [json.loads(e.split("data: ", 1)[1]) for e in asyncio.run(events()) if e.startswith("event: citation")]
+    assert [(c["arxiv_id"], c["title"]) for c in cards] == [("A", "Paper A (v2)")]      # unknown IDs skipped
+
+
+def test_a_built_agent_retriever_decides_the_api_database(two_dbs, v2p, api_on, agent_on):
+    _, v2 = two_dbs
+    client = api_on("v2", v2)
+    r = agent_on("v2", v2)
+    assert retriever_node.active_database() == r.db_path == retriever_mod.database_path(v2)
+    assert client.get("/papers/A").json()["title"] == "Paper A (v2)"
+
+
+def test_the_api_follows_the_agents_built_retriever_not_a_later_environment(two_dbs, v2p, api_on, agent_on,
+                                                                             monkeypatch):
+    v1, v2 = two_dbs
+    api_on("v1", v1)                                       # v1 known to the API too
+    client = api_on("v2", v2)
+    agent_on("v2", v2)                                     # the agent's retriever is built on v2
+    monkeypatch.setenv("PAPERPILOT_INDEX", "v1")           # the environment changes afterwards
+    assert client.get("/papers/A").json()["title"] == "Paper A (v2)"
+
+
+def test_the_api_connection_is_read_only(two_dbs, api_on):
+    import app as api
+    _, v2 = two_dbs
+    api_on("v2", v2)
+    conn = api.connect_database()
+    try:
+        with pytest.raises(sqlite3.OperationalError, match="readonly"):
+            conn.execute("UPDATE papers SET title = 'changed'")
+    finally:
+        conn.close()
+
+
+def test_a_built_layouts_database_is_the_recorded_hash_checked_version(monkeypatch, tmp_path):
+    """database_path(), shared by the retriever and the API, opens the database stage build.json records."""
+    from src.retrieval import index_build
+    built = IndexLayout("v2", "index-v2", tmp_path, tmp_path / "database" / "paperpilot_v2.db", tmp_path / "bm25",
+                        tmp_path / "emb")
+    seen = []
+    monkeypatch.setattr(index_build, "read_manifest", lambda layout: {"build_id": "b"})
+    monkeypatch.setattr(index_build, "committed_file", lambda layout, manifest, stage, name, verify=True:
+                        (seen.append((stage, name, verify)), tmp_path / "database" / "v-1" / name)[1])
+    assert retriever_mod.database_path(built) == tmp_path / "database" / "v-1" / "paperpilot_v2.db"
+    assert seen == [("database", "paperpilot_v2.db", True)]
+
+
+def test_a_missing_database_is_a_503_and_no_file_is_created(v2, api_on, tmp_path):
+    import gc
+    client = api_on("v2", v2)
+    gc.collect()                  # the world's builder leaves its connection to the GC (Windows locks open files)
+    v2.db_path.unlink()
+    for path in ("/stats", "/papers/A", "/health"):
+        response = client.get(path)
+        assert response.status_code == 503 and "missing" in response.json()["detail"]
+    assert not v2.db_path.exists(), "a read must never create an empty database"
+    unbuilt = IndexLayout("v2", "index-v2", tmp_path / "nothing", tmp_path / "nothing" / "x.db", tmp_path / "b",
+                          tmp_path / "e")
+    client = api_on("v2", unbuilt)
+    response = client.get("/stats")
+    assert response.status_code == 503 and "can't be resolved" in response.json()["detail"]
+
+
+def test_a_database_that_cant_be_opened_is_a_503_not_a_500(v2, api_on, monkeypatch):
+    """Review of the API fix: SQLite failing after the existence check is the same 503."""
+    import gc
+    import app as api
+    client = api_on("v2", v2)
+    gc.collect()
+    v2.db_path.write_bytes(b"this is not a SQLite database" * 100)      # found only at the first statement
+    for path in ("/stats", "/papers/A", "/health"):
+        response = client.get(path)
+        assert response.status_code == 503 and "can't be opened" in response.json()["detail"]
+
+    def refuse(*args, **kwargs):                                        # the file vanishes or is locked
+        raise sqlite3.OperationalError("unable to open database file")
+    monkeypatch.setattr(api.sqlite3, "connect", refuse)
+    response = client.get("/stats")
+    assert response.status_code == 503 and "unable to open database file" in response.json()["detail"]
+
+
+def test_the_api_names_no_fixed_database():
+    source = (Path(__file__).resolve().parents[1] / "app.py").read_text(encoding="utf-8")
+    assert "DB_PATH" not in source and source.count("sqlite3.connect(") == 1
+
+
 # --- the reviewed 20-question answer key (Stage B, 2026-12-19) ---------------------------------
 
 REVIEWED = {  # the approved key for the questions whose papers changed

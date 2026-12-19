@@ -1,4 +1,4 @@
-from src.retrieval.retriever import HybridRetriever
+from src.retrieval.retriever import HybridRetriever, database_path
 from src.agents.state import AgentState
 from src.config import AGENT_INCLUDE_ABSTRACTS as INCLUDE_ABSTRACTS, agent_retrieval, index_layout
 
@@ -20,6 +20,23 @@ def get_retriever() -> HybridRetriever:
         print(f"  Initializing HybridRetriever (first call, index {layout.name})...")
         _retriever_instance = HybridRetriever(layout, **agent_retrieval(layout.name)["retriever"])
     return _retriever_instance
+
+
+_database_paths = {}   # index name -> its resolved database (resolving v2's hashes the file)
+
+
+def active_database():
+    """
+    The SQLite database of the agent's active index (review of the 3.10 rollout): the built
+    retriever's own file, else the file get_retriever() would open (same index, same resolver,
+    retriever.database_path). The API reads paper details, citation cards and stats from it.
+    """
+    if _retriever_instance is not None:
+        return _retriever_instance.db_path
+    layout = index_layout()
+    if layout.name not in _database_paths:
+        _database_paths[layout.name] = database_path(layout)
+    return _database_paths[layout.name]
 
 
 def pass_budgets(index_name: str, retrieval_iterations: int) -> dict:

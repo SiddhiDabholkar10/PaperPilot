@@ -11,12 +11,10 @@ import asyncio
 import sqlite3
 from typing import AsyncGenerator
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
-
-from src.config import DB_PATH
 
 app = FastAPI(
     title="PaperPilot API",
@@ -52,9 +50,44 @@ class PaperMeta(BaseModel):
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
+class DatabaseUnavailable(RuntimeError):
+    """The active index's database can't be opened (e.g. its artifacts aren't restored)."""
+
+
+@app.exception_handler(DatabaseUnavailable)
+async def database_unavailable(request: Request, exc: DatabaseUnavailable):
+    return JSONResponse(status_code=503, content={"detail": str(exc)})
+
+
+def connect_database() -> sqlite3.Connection:
+    """
+    A read-only connection to the active index's database: the file the agent's retriever uses
+    (src.agents.retriever_node.active_database; review of the 3.10 rollout), not a fixed v1 path.
+    Never creates a file: a missing, unresolvable or unopenable database raises DatabaseUnavailable
+    (HTTP 503). SQLite reports some failures (e.g. a file that isn't a database) only at the first
+    statement, so the connection is probed before it is returned (review of the API fix).
+    """
+    from src.agents.retriever_node import active_database   # deferred: loads the retrieval stack
+    try:
+        path = active_database()
+    except Exception as exc:  # noqa: BLE001 - e.g. no build.json, or a file that changed since its build
+        raise DatabaseUnavailable(f"the active index's database can't be resolved: {exc}") from exc
+    if not path.is_file():
+        raise DatabaseUnavailable(f"the active index's database {path} is missing; restore its artifacts")
+    conn = None
+    try:
+        conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
+        conn.execute("PRAGMA schema_version").fetchone()
+    except sqlite3.Error as exc:
+        if conn is not None:
+            conn.close()
+        raise DatabaseUnavailable(f"the active index's database {path} can't be opened: {exc}") from exc
+    return conn
+
+
 def get_paper_meta(arxiv_id: str) -> dict:
-    """Fetch paper metadata from SQLite."""
-    conn = sqlite3.connect(DB_PATH)
+    """Fetch paper metadata from the active index's database."""
+    conn = connect_database()
     conn.row_factory = sqlite3.Row
     try:
         row = conn.execute(
@@ -76,8 +109,8 @@ def get_paper_meta(arxiv_id: str) -> dict:
 
 
 def get_corpus_stats() -> dict:
-    """Return corpus statistics."""
-    conn = sqlite3.connect(DB_PATH)
+    """Return corpus statistics from the active index's database."""
+    conn = connect_database()
     try:
         papers = conn.execute("SELECT COUNT(*) FROM papers").fetchone()[0]
         chunks = conn.execute("SELECT COUNT(*) FROM parent_chunks").fetchone()[0]
