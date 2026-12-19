@@ -14,9 +14,9 @@ The record of **what changed in v2, why, and how we know it worked**. The plan (
 
 ## Phase 3: Retrieval
 
-**Status:** 🔄 In progress. Three stages agreed (A measure, B fixes + Checkpoint 3, C improvements). **Stage A (3.0): ✅ done and signed off** (2026-12-18; review round 1: 4 of 4 findings confirmed and fixed); committed as `df7bcdc`. **Stage B:** diagnosis ✅ signed off; item 1 (3.1–3.4, D4) ✅ signed off (2026-12-19, after the review blocker was fixed), committed as `93e19cc`; reviewed 20-question key approved (gate 0.708 / 0.738); 3.9 built and measured (0.533 / 0.658 / 0.760, BM25 about 3.5x faster; snapshot `v2.1` restores and verifies); ✅ signed off (2026-12-19, after 1 blocker + 1 nitpick were fixed). Checkpoint 3 open.
+**Status:** 🔄 In progress. Three stages agreed (A measure, B fixes + Checkpoint 3, C improvements). **Stage A (3.0): ✅ done and signed off** (2026-12-18; review round 1: 4 of 4 findings confirmed and fixed); committed as `df7bcdc`. **Stage B:** diagnosis ✅ signed off; item 1 (3.1–3.4, D4) ✅ signed off (2026-12-19, after the review blocker was fixed), committed as `93e19cc`; reviewed 20-question key approved (gate 0.708 / 0.738); 3.9 built and measured (0.533 / 0.658 / 0.760, BM25 about 3.5x faster; snapshot `v2.1` restores and verifies); ✅ signed off (2026-12-19, after 1 blocker + 1 nitpick were fixed). **3.10** (equal-weight RRF, 30 dense / 10 BM25 parents; opt-in, approved after the Stage C diagnosis) measured live: 0.725 / 0.785; ✅ signed off (2026-12-19). **Checkpoint 3 passed** (retrieval). v1 stays the default until the agent rollout (a separate diff) is reviewed.
 
-### Stage B: fixes + Checkpoint 3 (3.1–3.4, D4, 3.9), 🔄 in progress
+### Stage B: fixes + Checkpoint 3 (3.1–3.4, D4, 3.9, 3.10), 🔄 in progress
 
 #### Diagnosis (✅ signed off after review round 1)
 Offline, from cached deep rankings per question (Pinecone top 1,000 without metadata for two query prefixes, about 720 reads; full BM25 scores; scripts kept in the session scratchpad). A replay of the retriever's fusion and assembly returns **the same papers as the real `retrieve()` on all 240 questions** (both versions, both gold sets), so replayed variants behave like the retriever. Paper recall, same prefix, stated cutoffs (20 / 100 questions):
@@ -138,8 +138,65 @@ Drafted from abstracts, with candidates from v1's results, v2's results and a ke
   - Reports: `eval/results/retrieval_v2_all_bm25parent_20261219T032520Z_8ad7c5.json`, `retrieval_v2_all_20261219T032623Z_1c9ea5.json`. **Known field error in the parent report:** its `run.retriever_settings.bm25_only_lookup` says `child_chunks`; that run read every fused key from `parent_chunks` (fixed in review, below). Its scores and timings stand; the file is kept as written.
 - **Review of 3.9 (2026-12-19), 1 blocker + 1 nitpick, both confirmed and fixed:** the reviewer confirmed 0.658 / 0.760, the latency drop (1,012 → 334 ms median on the 100) and all 17 files matching the v2.1 pin in the working tree and the restore folder. 🔴 A parent-mode report named the child mode's lookup table: `settings()` now reports `parent_chunks` in parent mode (`child_chunks` stays for the child mode), asserted in the eval test. 🟡 A layout listing one parent BM25 file without the other raised `KeyError` (index without its ID list) or skipped the term check (ID list alone): the pair is checked first and a missing file is reported as a FAIL. 2 tests; putting either old behaviour back fails them (2 of 2); `verify --version v2.1` still passes on the checkout and the restore folder; **701 tests pass**.
 
+#### Stage C opening: diagnosis, and 3.10 brought into Stage B (2026-12-19)
+**Diagnosis (offline, $0, no project file changed):** the Stage B cache (Pinecone top 1,000, official prefix), the live parent BM25 and the live v2 database; the replay returns the same papers as the real 3.9 report on 120/120 questions. **Cause:** under RRF 2:1 with a dense budget under 62 chunks, a BM25-only key (at most 1/61 ≈ 0.016) can never outrank a dense key (at least 2/75 ≈ 0.027 at 15 chunks), so BM25-only keys only fill the slots dense leaves empty. Replayed (reviewed 20 / 100; gate 0.708 / 0.738):
+
+| Option | Reviewed 20 | 100 | Note |
+|---|---|---|---|
+| 3.9 (2:1, 15 dense / 10 BM25) | 0.658 | 0.760 | baseline |
+| (a) MiniLM cross-encoder over the fused pool (15/10, title + text) | 0.733 | 0.763 | 100: 10 better / 13 worse; +50 ms median (GPU); wider pools hurt the 100 (30/20: 0.707, 100/50: 0.615) |
+| (b) dense 30 or 50, still 2:1 | 0.717–0.742 | 0.720–0.723 | a trade, as in Stage B |
+| Fill empty slots only | 0.683 | 0.767 | |
+| **(c) 1:1, 30 dense / 10 BM25** | **0.725** | **0.785** | plateau: dense 25–50 at 1:1 change the same questions |
+
+- The reranker as commented out in `retriever_node.py` re-sorts only the final 10 chunks, so it cannot change recall@10; Stage C has to rerank the fused pool before the 10-paper cut.
+- The agent's first pass asks for 10 dense / 10 BM25 (the eval measures 15 / 10); retries ask for 20 / 20.
+- 30 dense chunks = v1's 15 scaled to v2's twice-as-large index; 1:1 = textbook (unweighted) RRF. Both chosen by rule, not by the best score.
+- Scripts and results in the session scratchpad (`stage_c_diag.py`, `stage_c_detail.py`, `stage_c_diag.json`, `q013_keys.py`, `compare310.py`, `mutate310.py`).
+
+**Review of the proposal (2026-12-19):** 3.10 approved as an opt-in Stage B change, tested live on the pinned v2.1 artifacts; v1 stays the default pending the live check; the reranker stays in Stage C, tested there on the fused pool before the top-10 cut. Each finding checked first:
+
+| Finding (reviewer) | Confirmed | Resolution |
+|---|---|---|
+| 🔴 Checkpoint: verify the exact configuration live; record the effective weights and budgets; equal-score ties follow the replay's order; unrounded scores vs v1 on both sets; a final explicit `--index v1 --gold all` run for frozen per-question parity; the split-half result only as a sensitivity check | ✅ `settings()` reported 2:1 and the module's budgets whatever a call used, and the eval could set neither | Built (below) and measured (Evidence) |
+| 🔴 Rollout: switching the app to v2 alone would still use child BM25 and a 10-dense first pass; wire the passing parent configuration into the agent and test that path; set the retry budget so the 20-dense retry doesn't shrink the 30-dense first pass | ✅ `get_retriever()` builds `HybridRetriever()` (layout from `PAPERPILOT_INDEX`, child BM25); `AGENT_TOP_K_DENSE_RETRY = 20` | **Open:** part of switching the default to v2 (next step); v1 stays the default |
+| 🟡 Q013: narrow the explanation; show whether its dense and keyword hits share parent IDs | ✅ paper ranks alone can't show it | Below |
+
+**Q013 by parent key:** under 3.9 no required key is in both lists: dense hits parent 0002 of each paper (dense chunks 13 and 14), BM25 hits other parents (`2312.03746::parent::0038`, BM25 rank 4; `2504.02858::parent::0029`, rank 10); the papers end 12th and 13th (0.0278 / 0.0274 vs 0.0286 for the 10th). Under 3.10, 2504.02858 enters through a shared key (parent 0029: dense chunk 19, now inside the 30-chunk budget, plus BM25 rank 10) and ranks 3rd; 2312.03746 enters through the BM25-only key parent 0038 (1/64 = 0.0156) and ranks 8th. Both the wider dense budget and the equal weights contribute.
+
+#### 3.10: equal-weight RRF and a 30-chunk dense budget (opt-in, parent-level fusion)
+| Item | Change |
+|---|---|
+| Config | [config.py](src/config.py): `RRF_WEIGHTS = (2.0, 1.0)` (dense, BM25), the default in every mode |
+| Retriever | [retriever.py](src/retrieval/retriever.py): `HybridRetriever(rrf_weights=..., top_k_dense=..., top_k_bm25=...)`. Both fusions use the instance's weights; `retrieve()` uses the instance's budgets unless a call passes its own (the agent does). Weights other than 2:1 are refused unless `bm25_level="parent"`; weights must be two finite positive numbers, budgets whole numbers ≥ 1. `settings()` reports the instance's weights and budgets; the root span records `retrieval.rrf_weight.dense` / `.bm25` beside the budgets. Ties: keys enter dense first and the sort is stable, as in the replay (stated and tested) |
+| Eval | [retrieval_eval.py](eval/retrieval_eval.py): `--rrf-weights DENSE:BM25` (other than 2:1 only with `--bm25 parent`, refused before connecting), `--top-k-dense`, `--top-k-bm25`; the report records `rrf_weights` and the effective budgets; a run that sets them says so in its name (`…_bm25parent_rrf1-1_d30_b10_…`) |
+| Defaults | Unchanged: 2:1, 15 / 10, child BM25, index v1 |
+
+#### Evidence (3.10)
+- **Tests: 732 pass** (+31 in [test_retrieval_fixes.py](tests/test_retrieval_fixes.py)): 1:1 gives the Stage C replay's papers (5 cases × 3 budgets); equal scores keep the dense key first (a dense-only and a BM25-only key at exactly 1/61, dense first, as the replay); the defaults unchanged for v1, v2 child and v2 parent; refusals (other weights in child mode or on v1; bad weights and budgets); the instance's budgets used, a caller's own still win; the root span's weights and budgets; an eval report records 1:1 / 30 / 10 and the name tag, a run without the flags 2:1 / 15 / 10 and no tag; 9 eval refusals; 2:1 accepted in child mode. **The tests catch each wrong behaviour put back** (12 of 12, files restored byte for byte): weights ignored, BM25 keys entering first, ties broken by key, instance budgets ignored, the module's budgets or 2:1 reported, other weights in child mode, unvalidated weights, the span without weights, the eval dropping the flags, allowing weights without `--bm25 parent`, or naming the report without the tag.
+- **Artifacts:** `verify --version v2.1` passed on the checkout before the live runs.
+- **Live runs** (2026-12-19, back to back, Pinecone reads only, tracing on, no span problems; each report records the weights and budgets it used; the runs used the uncommitted 3.10 code, recorded as `git.dirty`):
+
+| Run | Original 20 | Reviewed 20 | 100 | Fewer than 10 papers (20 / 100) | Median ms, whole call (reviewed 20 / 100) |
+|---|---|---|---|---|---|
+| **v2, 3.10** (1:1, 30 dense / 10 BM25 parents) | 0.575 | **0.725** | **0.785** | 3 / 5 | 228 / 364 |
+| v2, 3.9 (2:1, 15 / 10) | 0.533 | 0.658 | 0.760 | 7 / 30 | 218 / 355 |
+| v1 (`"BGE query: "`) | 0.550 | 0.708 | 0.738 | 4 / 23 | 308 / 571 |
+
+  - **Unrounded:** reviewed 20 0.72500 vs v1 0.70833 (+0.01667); 100 0.78500 vs 0.73833 (+0.04667); original 20 0.575 vs 0.550.
+  - **Live = replay:** the same papers on 140/140 questions (both 20-question keys and the 100).
+  - **Per question:** reviewed 20 vs 3.9: 3 better (Q008, Q013, Q015) / 1 worse (Q011, 1.0 → 0.33); vs v1: 2 better (Q015, Q016) / 1 worse (Q011). The 100 vs 3.9: 13 better / 7 worse (Q033 1.0 → 0); vs v1: 22 better / 13 worse.
+  - **v1 matches the frozen baseline per question** (20/20 and 100/100 equal to `bge_prefix_results.json`) and returns the same papers as the earlier v1 checkpoint run on all 120 questions.
+  - **Latency:** dense search with 30 chunks 61 ms median (3.9: 59; the original-20 block of the 3.10 run, 101 ms, coincided with Pinecone connection retries); BM25 unchanged.
+  - **Sensitivity only** (the same questions chose the settings): in 200 random halves of the 100, both halves are ≥ v1 in 177 and ≥ 3.9 in 163.
+  - Pinecone "Failed to connect" retries: 1 in the 3.10 run, 3 in the 3.9 run, 0 in v1; each retried query returned (a second failure would have stopped the run).
+  - Reports: `eval/results/retrieval_v2_all_bm25parent_rrf1-1_d30_b10_20261219T210534Z_a69df0.json`, `retrieval_v2_all_bm25parent_20261219T210639Z_ae485a.json`, `retrieval_v1_all_20261219T210742Z_2282db.json`.
+- **Checkpoint 3 is met by this live run:** one live v2 configuration reaches v1 on both checkpoint sets (0.725 ≥ 0.708, 0.785 ≥ 0.738), and the explicit v1 run matches the frozen baseline per question. **Signed off by the reviewer (2026-12-19): Checkpoint 3 passed.** v1 stays the default until the rollout (the agent wired to the passing configuration, the retry budget set, that path tested) is done.
+
 #### Decisions
-- **Gold review approved** with the reviewer's three changes; Checkpoint 3 is judged on `--gold checkpoint` (reviewed 20 + 100), v1 and v2 both run on it; Checkpoint 3 remains open.
+- **3.10 approved as an opt-in Stage B change** (reviewer, 2026-12-19); the reranker stays in Stage C, tested on the fused pool before the top-10 cut.
+- **3.10 signed off; Checkpoint 3 passed** (reviewer, 2026-12-19): the saved live run (parent BM25, 1:1, 30 dense / 10 BM25) scored 0.725 / 0.785 vs v1's 0.70833 / 0.73833, and the final v1 run matched the frozen baseline on all 120 original questions. **Pending: the agent rollout**, reviewed as its own diff: the agent uses the passing settings on its first pass and retry (the retry keeps at least the first pass's budgets), tested with the v2.1 artifacts. v1 stays the default until that diff is reviewed.
+- **Gold review approved** with the reviewer's three changes; Checkpoint 3 is judged on `--gold checkpoint` (reviewed 20 + 100), v1 and v2 both run on it (Checkpoint 3 passed with 3.10, above).
 - Diagnosis signed off; 3.9 (parent BM25, parent-level fusion) added to Stage B, starting with the 15 dense / 10 BM25 chunk budget (replay 0.533 / 0.760), with the review's rollout requirements (its own versioned, verified build stage; Pinecone coverage stays children + abstracts).
 - v1 stays the default until one live v2 configuration reaches v1's score on both checkpoint sets: **0.708 / 0.738** (reviewed 20 / 100; was 0.550 / 0.738 on the original key, whose frozen 0.550 is unchanged). The reranker stays in Stage C.
 - **Gold review brought forward (user, 2026-12-19; confirmed by the reviewer's approval of the key):** the 20-question answer key is reviewed (part of plan 5.3) before Checkpoint 3 is judged, because about half of v2's misses there were gold papers that don't fit their question.

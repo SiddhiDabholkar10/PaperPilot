@@ -5,6 +5,8 @@ Retrieval eval (plan Phase 3): paper recall@10 of HybridRetriever on the gold se
     python -m eval.retrieval_eval --index v1 --gold original20
     python -m eval.retrieval_eval --index v2 --gold checkpoint     # reviewed20 + expanded100
     python -m eval.retrieval_eval --index v2 --trace none          # + per-step latency
+    python -m eval.retrieval_eval --index v2 --gold checkpoint --bm25 parent \
+        --rrf-weights 1:1 --top-k-dense 30 --top-k-bm25 10         # plan 3.10 (opt-in)
 
 The index is chosen on the command line, never from PAPERPILOT_INDEX, and each run writes a
 new report under eval/results/ that records what it actually queried: the layout, the
@@ -25,6 +27,7 @@ question; 4 the report path appeared during the run (the report is kept under a 
 import argparse
 import hashlib
 import json
+import math
 import os
 import statistics
 import subprocess
@@ -39,7 +42,8 @@ from opentelemetry.sdk.trace import SpanProcessor
 
 from src.config import (
     BASE_DIR, EVAL_DIR, GOLD_QUESTIONS_EXPANDED_FILE, GOLD_QUESTIONS_FILE, GOLD_QUESTIONS_REVIEWED20_FILE,
-    BM25_LEVELS, INDEX_LAYOUTS, MAX_CHUNKS_PER_PAPER, TRACING_EXPORTER, V1_PINECONE_INDEX, index_layout,
+    BM25_LEVELS, INDEX_LAYOUTS, MAX_CHUNKS_PER_PAPER, RRF_WEIGHTS, TOP_K_BM25, TOP_K_DENSE, TRACING_EXPORTER,
+    V1_PINECONE_INDEX, index_layout,
 )
 from src.fileutils import write_text_new
 
@@ -327,6 +331,7 @@ def describe_run(retriever, top_k: int) -> dict:
         "query_prefix": settings["query_prefix"],
         "max_chunks_per_paper": settings["max_chunks_per_paper"],
         "bm25_level": settings["bm25_level"],
+        "rrf_weights": settings["rrf_weights"],
         "retriever_settings": settings,
         "env": {k: os.environ.get(k) for k in ("PAPERPILOT_INDEX", "PINECONE_INDEX_NAME")},
         "git": _git_state(),
@@ -346,15 +351,29 @@ def describe_run(retriever, top_k: int) -> dict:
     return run
 
 
-def default_output(index: str, gold_names: list[str], now: datetime, bm25_level: str = "child") -> Path:
+def default_output(index: str, gold_names: list[str], now: datetime, bm25_level: str = "child",
+                   fusion: str = "") -> Path:
     """A new name per run: the time plus a random suffix, so runs in the same second differ. A parent
-    BM25 run (plan 3.9) says so in its name."""
+    BM25 run (plan 3.9) and set weights or budgets (plan 3.10, `fusion_tag`) say so in its name."""
     if len(gold_names) == 1:
         gold = gold_names[0]
     else:
         gold = next((g for g, names in GOLD_GROUPS.items() if names == list(gold_names)), "+".join(gold_names))
     level = "" if bm25_level == "child" else f"_bm25{bm25_level}"
-    return RESULTS_DIR / f"retrieval_{index}_{gold}{level}_{now:%Y%m%dT%H%M%SZ}_{uuid.uuid4().hex[:6]}.json"
+    fusion = f"_{fusion}" if fusion else ""
+    return RESULTS_DIR / f"retrieval_{index}_{gold}{level}{fusion}_{now:%Y%m%dT%H%M%SZ}_{uuid.uuid4().hex[:6]}.json"
+
+
+def fusion_tag(args) -> str:
+    """e.g. 'rrf1-1_d30_b10' for the weights and budgets set on the command line, '' for none."""
+    parts = []
+    if args.rrf_weights is not None:
+        parts.append(f"rrf{args.rrf_weights[0]:g}-{args.rrf_weights[1]:g}")
+    if args.top_k_dense is not None:
+        parts.append(f"d{args.top_k_dense}")
+    if args.top_k_bm25 is not None:
+        parts.append(f"b{args.top_k_bm25}")
+    return "_".join(parts)
 
 
 def check_output(path: Path) -> Path:
@@ -404,6 +423,11 @@ def parse_args(argv=None):
     p.add_argument("--bm25", choices=list(BM25_LEVELS), default="child",
                    help="keyword index: child (default) or parent, the parent BM25 with parent-level fusion "
                         "(plan 3.9; v2 only)")
+    p.add_argument("--rrf-weights", type=parse_weights, metavar="DENSE:BM25",
+                   help=f"RRF weights, e.g. 1:1 (plan 3.10; default {RRF_WEIGHTS[0]:g}:{RRF_WEIGHTS[1]:g}; "
+                        "other weights need --bm25 parent)")
+    p.add_argument("--top-k-dense", type=int, help=f"dense chunk budget (default {TOP_K_DENSE})")
+    p.add_argument("--top-k-bm25", type=int, help=f"BM25 chunk budget (default {TOP_K_BM25})")
     p.add_argument("--out", type=Path, help="report path (default: a new file in eval/results/)")
     p.add_argument("--trace", choices=["none", "console", "otlp"],
                    help="turn tracing on with this exporter (default: PAPERPILOT_TRACING decides)")
@@ -414,7 +438,34 @@ def parse_args(argv=None):
         p.error("--top-k must be at least 1")
     if args.max_per_paper < 1:
         p.error("--max-per-paper must be at least 1")
+    for flag, value in (("--top-k-dense", args.top_k_dense), ("--top-k-bm25", args.top_k_bm25)):
+        if value is not None and value < 1:
+            p.error(f"{flag} must be at least 1")
+    if args.rrf_weights is not None and args.rrf_weights != tuple(RRF_WEIGHTS) and args.bm25 != "parent":
+        p.error("--rrf-weights other than the default need --bm25 parent (plan 3.10)")
     return args
+
+
+def parse_weights(text: str) -> tuple[float, float]:
+    """'DENSE:BM25', two finite positive numbers (plan 3.10)."""
+    parts = text.split(":")
+    try:
+        weights = tuple(float(x) for x in parts)
+    except ValueError:
+        weights = ()
+    if len(weights) != 2 or not all(math.isfinite(w) and w > 0 for w in weights):
+        raise argparse.ArgumentTypeError(f"expected DENSE:BM25, two positive numbers such as 1:1, got {text!r}")
+    return weights
+
+
+def retriever_options(args) -> dict:
+    """The retriever settings the command line names; the rest keep the retriever's defaults."""
+    options = {"layout": index_layout(args.index), "max_chunks_per_paper": args.max_per_paper,
+               "bm25_level": args.bm25}
+    for name in ("rrf_weights", "top_k_dense", "top_k_bm25"):
+        if getattr(args, name) is not None:
+            options[name] = getattr(args, name)
+    return options
 
 
 def main(argv=None, retriever_factory=None) -> int:
@@ -433,7 +484,7 @@ def main(argv=None, retriever_factory=None) -> int:
         except GoldSetError as exc:
             print(f"Gold set {name} refused: {exc}", file=sys.stderr)
             return 2
-    out = check_output(args.out or default_output(args.index, gold_names, now, args.bm25))
+    out = check_output(args.out or default_output(args.index, gold_names, now, args.bm25, fusion_tag(args)))
 
     if args.trace:
         tracing_on = tracing.init_tracing(enabled=True, exporter=args.trace)
@@ -446,8 +497,7 @@ def main(argv=None, retriever_factory=None) -> int:
     if retriever_factory is None:
         from src.retrieval.retriever import HybridRetriever
         retriever_factory = HybridRetriever
-    retriever = retriever_factory(layout=index_layout(args.index), max_chunks_per_paper=args.max_per_paper,
-                                  bm25_level=args.bm25)
+    retriever = retriever_factory(**retriever_options(args))
     run = describe_run(retriever, args.top_k)
     if run["index"] == "v1" and not run["v1_index_is_frozen_paperpilot"]:
         print(f"WARNING: v1 is pointed at Pinecone index {run['pinecone_index']!r} (PINECONE_INDEX_NAME), "
@@ -455,7 +505,9 @@ def main(argv=None, retriever_factory=None) -> int:
     print(f"Index {run['index']}: Pinecone {run['pinecone_index']} "
           f"({run['pinecone_vector_count']} vectors), top_k={args.top_k}, "
           f"max {run['max_chunks_per_paper']} per paper, query prefix {run['query_prefix']!r}, "
-          f"BM25 over {run['bm25_level']} chunks ({run['retriever_settings']['fusion']}-level fusion)")
+          f"BM25 over {run['bm25_level']} chunks ({run['retriever_settings']['fusion']}-level fusion), "
+          f"RRF {run['rrf_weights']['dense']:g}:{run['rrf_weights']['bm25']:g}, "
+          f"budgets {run['top_k_dense']} dense / {run['top_k_bm25']} BM25")
 
     if not args.no_warmup:  # load CUDA kernels etc. outside the timed questions
         timer.begin("warm-up")

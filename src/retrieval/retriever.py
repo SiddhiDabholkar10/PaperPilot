@@ -12,7 +12,7 @@ from pinecone import Pinecone
 from src.config import (
     PINECONE_API_KEY, IndexLayout, index_layout,
     EMBED_MODEL, get_device,
-    TOP_K_DENSE, TOP_K_BM25, TOP_K_FINAL, RRF_K, MAX_CHUNKS_PER_PAPER, BM25_LEVELS,
+    TOP_K_DENSE, TOP_K_BM25, TOP_K_FINAL, RRF_K, RRF_WEIGHTS, MAX_CHUNKS_PER_PAPER, BM25_LEVELS,
 )
 from src.ingestion.ids import make_abstract_id
 from src.retrieval.retriever_utils import tokenize
@@ -91,7 +91,10 @@ class HybridRetriever:
 
     def __init__(self, layout: Optional[IndexLayout] = None,
                  max_chunks_per_paper: int = MAX_CHUNKS_PER_PAPER,
-                 bm25_level: str = "child"):
+                 bm25_level: str = "child",
+                 rrf_weights: tuple[float, float] = RRF_WEIGHTS,
+                 top_k_dense: int = TOP_K_DENSE,
+                 top_k_bm25: int = TOP_K_BM25):
         """
         `layout` picks the index version (plan 2.0). Without one, PAPERPILOT_INDEX decides,
         else config.DEFAULT_INDEX (v1 until Phase 3 shows v2 retrieves better). The query
@@ -103,12 +106,26 @@ class HybridRetriever:
         fuses at parent level: each list is cut to its chunk budget and collapsed to keys (a
         child -> its parent ID, an abstract keeps its ID), then RRF. Only a built layout (v2)
         has a parent BM25.
+
+        `rrf_weights` (dense, BM25) and the chunk budgets `top_k_dense` / `top_k_bm25` are this
+        retriever's settings (plan 3.10): retrieve() uses them unless a call passes its own
+        budgets, and settings() reports them, so a report names what produced its results.
+        Weights other than RRF_WEIGHTS (2:1) are opt-in and need bm25_level="parent".
         """
         if isinstance(max_chunks_per_paper, bool) or not isinstance(max_chunks_per_paper, int) \
                 or max_chunks_per_paper < 1:
             raise ValueError(f"max_chunks_per_paper must be a whole number of at least 1, got {max_chunks_per_paper!r}")
         if bm25_level not in BM25_LEVELS:
             raise ValueError(f"bm25_level must be one of {BM25_LEVELS}, got {bm25_level!r}")
+        self.rrf_weights = self._check_weights(rrf_weights)
+        if self.rrf_weights != tuple(RRF_WEIGHTS) and bm25_level != "parent":
+            raise ValueError(f"rrf_weights {rrf_weights!r} need bm25_level='parent': other weights than "
+                             f"{RRF_WEIGHTS} are opt-in for parent-level fusion only (plan 3.10)")
+        for name, value in (("top_k_dense", top_k_dense), ("top_k_bm25", top_k_bm25)):
+            if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                raise ValueError(f"{name} must be a whole number of at least 1, got {value!r}")
+        self.top_k_dense = top_k_dense
+        self.top_k_bm25 = top_k_bm25
         self.layout = layout or index_layout()
         self.query_prefix = self.layout.query_prefix
         self.max_chunks_per_paper = max_chunks_per_paper
@@ -143,15 +160,30 @@ class HybridRetriever:
         print(f"  SQLite: {self.db_path.name}")
         print("HybridRetriever ready\n")
 
+    @staticmethod
+    def _check_weights(weights) -> tuple[float, float]:
+        """Two finite, positive numbers (dense, BM25), as floats."""
+        try:
+            dense, bm25 = weights
+        except (TypeError, ValueError):
+            raise ValueError(f"rrf_weights must be two numbers (dense, BM25), got {weights!r}") from None
+        out = []
+        for w in (dense, bm25):
+            if isinstance(w, bool) or not isinstance(w, (int, float)) or not np.isfinite(w) or w <= 0:
+                raise ValueError(f"rrf_weights must be two finite positive numbers, got {weights!r}")
+            out.append(float(w))
+        return tuple(out)
+
     def settings(self) -> dict:
-        """The settings this retriever actually uses, for reports (review of Stage B)."""
+        """The settings this retriever actually uses, for reports (review of Stage B; plan 3.10:
+        the weights and the chunk budgets are this instance's, not the module defaults)."""
         return {
             "query_prefix": self.query_prefix,
             "max_chunks_per_paper": self.max_chunks_per_paper,
-            "top_k_dense_default": TOP_K_DENSE,
-            "top_k_bm25_default": TOP_K_BM25,
+            "top_k_dense_default": self.top_k_dense,
+            "top_k_bm25_default": self.top_k_bm25,
             "rrf_k": RRF_K,
-            "rrf_weights": {"dense": 2.0, "bm25": 1.0},
+            "rrf_weights": {"dense": self.rrf_weights[0], "bm25": self.rrf_weights[1]},
             "bm25_level": self.bm25_level,
             "fusion": "parent" if self.bm25_level == "parent" else "chunk",
             # The table the selected mode reads its keyword hits from (review of 3.9: a parent run
@@ -258,16 +290,15 @@ class HybridRetriever:
         RRF score = sum(1 / (k + rank)) for each result list.
         """
         rrf_scores = {}
+        w_dense, w_bm25 = self.rrf_weights   # always 2:1 here: other weights need parent-level fusion
 
-        # Dense gets 2x weight
         for rank, result in enumerate(dense_results):
             chunk_id = result["chunk_id"]
-            rrf_scores[chunk_id] = rrf_scores.get(chunk_id, 0) + 2.0 / (k + rank + 1)
+            rrf_scores[chunk_id] = rrf_scores.get(chunk_id, 0) + w_dense / (k + rank + 1)
 
-        # BM25 gets 1x weight
         for rank, result in enumerate(bm25_results):
             chunk_id = result["chunk_id"]
-            rrf_scores[chunk_id] = rrf_scores.get(chunk_id, 0) + 1.0 / (k + rank + 1)
+            rrf_scores[chunk_id] = rrf_scores.get(chunk_id, 0) + w_bm25 / (k + rank + 1)
 
         return rrf_scores
 
@@ -282,19 +313,22 @@ class HybridRetriever:
         """
         Parent-level RRF (plan 3.9). Each list arrives cut to its chunk budget (dense: top_k_dense
         chunks; BM25: top_k_bm25 parents) and is collapsed to keys by first occurrence, so a
-        parent ranks where its best child ranked. Then RRF over the keys, 2:1, k=60, dense first,
-        exactly as the Stage B replay. Returns the scores and, per dense key, the chunk that
-        gave it its rank and that chunk's score.
+        parent ranks where its best child ranked. Then RRF over the keys with this retriever's
+        weights (2:1 by default, 1:1 for plan 3.10), k=60, dense first, exactly as the Stage B
+        replay. Keys are added dense first, and the caller's sort is stable, so an equal score
+        keeps the dense key first, as in the replay (review of 3.10). Returns the scores and,
+        per dense key, the chunk that gave it its rank and that chunk's score.
         """
         dense_keys: dict[str, tuple[str, float]] = {}
         for r in dense_results:
             dense_keys.setdefault(self.fusion_key(r["chunk_id"]), (r["chunk_id"], r["score"]))
         bm25_keys = list(dict.fromkeys(self.fusion_key(r["chunk_id"]) for r in bm25_results))
+        w_dense, w_bm25 = self.rrf_weights
         rrf_scores: dict[str, float] = {}
         for rank, key in enumerate(dense_keys):
-            rrf_scores[key] = rrf_scores.get(key, 0) + 2.0 / (k + rank + 1)
+            rrf_scores[key] = rrf_scores.get(key, 0) + w_dense / (k + rank + 1)
         for rank, key in enumerate(bm25_keys):
-            rrf_scores[key] = rrf_scores.get(key, 0) + 1.0 / (k + rank + 1)
+            rrf_scores[key] = rrf_scores.get(key, 0) + w_bm25 / (k + rank + 1)
         return rrf_scores, dense_keys
 
     def _fetch_child_chunk_from_db(
@@ -475,8 +509,8 @@ class HybridRetriever:
         self,
         query: str,
         top_k: int = TOP_K_FINAL,
-        top_k_dense: int = TOP_K_DENSE,
-        top_k_bm25: int = TOP_K_BM25,
+        top_k_dense: Optional[int] = None,
+        top_k_bm25: Optional[int] = None,
         use_parent: bool = True,
         include_abstracts: bool = False
     ) -> list[RetrievedChunk]:
@@ -484,8 +518,8 @@ class HybridRetriever:
         Full hybrid retrieval pipeline.
 
         1. Embed query
-        2. Dense search (Pinecone) — TOP_K_DENSE results
-        3. BM25 search — TOP_K_BM25 results
+        2. Dense search (Pinecone) — top_k_dense results (default: this retriever's budget)
+        3. BM25 search — top_k_bm25 results (default: this retriever's budget)
         4. RRF fusion
         5. Fetch parent chunks from SQLite
         6. Return top_k RetrievedChunk objects
@@ -503,6 +537,8 @@ class HybridRetriever:
         if not use_parent and self.bm25_level == "parent":
             raise ValueError("use_parent=False returns child texts, but parent-level fusion ranks parents "
                              "(plan 3.9)")
+        top_k_dense = self.top_k_dense if top_k_dense is None else top_k_dense
+        top_k_bm25 = self.top_k_bm25 if top_k_bm25 is None else top_k_bm25
         tracer = get_tracer(__name__)
         with _timed_span(tracer, RETRIEVE_SPAN) as root_span:
             if root_span.is_recording():
@@ -515,6 +551,8 @@ class HybridRetriever:
                     "retrieval.use_parent": bool(use_parent),
                     "retrieval.include_abstracts": bool(include_abstracts),
                     "retrieval.bm25_level": self.bm25_level,
+                    "retrieval.rrf_weight.dense": self.rrf_weights[0],
+                    "retrieval.rrf_weight.bm25": self.rrf_weights[1],
                 })
                 if capture_content():
                     root_span.set_attribute("retrieval.query", query)

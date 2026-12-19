@@ -426,21 +426,33 @@ def v2p(v2, monkeypatch):
     return v2
 
 
-def replay_parent_level(dense, bm25, kd=15, kb=10):
-    """The Stage B replay's rule (scratchpad diag_more.py, fuse_parent_level, chunk budget), copied
-    as it was measured (0.533 / 0.760): the live retriever must give the same papers."""
+def replay_order(dense, bm25, kd=15, kb=10, wd=2.0, wb=1.0):
+    """The replays' fused order: the Stage B rule (scratchpad diag_more.py, fuse_parent_level, chunk
+    budget; measured 0.533 / 0.760) and, with weights, the Stage C diagnosis (stage_c_diag.py,
+    fused_keys; 1:1, 30 / 10 measured 0.725 / 0.785). Keys enter dense first and the sort is stable,
+    so an equal score keeps the dense key first."""
     def key(c): return c.split("::child")[0] if "::child" in c else c
     def distinct(seq):
         return list(dict.fromkeys(key(c) for c in seq))
     d, b = distinct(dense[:kd]), distinct(bm25[:kb])
     rrf = {}
-    for i, k in enumerate(d): rrf[k] = rrf.get(k, 0) + 2.0 / (60 + i + 1)
-    for i, k in enumerate(b): rrf[k] = rrf.get(k, 0) + 1.0 / (60 + i + 1)
+    for i, k in enumerate(d): rrf[k] = rrf.get(k, 0) + wd / (60 + i + 1)
+    for i, k in enumerate(b): rrf[k] = rrf.get(k, 0) + wb / (60 + i + 1)
+    return sorted(rrf.items(), key=lambda x: x[1], reverse=True)
+
+
+def replay_walk(order, n=10):
+    """The replays' walk: keys in fused order, one per paper, n papers."""
     out = []
-    for k, _ in sorted(rrf.items(), key=lambda x: x[1], reverse=True):
-        if len(out) >= 10: break
-        if k.split("::")[0] not in out: out.append(k.split("::")[0])
+    for k, _ in order:
+        if len(out) >= n: break
+        if k.split("::")[0] not in [o.split("::")[0] for o in out]: out.append(k)
     return out
+
+
+def replay_parent_level(dense, bm25, kd=15, kb=10, wd=2.0, wb=1.0):
+    """The papers the replay returns: the live retriever must give the same papers."""
+    return [k.split("::")[0] for k in replay_walk(replay_order(dense, bm25, kd, kb, wd, wb))]
 
 
 def bm25_parent_ranking(query):
@@ -563,6 +575,132 @@ def test_a_parent_bm25_eval_run_says_so_in_its_report_and_name(v2p, tmp_path, mo
     # review of 3.9: the table this mode reads, not the child mode's
     assert run["retriever_settings"]["bm25_only_lookup"].startswith("parent_chunks")
     assert Path(run["bm25_index"]).parent.name == "bm25_parent"
+
+
+# --- 3.10: RRF weights and chunk budgets (opt-in, parent-level fusion) ---------------------------
+
+EQUAL = (1.0, 1.0)
+
+
+@pytest.mark.parametrize("dense, query", PARENT_CASES)
+@pytest.mark.parametrize("kd, kb", [(30, 10), (15, 10), (2, 1)])
+def test_equal_weights_give_the_papers_the_stage_c_replay_measured(v2p, dense, query, kd, kb):
+    FakeIndex.dense = dense
+    r = retriever_mod.HybridRetriever(v2p, bm25_level="parent", rrf_weights=EQUAL, top_k_dense=kd, top_k_bm25=kb)
+    assert papers_of(r.retrieve(query, top_k=10)) == replay_parent_level(dense, bm25_parent_ranking(query), kd, kb, *EQUAL)
+
+
+def test_equal_scores_keep_the_replays_order_dense_key_first(v2p):
+    """Review of 3.10: under 1:1 a dense-only key and a BM25-only key at the same rank score the same;
+    the replay keeps the dense key first (inserted first, stable sort), and so must the retriever."""
+    FakeIndex.dense = ["D::parent::0000::child::0000", "C::parent::0000::child::0000"]
+    query = "lora adapters"
+    ranking = bm25_parent_ranking(query)
+    assert {k.split("::")[0] for k in ranking} == {"A"}          # BM25-only keys, none shared with dense
+    r = retriever_mod.HybridRetriever(v2p, bm25_level="parent", rrf_weights=EQUAL)
+    got = r.retrieve(query, top_k=10)
+    expected = replay_walk(replay_order(FakeIndex.dense, ranking, wd=1.0, wb=1.0))
+    assert [c.chunk_id for c in got] == expected
+    assert expected[:2] == ["D::parent::0000", ranking[0]]      # D (dense 1st) before A (BM25 1st) ...
+    assert got[0].rrf_score == got[1].rrf_score == 1.0 / 61      # ... at exactly the same score
+
+
+def test_the_default_weights_and_budgets_are_unchanged(v1, v2p):
+    assert config.RRF_WEIGHTS == (2.0, 1.0) and (config.TOP_K_DENSE, config.TOP_K_BM25) == (15, 10)
+    for r in (retriever_mod.HybridRetriever(v1), retriever_mod.HybridRetriever(v2p),
+              retriever_mod.HybridRetriever(v2p, bm25_level="parent")):
+        s = r.settings()
+        assert s["rrf_weights"] == {"dense": 2.0, "bm25": 1.0}
+        assert (s["top_k_dense_default"], s["top_k_bm25_default"]) == (15, 10)
+
+
+def test_other_weights_need_parent_level_fusion_and_valid_values(v1, v2p):
+    for layout in (v1, v2p):
+        with pytest.raises(ValueError, match="bm25_level='parent'"):
+            retriever_mod.HybridRetriever(layout, rrf_weights=EQUAL)
+    assert retriever_mod.HybridRetriever(v2p, rrf_weights=(2, 1)).rrf_weights == (2.0, 1.0)   # the default
+    for bad in [(1.0,), (1.0, 1.0, 1.0), (0, 1), (1, -1), (float("nan"), 1), (float("inf"), 1), (True, 1),
+                ("1", "1"), None]:
+        with pytest.raises(ValueError, match="rrf_weights"):
+            retriever_mod.HybridRetriever(v2p, bm25_level="parent", rrf_weights=bad)
+    for name in ("top_k_dense", "top_k_bm25"):
+        for bad in (0, -3, 2.5, True, "30"):
+            with pytest.raises(ValueError, match=name):
+                retriever_mod.HybridRetriever(v2p, bm25_level="parent", **{name: bad})
+
+
+def test_retrieve_uses_the_retrievers_budgets_unless_a_call_passes_its_own(v2p, monkeypatch):
+    dense_asked, bm25_asked = [], []
+    real_query = FakeIndex.query
+    monkeypatch.setattr(FakeIndex, "query", lambda self, vector, top_k, include_metadata:
+                        (dense_asked.append(top_k), real_query(self, vector, top_k, include_metadata))[1])
+    r = retriever_mod.HybridRetriever(v2p, bm25_level="parent", rrf_weights=EQUAL, top_k_dense=30, top_k_bm25=7)
+    real_bm25 = r._bm25_search
+    monkeypatch.setattr(r, "_bm25_search", lambda q, top_k: (bm25_asked.append(top_k), real_bm25(q, top_k=top_k))[1])
+    r.retrieve("lora", top_k=10)
+    r.retrieve("lora", top_k=10, top_k_dense=20, top_k_bm25=20)    # a caller's own budgets still win
+    assert dense_asked == [30, 20] and bm25_asked == [7, 20]
+
+
+def test_the_root_span_records_the_effective_weights_and_budgets(v2p):
+    from opentelemetry.sdk.trace import SpanProcessor
+
+    class Keep(SpanProcessor):
+        spans = []
+
+        def on_end(self, span):
+            Keep.spans.append(span)
+    tracing.init_tracing(enabled=True, exporter="none")
+    tracing.add_span_processor(Keep())
+    r = retriever_mod.HybridRetriever(v2p, bm25_level="parent", rrf_weights=EQUAL, top_k_dense=30)
+    r.retrieve("lora", top_k=10)
+    root = next(s for s in Keep.spans if s.name == retriever_mod.RETRIEVE_SPAN)
+    a = root.attributes
+    assert (a["retrieval.rrf_weight.dense"], a["retrieval.rrf_weight.bm25"]) == EQUAL
+    assert (a["retrieval.top_k_dense"], a["retrieval.top_k_bm25"]) == (30, 10)
+
+
+def _one_question_eval(v2p, tmp_path, monkeypatch, folder):
+    monkeypatch.setitem(config.INDEX_LAYOUTS, "v2", v2p)
+    gold = tmp_path / "g.json"
+    gold.write_text(json.dumps([{"id": "Q1", "type": "factual", "question": "byte pair encoding merges",
+                                 "required_papers": ["C"], "required_hops": 1, "difficulty": "easy"}]), encoding="utf-8")
+    monkeypatch.setitem(retrieval_eval.GOLD_SETS, "original20", gold)
+    monkeypatch.setattr(retrieval_eval, "RESULTS_DIR", tmp_path / folder)
+    return ["--index", "v2", "--gold", "original20", "--bm25", "parent", "--no-warmup"]
+
+
+def test_a_310_eval_run_records_the_effective_weights_and_budgets(v2p, tmp_path, monkeypatch):
+    argv = _one_question_eval(v2p, tmp_path, monkeypatch, "set")
+    assert retrieval_eval.main(argv + ["--rrf-weights", "1:1", "--top-k-dense", "30", "--top-k-bm25", "10"]) == 0
+    report = next((tmp_path / "set").glob("retrieval_v2_original20_bm25parent_rrf1-1_d30_b10_*.json"))
+    run = json.loads(report.read_text(encoding="utf-8"))["run"]
+    assert run["rrf_weights"] == run["retriever_settings"]["rrf_weights"] == {"dense": 1.0, "bm25": 1.0}
+    assert (run["top_k_dense"], run["top_k_bm25"]) == (30, 10)
+
+    argv = _one_question_eval(v2p, tmp_path, monkeypatch, "default")   # no flags: the defaults, no tag
+    assert retrieval_eval.main(argv) == 0
+    report = next((tmp_path / "default").glob("retrieval_v2_original20_bm25parent_*.json"))
+    assert "rrf" not in report.name
+    run = json.loads(report.read_text(encoding="utf-8"))["run"]
+    assert run["rrf_weights"] == {"dense": 2.0, "bm25": 1.0} and (run["top_k_dense"], run["top_k_bm25"]) == (15, 10)
+
+
+@pytest.mark.parametrize("argv", [
+    ["--rrf-weights", "1:1"],                                   # other weights need --bm25 parent
+    ["--bm25", "parent", "--rrf-weights", "1"], ["--bm25", "parent", "--rrf-weights", "1:1:1"],
+    ["--bm25", "parent", "--rrf-weights", "0:1"], ["--bm25", "parent", "--rrf-weights", "1:-1"],
+    ["--bm25", "parent", "--rrf-weights", "a:b"], ["--bm25", "parent", "--rrf-weights", "nan:1"],
+    ["--top-k-dense", "0"], ["--top-k-bm25", "-1"],
+])
+def test_the_eval_refuses_bad_fusion_settings_before_connecting(argv):
+    with pytest.raises(SystemExit):
+        retrieval_eval.parse_args(["--index", "v2", *argv])
+
+
+def test_the_eval_accepts_the_default_weights_in_child_mode():
+    args = retrieval_eval.parse_args(["--index", "v1", "--rrf-weights", "2:1"])
+    assert args.rrf_weights == (2.0, 1.0)
 
 
 # --- the reviewed 20-question answer key (Stage B, 2026-12-19) ---------------------------------

@@ -190,6 +190,11 @@ TOP_K_DENSE = 15
 TOP_K_BM25 = 10
 TOP_K_FINAL = 12
 RRF_K = 60
+# RRF weights (dense, BM25): v1's 2:1, the default in every mode. Plan 3.10: other weights are
+# opt-in and only with parent-level fusion (bm25_level="parent"); the candidate measured for
+# Checkpoint 3 is 1:1 over 30 dense chunks and 10 BM25 parents. v1 stays the default index until
+# a live v2 configuration passes the checkpoint.
+RRF_WEIGHTS = (2.0, 1.0)
 # At most this many results per paper (plan 3.2). The old comment said 2 while the code
 # allowed 1; the Stage B replay found 2 lower in every setting tried, so 1 stays.
 MAX_CHUNKS_PER_PAPER = 1
