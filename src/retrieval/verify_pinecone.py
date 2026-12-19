@@ -1,6 +1,9 @@
 # verify_pinecone.py
 from pinecone import Pinecone
-from src.config import PINECONE_API_KEY, PINECONE_INDEX, EMBED_MODEL, BGE_QUERY_PREFIX, get_device
+from src.config import PINECONE_API_KEY, PINECONE_INDEX, EMBED_MODEL, V1_INDEX, get_device
+
+# PINECONE_INDEX is v1's index, so the query uses v1's prefix (plan 3.1)
+QUERY_PREFIX = V1_INDEX.query_prefix
 
 pc = Pinecone(api_key=PINECONE_API_KEY)
 index = pc.Index(PINECONE_INDEX)
@@ -15,7 +18,7 @@ from sentence_transformers import SentenceTransformer
 
 model = SentenceTransformer(EMBED_MODEL, device=get_device())
 
-query = f"{BGE_QUERY_PREFIX}what is the attention mechanism in transformers?"
+query = f"{QUERY_PREFIX}what is the attention mechanism in transformers?"
 query_emb = model.encode(query, normalize_embeddings=True).tolist()
 
 results = index.query(

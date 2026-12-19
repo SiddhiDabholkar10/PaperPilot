@@ -1,0 +1,455 @@
+"""
+Tests for Phase 3 Stage B, item 1: the query prefix per index (3.1), the per-paper cap (3.2), the
+BM25-only lookup (3.3), small cleanups (3.4) and the embedded abstract text (D4), with the
+review's additions: abstract hits found by ID, no duplicate abstract IDs, the agent's retry merge
+keeps a ranked hit, and eval reports record the settings the retriever used.
+
+The real HybridRetriever.retrieve() runs on tiny local worlds: v2 uses the real v2 database
+schema (src.retrieval.database.SCHEMA), v1 the v1 tables (no child or abstract chunks). Pinecone
+and the encoder are fakes. No network, no GPU.
+"""
+import json
+import pickle
+import sqlite3
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+from rank_bm25 import BM25Okapi
+
+from eval import retrieval_eval
+from src import config, tracing
+from src.config import BGE_QUERY_INSTRUCTION, V1_INDEX, V1_QUERY_PREFIX, V2_INDEX, IndexLayout
+from src.agents import retriever_node
+from src.retrieval import retriever as retriever_mod
+from src.retrieval.database import SCHEMA
+from src.retrieval.retriever import RetrievedChunk
+from src.retrieval.retriever_utils import tokenize
+
+PAPERS = {"A": 2021, "B": 2020, "C": 2016, "D": 2022}
+PARENTS = {  # parent ID -> (paper, text)
+    "A::parent::0000": ("A", "LoRA parent text"),
+    "A::parent::0001": ("A", "Adapters parent text"),
+    "C::parent::0000": ("C", "BPE parent text"),
+    "D::parent::0000": ("D", "Folding parent text"),
+}
+CHILDREN = {  # BM25 documents, in order: child ID -> text
+    "A::parent::0000::child::0000": "low rank adaptation of large language models",
+    "A::parent::0000::child::0001": "low rank update matrices",
+    "A::parent::0001::child::0000": "adapter layers and rank decomposition",
+    "C::parent::0000::child::0000": "tokenizer vocabulary byte pair encoding merges",
+    "D::parent::0000::child::0000": "protein folding with attention",
+}
+METADATA_ABSTRACT = "Metadata abstract of {}"
+EMBEDDED_ABSTRACT = "GROBID abstract text of {} (the text the encoder saw)"
+
+
+def meta(cid):
+    paper = cid.split("::")[0]
+    parent = cid.split("::child")[0] if "::child" in cid else ""
+    return {"arxiv_id": paper, "parent_chunk_id": parent, "title": f"Paper {paper}", "section": "S",
+            "section_heading": "H", "year": PAPERS[paper], "extraction_method": "grobid"}
+
+
+class FakeIndex:
+    """Returns the module-level DENSE list (chunk IDs in rank order) for every query."""
+    dense = []
+
+    def __init__(self, name):
+        self.name = name
+
+    def query(self, vector, top_k, include_metadata):
+        return SimpleNamespace(matches=[SimpleNamespace(id=c, score=1.0 - i / 100, metadata=meta(c))
+                                        for i, c in enumerate(FakeIndex.dense[:top_k])])
+
+    def describe_index_stats(self):
+        return SimpleNamespace(total_vector_count=len(CHILDREN) + len(PAPERS))
+
+
+class FakeModel:
+    encoded = []
+
+    def encode(self, text, normalize_embeddings=True, convert_to_numpy=True):
+        FakeModel.encoded.append(text)
+        return np.ones(4, dtype=np.float32) / 2
+
+
+class FakePinecone:
+    def __init__(self, api_key=None):
+        pass
+
+    def Index(self, name):
+        return FakeIndex(name)
+
+
+def _bm25_files(layout):
+    layout.bm25_dir.mkdir(parents=True)
+    ids = list(CHILDREN)
+    layout.bm25_index.write_bytes(pickle.dumps(BM25Okapi([tokenize(CHILDREN[i]) for i in ids])))
+    layout.bm25_ids.write_text(json.dumps(ids), encoding="utf-8")
+
+
+def _v2_world(root: Path, prefix=BGE_QUERY_INSTRUCTION) -> IndexLayout:
+    layout = IndexLayout("v2", "index-v2", None, root / "v2.db", root / "bm25", root / "emb", query_prefix=prefix)
+    _bm25_files(layout)
+    with sqlite3.connect(layout.db_path) as db:
+        db.executescript(SCHEMA)
+        for aid, year in PAPERS.items():
+            db.execute("INSERT INTO papers (arxiv_id, title, authors, year, categories, citation_count,"
+                       " influential_citation_count, s2_tldr, abstract) VALUES (?,?,?,?,?,?,?,?,?)",
+                       (aid, f"Paper {aid}", "[]", year, "[]", 10, 1, "", METADATA_ABSTRACT.format(aid)))
+        for pid, (aid, text) in PARENTS.items():
+            db.execute("INSERT INTO parent_chunks (chunk_id, arxiv_id, title, section, section_heading, year, text,"
+                       " char_count, extraction_method) VALUES (?,?,?,?,?,?,?,?,?)",
+                       (pid, aid, f"Paper {aid}", "S", "Parent heading", PAPERS[aid], text, len(text), "grobid"))
+        for row, (cid, text) in enumerate(CHILDREN.items()):
+            aid, pid = cid.split("::")[0], cid.split("::child")[0]
+            db.execute("INSERT INTO child_chunks (chunk_id, row_index, arxiv_id, parent_chunk_id, title, section,"
+                       " section_heading, year, text, char_count, extraction_method) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                       (cid, row, aid, pid, f"Paper {aid}", "S", "Child heading", PAPERS[aid], text, len(text), "grobid"))
+        for row, aid in enumerate(PAPERS):
+            text = EMBEDDED_ABSTRACT.format(aid)
+            db.execute("INSERT INTO abstract_chunks (chunk_id, row_index, arxiv_id, title, year, text, abstract_source,"
+                       " char_count, token_count, truncated, extraction_method) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                       (f"{aid}::abstract", row, aid, f"Paper {aid}", PAPERS[aid], text, "grobid", len(text), 9, 0,
+                        "grobid"))
+    return layout
+
+
+def _v1_world(root: Path) -> IndexLayout:
+    """v1's tables: no child_chunks, no abstract_chunks (as the frozen v1 database)."""
+    layout = IndexLayout("v1", "index-v1", None, root / "v1.db", root / "bm25", root / "emb",
+                         query_prefix=V1_QUERY_PREFIX)
+    _bm25_files(layout)
+    with sqlite3.connect(layout.db_path) as db:
+        db.execute("CREATE TABLE parent_chunks (chunk_id TEXT PRIMARY KEY, arxiv_id TEXT, title TEXT, section TEXT,"
+                   " section_heading TEXT, year INTEGER, text TEXT, char_count INTEGER, extraction_method TEXT,"
+                   " parent_chunk_id TEXT)")
+        db.execute("CREATE TABLE papers (arxiv_id TEXT PRIMARY KEY, title TEXT, abstract TEXT, citation_count INTEGER,"
+                   " influential_citation_count INTEGER, s2_tldr TEXT, year INTEGER)")
+        for pid, (aid, text) in PARENTS.items():
+            db.execute("INSERT INTO parent_chunks VALUES (?,?,?,?,?,?,?,?,?,?)",
+                       (pid, aid, f"Paper {aid}", "S", "Parent heading", PAPERS[aid], text, len(text), "grobid", ""))
+        for aid, year in PAPERS.items():
+            db.execute("INSERT INTO papers VALUES (?,?,?,?,?,?,?)",
+                       (aid, f"Paper {aid}", METADATA_ABSTRACT.format(aid), 10, 1, "", year))
+    return layout
+
+
+@pytest.fixture(autouse=True)
+def _fakes(monkeypatch):
+    tracing.shutdown_tracing()
+    monkeypatch.setattr(retriever_mod, "SentenceTransformer", lambda *a, **k: FakeModel())
+    monkeypatch.setattr(retriever_mod, "Pinecone", FakePinecone)
+    FakeModel.encoded = []
+    FakeIndex.dense = []
+    yield
+    tracing.shutdown_tracing()
+
+
+@pytest.fixture
+def v2(tmp_path):
+    return _v2_world(tmp_path / "v2")
+
+
+@pytest.fixture
+def v1(tmp_path):
+    return _v1_world(tmp_path / "v1")
+
+
+def papers_of(results):
+    return [r.arxiv_id for r in results]
+
+
+# --- 3.1: the query prefix belongs to the index ----------------------------------------------
+
+def test_each_index_has_its_own_query_prefix():
+    assert V1_INDEX.query_prefix == V1_QUERY_PREFIX == "BGE query: "
+    assert V2_INDEX.query_prefix == BGE_QUERY_INSTRUCTION == "Represent this sentence for searching relevant passages: "
+    assert not hasattr(config, "BGE_QUERY_PREFIX"), "no program-wide prefix left to drift from the index's"
+
+
+def test_the_retriever_embeds_with_its_layouts_prefix(v1, v2):
+    for layout in (v1, v2):
+        r = retriever_mod.HybridRetriever(layout)
+        FakeModel.encoded.clear()
+        r.retrieve("low rank adaptation", top_k=3)
+        assert FakeModel.encoded == [f"{layout.query_prefix}low rank adaptation"]
+        assert r.settings()["query_prefix"] == layout.query_prefix
+
+
+def test_no_code_uses_a_program_wide_prefix():
+    root = Path(__file__).resolve().parents[1]
+    offenders = [str(p.relative_to(root)) for folder in ("src", "eval", "scripts")
+                 for p in (root / folder).rglob("*.py")
+                 if "baseline_v1" not in p.parts and "BGE_QUERY_PREFIX" in p.read_text(encoding="utf-8")]
+    assert offenders == []
+
+
+# --- 3.2: the per-paper cap is a setting ---------------------------------------------------------
+
+def test_the_cap_defaults_to_one_and_two_allows_a_second_parent(v2):
+    FakeIndex.dense = ["A::parent::0000::child::0000", "A::parent::0000::child::0001",
+                       "A::parent::0001::child::0000", "C::parent::0000::child::0000"]
+    one = retriever_mod.HybridRetriever(v2)
+    assert one.max_chunks_per_paper == config.MAX_CHUNKS_PER_PAPER == 1
+    assert papers_of(one.retrieve("zzz unrelated", top_k=10)) == ["A", "C"]
+
+    two = retriever_mod.HybridRetriever(v2, max_chunks_per_paper=2)
+    got = two.retrieve("zzz unrelated", top_k=10)
+    # A's second child shares the first one's parent, so it is skipped; A's other parent is the second A result
+    assert [r.chunk_id for r in got] == ["A::parent::0000::child::0000", "A::parent::0001::child::0000",
+                                         "C::parent::0000::child::0000"]
+
+
+@pytest.mark.parametrize("bad", [0, -1, True, "2", 1.5])
+def test_a_bad_cap_is_refused(v2, bad):
+    with pytest.raises(ValueError, match="max_chunks_per_paper"):
+        retriever_mod.HybridRetriever(v2, max_chunks_per_paper=bad)
+
+
+# --- 3.3: a BM25-only child is read from child_chunks -----------------------------------------
+
+def test_a_v2_bm25_only_child_comes_from_child_chunks(v2):
+    FakeIndex.dense = ["D::parent::0000::child::0000"]  # dense never returns C
+    r = retriever_mod.HybridRetriever(v2)
+    got = {c.arxiv_id: c for c in r.retrieve("byte pair encoding merges", top_k=10)}
+    c = got["C"]
+    assert c.chunk_id == "C::parent::0000::child::0000" and c.dense_score == 0.0 and c.bm25_score > 0
+    assert c.parent_chunk_id == "C::parent::0000" and c.text == "BPE parent text"  # parent expanded
+    assert c.title == "Paper C" and c.year == 2016 and c.extraction_method == "grobid"
+
+
+def test_the_child_chunks_lookup_returns_the_same_papers_as_the_old_fallback(v2):
+    """Recall neutrality (review): the same paper IDs per question with and without child_chunks."""
+    FakeIndex.dense = ["D::parent::0000::child::0000", "B::abstract"]
+    questions = ["byte pair encoding merges", "low rank adaptation", "adapter layers", "protein folding"]
+    new = retriever_mod.HybridRetriever(v2)
+    old = retriever_mod.HybridRetriever(v2)
+    old.has_child_chunks = False  # the v1 lookup: parent derived from the chunk ID
+    for q in questions:
+        assert papers_of(new.retrieve(q, top_k=10, include_abstracts=True)) == \
+               papers_of(old.retrieve(q, top_k=10, include_abstracts=True)), q
+
+
+def test_a_bm25_id_missing_from_child_chunks_is_unresolved(v2):
+    with sqlite3.connect(v2.db_path) as db:
+        db.execute("DELETE FROM child_chunks WHERE chunk_id = 'C::parent::0000::child::0000'")
+    r = retriever_mod.HybridRetriever(v2)
+    assert "C" not in papers_of(r.retrieve("byte pair encoding merges", top_k=10))
+
+
+# --- D4: abstract hits by ID, with the embedded text ------------------------------------------
+
+def test_a_ranked_v2_abstract_hit_returns_the_embedded_text(v2):
+    FakeIndex.dense = ["B::abstract", "A::parent::0000::child::0000"]
+    r = retriever_mod.HybridRetriever(v2)
+    hit = next(c for c in r.retrieve("zzz unrelated", top_k=10) if c.chunk_id == "B::abstract")
+    assert hit.retrieval_method == "hybrid" and hit.rrf_score > 0
+    assert hit.text == EMBEDDED_ABSTRACT.format("B") != METADATA_ABSTRACT.format("B")
+    assert hit.char_count == len(hit.text)
+
+
+def _spy_counts(r, monkeypatch):
+    """Record the step counts _assemble reports to the sqlite_lookup span."""
+    seen = []
+    real = r._assemble
+    monkeypatch.setattr(r, "_assemble", lambda *a, **k: (lambda out: seen.append(out[1]) or out)(real(*a, **k)))
+    return seen
+
+
+@pytest.mark.parametrize("include_abstracts", [False, True])
+def test_a_v2_abstract_hit_without_its_embedded_row_never_carries_metadata_text(v2, monkeypatch, caplog,
+                                                                                include_abstracts):
+    # Review of Stage B: the metadata abstract must not be substituted under a ranked v2 hit
+    with sqlite3.connect(v2.db_path) as db:
+        db.execute("DELETE FROM abstract_chunks WHERE arxiv_id = 'B'")
+    FakeIndex.dense = ["B::abstract", "A::parent::0000::child::0000"]
+    r = retriever_mod.HybridRetriever(v2)
+    counts = _spy_counts(r, monkeypatch)
+    with caplog.at_level("WARNING", logger=retriever_mod.__name__):
+        got = r.retrieve("zzz unrelated", top_k=10, include_abstracts=include_abstracts)
+    b = [c for c in got if c.chunk_id == "B::abstract"]
+    assert len(b) == 1 and b[0].retrieval_method == "hybrid"  # still the ranked hit, never a supplement
+    assert b[0].text == "" and b[0].char_count == 0
+    assert all(c.text != METADATA_ABSTRACT.format("B") for c in got if c.retrieval_method == "hybrid")
+    assert counts[-1]["missing_embedded_abstract"] == 1 and counts[-1]["missing_text"] == 1
+    assert "B::abstract" in caplog.text
+
+
+def test_a_present_embedded_row_reports_nothing_missing(v2, monkeypatch):
+    FakeIndex.dense = ["B::abstract", "A::parent::0000::child::0000"]
+    r = retriever_mod.HybridRetriever(v2)
+    counts = _spy_counts(r, monkeypatch)
+    r.retrieve("zzz unrelated", top_k=10)
+    assert counts[-1]["missing_embedded_abstract"] == 0 and counts[-1]["abstract_hits"] == 1
+
+
+def test_a_v1_abstract_hit_still_returns_the_metadata_abstract(v1):
+    FakeIndex.dense = ["B::abstract"]
+    r = retriever_mod.HybridRetriever(v1)
+    hit = next(c for c in r.retrieve("zzz unrelated", top_k=10) if c.chunk_id == "B::abstract")
+    assert hit.text == METADATA_ABSTRACT.format("B")
+
+
+def test_no_duplicate_abstract_id_and_supplements_in_rank_order(v2):
+    FakeIndex.dense = ["D::parent::0000::child::0000", "B::abstract", "A::parent::0000::child::0000"]
+    r = retriever_mod.HybridRetriever(v2)
+    got = r.retrieve("zzz unrelated", top_k=10, include_abstracts=True)
+    ids = [c.chunk_id for c in got]
+    assert len(ids) == len(set(ids)), "a ranked abstract and its supplement share an ID"
+    ranked_b = [c for c in got if c.chunk_id == "B::abstract"]
+    assert len(ranked_b) == 1 and ranked_b[0].retrieval_method == "hybrid"
+    supplements = [c.arxiv_id for c in got if c.retrieval_method == "abstract_supplement"]
+    assert supplements == ["D", "A"]  # the other papers, in rank order
+    assert all(c.text == METADATA_ABSTRACT.format(c.arxiv_id) for c in got
+               if c.retrieval_method == "abstract_supplement")
+
+
+def test_without_parent_expansion_a_body_hit_returns_its_own_text(v2):
+    FakeIndex.dense = ["A::parent::0000::child::0000", "B::abstract"]
+    r = retriever_mod.HybridRetriever(v2)
+    got = {c.chunk_id: c for c in r.retrieve("zzz unrelated", top_k=10, use_parent=False)}
+    body = got["A::parent::0000::child::0000"]
+    assert body.text == CHILDREN["A::parent::0000::child::0000"] != METADATA_ABSTRACT.format("A")
+    assert got["B::abstract"].text == EMBEDDED_ABSTRACT.format("B")
+
+
+def test_v1_refuses_use_parent_false(v1):
+    r = retriever_mod.HybridRetriever(v1)
+    with pytest.raises(ValueError, match="child_chunks"):
+        r.retrieve("low rank adaptation", top_k=3, use_parent=False)
+
+
+# --- 3.4: paper metadata once per chunk ------------------------------------------------------
+
+def test_paper_metadata_is_fetched_once_per_result(v2, monkeypatch):
+    FakeIndex.dense = ["B::abstract", "A::parent::0000::child::0000", "C::parent::0000::child::0000"]
+    r = retriever_mod.HybridRetriever(v2)
+    calls = []
+    real = r._fetch_paper_metadata
+    monkeypatch.setattr(r, "_fetch_paper_metadata", lambda conn, aid: calls.append(aid) or real(conn, aid))
+    got = r.retrieve("zzz unrelated", top_k=10)
+    assert sorted(calls) == sorted(papers_of(got))
+
+
+# --- the agent's retry merge -----------------------------------------------------------------
+
+def _chunk(cid, method="hybrid", rrf=0.0, text="t"):
+    return RetrievedChunk(chunk_id=cid, arxiv_id=cid.split("::")[0], title="", section="", section_heading="",
+                          year=0, text=text, char_count=len(text), parent_chunk_id="", extraction_method="",
+                          citation_count=0, influential_citation_count=0, rrf_score=rrf, retrieval_method=method)
+
+
+def test_merge_keeps_a_ranked_abstract_over_a_later_supplement():
+    ranked = _chunk("B::abstract", "hybrid", 0.03, "embedded")
+    supplement = _chunk("B::abstract", "abstract_supplement", 0.0, "metadata")
+    other = _chunk("A::parent::0000::child::0000", "hybrid", 0.02)
+    merged = retriever_node.merge_retrievals([ranked], [supplement, other])
+    assert [c.chunk_id for c in merged] == ["B::abstract", "A::parent::0000::child::0000"]
+    assert merged[0] is ranked
+
+
+def test_merge_otherwise_lets_the_newer_chunk_win():
+    old_ranked, new_ranked = _chunk("B::abstract", rrf=0.01, text="old"), _chunk("B::abstract", rrf=0.04, text="new")
+    assert retriever_node.merge_retrievals([old_ranked], [new_ranked]) == [new_ranked]
+    old_sup = _chunk("C::abstract", "abstract_supplement", text="old")
+    new_sup = _chunk("C::abstract", "abstract_supplement", text="new")
+    assert retriever_node.merge_retrievals([old_sup], [new_sup]) == [new_sup]
+    supplement, ranked = _chunk("D::abstract", "abstract_supplement"), _chunk("D::abstract", rrf=0.02)
+    assert retriever_node.merge_retrievals([supplement], [ranked]) == [ranked]
+
+
+def test_a_retry_keeps_the_ranked_abstract_from_the_first_round(monkeypatch):
+    """The node's retry path: a reformulated query whose result has only the supplement for B."""
+    ranked = _chunk("B::abstract", "hybrid", 0.03, "embedded")
+
+    class Retry:
+        def retrieve(self, **kw):
+            return [_chunk("B::abstract", "abstract_supplement", 0.0, "metadata"),
+                    _chunk("A::parent::0000::child::0000", "hybrid", 0.02)]
+
+    monkeypatch.setattr(retriever_node, "get_retriever", lambda: Retry())
+    state = {"sub_questions": ["sq"], "reformulated_queries": {"sq": "sq reworded"}, "retrieval_iterations": 1,
+             "retrieved_chunks": {"sq": [ranked]}, "reasoning_trace": []}
+    out = retriever_node.run_retriever_node(state)["retrieved_chunks"]["sq"]
+    b = [c for c in out if c.chunk_id == "B::abstract"]
+    assert len(b) == 1 and b[0] is ranked and b[0].text == "embedded"
+
+
+# --- the eval report records the retriever's own settings ----------------------------------------
+
+def test_the_report_records_the_prefix_and_cap_the_retriever_used(tmp_path, monkeypatch):
+    layout = _v2_world(tmp_path / "w", prefix="a prefix only this layout uses: ")
+    monkeypatch.setitem(config.INDEX_LAYOUTS, "v2", layout)
+    gold = tmp_path / "g.json"
+    gold.write_text(json.dumps([{"id": "Q1", "type": "factual", "question": "byte pair encoding merges",
+                                 "required_papers": ["C"], "required_hops": 1, "difficulty": "easy"}]), encoding="utf-8")
+    monkeypatch.setitem(retrieval_eval.GOLD_SETS, "original20", gold)
+    out = tmp_path / "report.json"
+    assert retrieval_eval.main(["--index", "v2", "--gold", "original20", "--max-per-paper", "2",
+                                "--out", str(out), "--no-warmup"]) == 0
+    run = json.loads(out.read_text(encoding="utf-8"))["run"]
+    assert run["query_prefix"] == "a prefix only this layout uses: "
+    assert run["max_chunks_per_paper"] == 2
+    assert run["retriever_settings"]["bm25_only_lookup"] == "child_chunks"
+    assert run["retriever_settings"]["abstract_hit_text"].startswith("abstract_chunks")
+
+
+def test_the_eval_refuses_a_bad_cap():
+    with pytest.raises(SystemExit):
+        retrieval_eval.parse_args(["--index", "v2", "--max-per-paper", "0"])
+
+
+# --- the reviewed 20-question answer key (Stage B, 2026-12-19) ---------------------------------
+
+REVIEWED = {  # the approved key for the questions whose papers changed
+    "Q003": ["2506.11402", "2605.22743"], "Q004": ["2311.09114", "2005.11401"],
+    "Q006": ["2401.15422", "2010.01794", "2006.05477"], "Q007": ["2501.18837", "2008.04203"],
+    "Q008": ["2311.17076", "2402.05808"], "Q010": ["2207.09094", "2402.01739"],
+    "Q012": ["2402.18449", "2303.01421"], "Q013": ["2312.03746", "2504.02858"],
+    "Q014": ["2010.12777", "2403.04792", "2509.06888"], "Q015": ["2504.12523", "2005.11401"],
+    "Q018": ["2605.22643", "2507.07735"],
+}
+
+
+def test_the_reviewed_key_changes_only_the_approved_papers():
+    original = json.loads(config.GOLD_QUESTIONS_FILE.read_text(encoding="utf-8"))
+    reviewed = json.loads(config.GOLD_QUESTIONS_REVIEWED20_FILE.read_text(encoding="utf-8"))
+    normalized, _ = retrieval_eval.load_gold(config.GOLD_QUESTIONS_REVIEWED20_FILE)
+    assert len(normalized) == 20
+    for old, new in zip(original, reviewed):
+        assert (new["id"], new["question"], new["type"], new["difficulty"]) == \
+               (old["id"], old["question"], old["type"], old["difficulty"]), "questions are unchanged"
+        assert 2 <= len(new["required_papers"]) <= 3 and new["required_hops"] == len(new["required_papers"])
+        if new["id"] in REVIEWED:
+            assert new["required_papers"] == REVIEWED[new["id"]]
+            assert new["review"]["original_required_papers"] == old["required_papers"] and new["review"]["reason"]
+        else:
+            assert new == old, f"{new['id']} was not approved for a change"
+
+
+def test_the_original_key_is_untouched():
+    """The frozen v1 0.550 belongs to gold_questions.json; its Q008 still lists the 2025 papers."""
+    original = {q["id"]: q for q in json.loads(config.GOLD_QUESTIONS_FILE.read_text(encoding="utf-8"))}
+    assert original["Q008"]["required_papers"] == ["2501.11284", "2502.06781"]
+    assert len(original["Q003"]["required_papers"]) == 3
+
+
+def test_the_checkpoint_group_runs_the_reviewed_20_and_the_100(tmp_path, monkeypatch, capsys):
+    layout = _v2_world(tmp_path / "w")
+    monkeypatch.setitem(config.INDEX_LAYOUTS, "v2", layout)
+    q = {"id": "Q1", "type": "factual", "question": "byte pair encoding merges", "required_papers": ["C"],
+         "required_hops": 1, "difficulty": "easy"}
+    for name in ("original20", "reviewed20", "expanded100"):
+        path = tmp_path / f"{name}.json"
+        path.write_text(json.dumps([q]), encoding="utf-8")
+        monkeypatch.setitem(retrieval_eval.GOLD_SETS, name, path)
+    out = tmp_path / "report.json"
+    assert retrieval_eval.main(["--index", "v2", "--gold", "checkpoint", "--out", str(out), "--no-warmup"]) == 0
+    assert list(json.loads(out.read_text(encoding="utf-8"))["gold_sets"]) == ["reviewed20", "expanded100"]
+    printed = capsys.readouterr().out
+    assert "no frozen v1 value for this gold set" in printed and "(frozen v1 0.738)" in printed
+    assert "_checkpoint_" in retrieval_eval.default_output("v2", ["reviewed20", "expanded100"],
+                                                           retrieval_eval.datetime.now(retrieval_eval.timezone.utc)).name

@@ -14,7 +14,109 @@ The record of **what changed in v2, why, and how we know it worked**. The plan (
 
 ## Phase 3: Retrieval
 
-**Status:** 🔄 In progress. Three stages agreed (A measure, B fixes + Checkpoint 3, C improvements). **Stage A (3.0): ✅ done and signed off** (2026-12-18; review round 1: 4 of 4 findings confirmed and fixed); not yet committed.
+**Status:** 🔄 In progress. Three stages agreed (A measure, B fixes + Checkpoint 3, C improvements). **Stage A (3.0): ✅ done and signed off** (2026-12-18; review round 1: 4 of 4 findings confirmed and fixed); committed as `df7bcdc`. **Stage B:** diagnosis ✅ signed off; item 1 (3.1–3.4, D4) ✅ signed off (2026-12-19, after the review blocker was fixed); reviewed 20-question key approved (gate 0.708 / 0.738); 3.9 added to the plan, not started. Checkpoint 3 open.
+
+### Stage B: fixes + Checkpoint 3 (3.1–3.4, D4, 3.9), 🔄 in progress
+
+#### Diagnosis (✅ signed off after review round 1)
+Offline, from cached deep rankings per question (Pinecone top 1,000 without metadata for two query prefixes, about 720 reads; full BM25 scores; scripts kept in the session scratchpad). A replay of the retriever's fusion and assembly returns **the same papers as the real `retrieve()` on all 240 questions** (both versions, both gold sets), so replayed variants behave like the retriever. Paper recall, same prefix, stated cutoffs (20 / 100 questions):
+
+| | v1 · current | v2 · current (as built) | v1 · official | v2 · official |
+|---|---|---|---|---|
+| Dense, first 10 papers | 0.575 / 0.685 | 0.558 / 0.673 | 0.550 / 0.710 | 0.625 / 0.715 |
+| Dense, 15 chunks (the shortlist's) | 0.600 / 0.665 | 0.517 / 0.655 | 0.500 / 0.690 | 0.558 / 0.693 |
+| Dense, 30 chunks | 0.625 / 0.718 | 0.600 / 0.753 | 0.642 / 0.742 | 0.675 / 0.765 |
+
+| | v1 | v2 |
+|---|---|---|
+| BM25, first 10 papers | 0.467 / 0.668 | 0.383 / 0.582 |
+| BM25, 10 chunks (the shortlist's) | 0.350 / 0.588 | 0.308 / 0.530 |
+
+- **Reading:** on the 100 the drop is mostly BM25 (−0.058 at its cutoff vs −0.010 for dense); on the 20 both drop (dense@15 −0.083, BM25@10 −0.042). v2's children are much smaller (median 301 vs 460 chars), a plausible contributor for BM25, supported but not proven by parent BM25 below. The Stage A caveat stands: the drop is not explained by fewer distinct papers in the top 10, nor by gold questions written from v1 chunks.
+- **Misses (v2, 100 questions, 84 papers):** 18 were shortlisted (dense@15 ∪ BM25@10) and absent from the final results; 29 were outside the shortlist although one method ranked the paper in its top 20 (17 dense only, 9 BM25 only, 3 both: 15 dense chunks cover only about 8 distinct papers); 25 rank 21–100 and 12 rank 101+. Paper rank = the better of the dense paper rank (top 1,000 chunks collapsed to papers) and the BM25 paper rank (each paper's best chunk, whole corpus). 63 of the 84 are missed by v1 too (the Stage A report also counts 84 missed papers; 63 questions have at least one miss).
+- **Replayed variants (v2 hybrid@10, 20 / 100):** official prefix 0.533 / 0.730; cap 2 lower in all 8 combinations tried; 96 combinations of shortlist size, cap, fusion weights and prefix, none reaching 0.550 / 0.738 on both; a 30-chunk dense shortlist (the same share of the index as v1's 15) 0.608–0.625 / 0.715–0.725, a trade, not a fix.
+- **Parent BM25 (review round 1: one parent-level fusion rule for both, current retriever as baseline).** Shared key: child → parent ID, abstract → its own ID; each list cut to its chunk budget, collapsed to keys, RRF 2:1, k=60, cap 1. Official prefix: current retriever 0.533 / 0.730; parent-level fusion + child BM25 0.533 / 0.730 (0 better / 0 worse); **+ parent BM25 0.533 / 0.760** (8 better / 0 worse on the 100); the key-budget variant 0.533 / 0.762. Parent BM25 alone, first 10 papers: 0.450 / 0.725. **BM25 query time, offline** (120 queries back to back, `get_scores` + sort, same machine): median 804 → 222 ms in the first run, 788 → 213 ms in a later one (the JSON holds the later run; a middle run's timings were overwritten); index build 1.2 s.
+
+#### Review of the diagnosis (round 1)
+| Finding (reviewer) | Confirmed | Resolution |
+|---|---|---|
+| 🔴 The dense comparison mixed index and prefix | Partly: the table had same-prefix rows, but the summary didn't say which prefix, and called small chunks "the main reason" | Same-prefix tables at stated cutoffs (above), official v2 on its own row; the claim narrowed to "a plausible contributor" |
+| 🔴 Parent BM25 needs a shared candidate ID | ✅ RRF adds scores by `chunk_id`; parent and child IDs never match | Child and parent BM25 compared under one parent-level rule, with the current retriever as baseline (above) |
+| 🟠 Reports record the program-wide prefix | ✅ `describe_run` wrote `config.BGE_QUERY_PREFIX` and `TOP_K_*`, and no cap | Built in item 1 |
+| 🟠 D4: abstract hits must be found by ID | ✅ with `use_parent=False` every hit, even a body hit, got the metadata abstract | Built in item 1 |
+
+#### Item 1: 3.1–3.4 and D4 (✅ signed off 2026-12-19)
+| Item | Change |
+|---|---|
+| 3.1 prefix per index | [config.py](src/config.py): `IndexLayout.query_prefix`; v2 `BGE_QUERY_INSTRUCTION` (the official instruction), v1 `V1_QUERY_PREFIX` (`"BGE query: "`, so its frozen baseline stays reproducible). `BGE_QUERY_PREFIX` removed; the retriever, [retrieval_sanity_check.py](scripts/retrieval_sanity_check.py) and [verify_pinecone.py](src/retrieval/verify_pinecone.py) take the prefix from a layout (the two scripts check v1 files, so v1's) |
+| 3.2 cap | `MAX_CHUNKS_PER_PAPER = 1`; `HybridRetriever(max_chunks_per_paper=...)` (whole number ≥ 1, else refused); eval flag `--max-per-paper` |
+| 3.3 BM25-only lookup | On v2 a BM25-only child is read from `child_chunks` (title, section, parent); a child missing there is unresolved. v1 (no such table) keeps its old lookup |
+| 3.4 cleanups | The sanity check uses the retriever's tokenizer, not `split()`; paper metadata is fetched once per result, not twice |
+| D4 abstract text | A ranked hit with ID `<paper>::abstract` returns `abstract_chunks.text` on v2 (the exact encoder input; differs from the metadata abstract for 571 of 803 papers); v1 returns the metadata abstract as before. A body hit with `use_parent=False` returns its own child text, never the abstract; v1 stores no child text, so it refuses `use_parent=False`. No supplement for a paper whose abstract is already ranked (they shared an ID); supplements in rank order (they followed set order) |
+| Missing embedded abstract (review of item 1) | On v2, a ranked abstract hit whose `abstract_chunks` row is missing used to fall back silently to the metadata abstract. It now returns empty text, counts `missing_embedded_abstract` and `missing_text` on the `sqlite_lookup` span, and logs a warning; the metadata fallback is v1 only. The live v2 database has a row for all 803 papers, so no result changes |
+| Retry merge (review) | [retriever_node.py](src/agents/retriever_node.py): `merge_retrievals()`: on an ID collision the newer chunk wins, except that a metadata supplement never replaces a ranked hit |
+| Reports (review) | `describe_run` records the prefix, cap and `retriever_settings` as the retriever reports them (`HybridRetriever.settings()`), not the config's |
+
+#### Evidence (item 1)
+- **Tests: 653 pass** (630 + 23 in the new [test_retrieval_fixes.py](tests/test_retrieval_fixes.py); the v2 world uses the real v2 schema). One Stage A assertion updated: a world whose abstract is ranked now gets 2 supplements, not 3 (the third was the duplicate). **The tests catch each old behaviour put back** (11 of 11, one at a time, files restored byte for byte): program-wide prefix, cap fixed at 1, old BM25-only lookup, metadata fetched twice, metadata abstract for hits, duplicate supplement, abstract text for a body hit, v1 allowing `use_parent=False`, a supplement replacing a ranked hit in the merge, the config's prefix in the report, the cap not passed to the retriever.
+- **Review of item 1 (2026-12-19), 1 blocker + 1 nitpick, both confirmed and fixed:** 🔴 a v2 ranked abstract could carry substituted metadata text (fixed as above; 3 tests: the ranked hit keeps its ID and rank but has empty text, never the metadata abstract, with and without supplements, and the counts and warning report it; a present row reports nothing missing). Putting the old fallback back fails both variants of the new test; **659 tests pass**. 🟡 the plan and changelog named 0.550 as the live 20-question gate: the gate is now the reviewed v1 score, 0.708, and 0.550 stays with the frozen original key.
+- **Real runs (2026-12-19, Pinecone reads only, tracing on, no span problems):**
+
+| Run | 20 questions | 100 questions | BM25 step, median (20 / 100) |
+|---|---|---|---|
+| v2, official prefix, cap 1 | **0.533** (perfect 6, zero 4) | **0.730** (44, 2) | 512 / 922 ms |
+| v2, official prefix, cap 2 | 0.492 | 0.680 | 518 / 903 ms |
+| v1, `"BGE query: "`, cap 1 | **0.550** (5, 3) | **0.738** (48, 4) | 183 / 368 ms |
+| v1, `"BGE query: "`, cap 2 | 0.550 | 0.680 | 175 / 374 ms |
+| v2 as built (Stage A) | 0.492 | 0.683 | n/a / 875 ms |
+
+  - v2 cap 1 equals the replayed 0.533 / 0.730. Checkpoint 3 not yet met: one paper short on the 20 and 0.008 short on the 100.
+  - **v1 matches the frozen baseline per question** (20/20 and 100/100 recall values equal to `bge_prefix_results.json`, the only frozen per-question file) and returns the same papers as the Stage A v1 run on all 120 questions.
+  - Cap 2 is lower on both versions with real runs, so cap 1 stays.
+  - Reports: `eval/results/retrieval_v2_both_20261219T014104Z_442f26.json` (cap 1), `…014323Z_2ebe06.json` (cap 2), `retrieval_v1_both_20261219T014540Z_18524a.json` (cap 1), `…014646Z_699d14.json` (cap 2).
+
+#### Spot-check of the 20-question answer key (2026-12-19)
+Each paper v2 (item 1, cap 1) misses on the 20 questions was compared with its question **by title only** (a first pass, not a reading of the papers):
+
+| Read | Missed papers | Examples |
+|---|---|---|
+| Fits the question (a real retrieval miss) | 7 | Q013 literary creativity evaluation; Q015 "Memorization vs. Reasoning: Updating LLMs with New Knowledge"; Q019 DeepSeek-Coder; Q020 multi-objective alignment; Q006 paraphrase generation; Q014 "Breaking the Language Barrier"; Q017 importance-measure faithfulness |
+| Partly fits | 3 | Q003 rank-stabilized LoRA (LoRA, but not spurious tokens or forgetting); Q008 (topic right, years outside the question's 2023–2024); Q010 |
+| Doesn't fit | 11 | Q012 (continual learning in NLP): image-concept generation (SeqLoRA) and "Social Learning"; Q014 (multilingual): cognitive diagnosis and preference elicitation; Q015: "Are Retrials All You Need?"; Q004 (2023 methods): a 2025 search-agent paper; Q003 log anomaly detection; Q007, Q018 and others |
+
+- **The three questions where v2 is below v1:** Q003 (v1 found the log-anomaly paper, which doesn't fit) and Q012 (v1 found SeqLoRA, which doesn't fit) rest on doubtful gold papers; **Q013 is a real v2 loss** (the literary creativity paper ranks 13th dense / 12th BM25, just outside the shortlist).
+- v2 often returns strong papers outside the key that score zero: for Q015 the original RAG paper (2005.11401); for Q012 four continual-learning-in-NLP papers.
+- **Empty result slots** (both versions): the 25-chunk shortlist can run out of distinct papers. Questions with fewer than 10 papers: v2 7/20 and 21/100, v1 4/20 and 23/100; the fewest is 2–3 (v2 Q018, Q019; Q019's DeepSeek-Coder ranks 11th BM25 / 22nd dense). Not in the plan; recorded as a measured weakness.
+
+#### Gold review of the 20 questions (approved by the reviewer, 2026-12-19)
+Drafted from abstracts, with candidates from v1's results, v2's results and a keyword search over all 803 abstracts that ignores both retrievers; the picks were written down before any scoring. The reviewer approved the draft with three changes, each checked first:
+
+| Change (reviewer) | Checked |
+|---|---|
+| Q008: apply the 2023–2024 window strictly: Compositional CoT (2311.17076, 2023) and R³ (2402.05808, 2024), a comparison of prompting and RL training focused on methods | ✅ years 2023 and 2024; the only corpus papers matching both topic and window |
+| Q003: two papers, spurious tokens (2506.11402) and SeqLoRA (2605.22743, forgetting in image generation); drop rsLoRA (rank scaling); required_hops 2; hints updated | ✅ SeqLoRA's abstract bounds catastrophic forgetting; rsLoRA studies the rank scaling factor |
+| Q014: mmBERT (2509.06888) instead of the debiasing study | ✅ mmBERT evaluates zero-shot transfer from English SQuAD to Tigrinya (TiQuaD) and Faroese (FoQA), stated in the paper's body, not its abstract; the debiasing study covers English, French, German and Dutch |
+
+- **The new key** [gold_questions_reviewed20.json](eval/gold_questions_reviewed20.json): 11 questions changed (Q003, Q004, Q006, Q007, Q008, Q010, Q012, Q013, Q014, Q015, Q018); each records its original papers (and hints, where changed) and the reason under `review`. The questions, types and difficulty are unchanged, and `gold_questions.json` is untouched (the frozen 0.550 belongs to it). Every required paper is in both the v1 and v2 indexes. **Q015** (Retrials → the original RAG paper 2005.11401, keeping the knowledge-update paper): **confirmed by the reviewer** (it was the item cut off at the end of the first approval note).
+- **Eval:** gold set `reviewed20` and groups (`--gold both` = original20 + expanded100 as before, `checkpoint` = reviewed20 + expanded100, `all`); reviewed20 has no frozen v1 value, so v1 is run on it. 3 tests (the key changes only the approved papers, the original is untouched, the checkpoint group runs the right sets); **656 pass**.
+- **Real runs on the checkpoint sets** (2026-12-19, Pinecone reads only):
+
+| | Reviewed 20 | 100 questions |
+|---|---|---|
+| v1 (`"BGE query: "`) | **0.708** (perfect 9, zero 1) | 0.738 (= frozen) |
+| v2, item 1 | **0.658** (perfect 9, zero 3) | 0.730 |
+| v2 + 3.9 (offline replay) | 0.658 | 0.760 |
+
+  - Equal to what re-scoring the earlier runs predicted for the approved calls (the searches are the same).
+  - **Three questions separate v1 and v2:** Q013 (v1 1.00, v2 0.00: both papers are on v2's shortlist, dense chunks 13 and 14, but rank 12th and 13th among papers, just below the 10-paper cut), Q008 (v1 0.50 with R³; v2 ranks both papers about 30th), Q016 (v2 1.00, v1 0.50).
+  - **Checkpoint 3 is not met:** v2 is 0.050 below v1 on the reviewed 20 and 0.008 on the 100. 3.9 would pass the 100 (replay) but leaves the reviewed 20 unchanged.
+  - Reports: `eval/results/retrieval_v1_checkpoint_20261219T022349Z_7de096.json`, `retrieval_v2_checkpoint_20261219T022504Z_7af950.json`.
+
+#### Decisions
+- **Gold review approved** with the reviewer's three changes; Checkpoint 3 is judged on `--gold checkpoint` (reviewed 20 + 100), v1 and v2 both run on it; Checkpoint 3 remains open.
+- Diagnosis signed off; 3.9 (parent BM25, parent-level fusion) added to Stage B, starting with the 15 dense / 10 BM25 chunk budget (replay 0.533 / 0.760), with the review's rollout requirements (its own versioned, verified build stage; Pinecone coverage stays children + abstracts).
+- v1 stays the default until one live v2 configuration reaches v1's score on both checkpoint sets: **0.708 / 0.738** (reviewed 20 / 100; was 0.550 / 0.738 on the original key, whose frozen 0.550 is unchanged). The reranker stays in Stage C.
+- **Gold review brought forward (user, 2026-12-19; confirmed by the reviewer's approval of the key):** the 20-question answer key is reviewed (part of plan 5.3) before Checkpoint 3 is judged, because about half of v2's misses there were gold papers that don't fit their question.
 
 ### Stage A: measure (3.0 + eval prep), ✅ signed off
 

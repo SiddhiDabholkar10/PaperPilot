@@ -3,6 +3,7 @@ Retrieval eval (plan Phase 3): paper recall@10 of HybridRetriever on the gold se
 
     python -m eval.retrieval_eval --index v2                       # both gold sets
     python -m eval.retrieval_eval --index v1 --gold original20
+    python -m eval.retrieval_eval --index v2 --gold checkpoint     # reviewed20 + expanded100
     python -m eval.retrieval_eval --index v2 --trace none          # + per-step latency
 
 The index is chosen on the command line, never from PAPERPILOT_INDEX, and each run writes a
@@ -37,18 +38,24 @@ from pathlib import Path
 from opentelemetry.sdk.trace import SpanProcessor
 
 from src.config import (
-    BASE_DIR, BGE_QUERY_PREFIX, EVAL_DIR, GOLD_QUESTIONS_EXPANDED_FILE, GOLD_QUESTIONS_FILE,
-    INDEX_LAYOUTS, TOP_K_BM25, TOP_K_DENSE, TRACING_EXPORTER, V1_PINECONE_INDEX, index_layout,
+    BASE_DIR, EVAL_DIR, GOLD_QUESTIONS_EXPANDED_FILE, GOLD_QUESTIONS_FILE, GOLD_QUESTIONS_REVIEWED20_FILE,
+    INDEX_LAYOUTS, MAX_CHUNKS_PER_PAPER, TRACING_EXPORTER, V1_PINECONE_INDEX, index_layout,
 )
 from src.fileutils import write_text_new
 
 ELAPSED_ATTRIBUTE = "retrieval.elapsed_ms"  # = src.retrieval.retriever.ELAPSED_ATTRIBUTE (checked in tests)
 
-GOLD_SETS = {"original20": GOLD_QUESTIONS_FILE, "expanded100": GOLD_QUESTIONS_EXPANDED_FILE}
+GOLD_SETS = {"original20": GOLD_QUESTIONS_FILE, "expanded100": GOLD_QUESTIONS_EXPANDED_FILE,
+             "reviewed20": GOLD_QUESTIONS_REVIEWED20_FILE}
+# Named groups for --gold. "both" keeps its Stage A meaning; Checkpoint 3 is judged on "checkpoint"
+# (the reviewed 20 and the 100), with v1 and v2 both run on it (plan, Checkpoint 3).
+GOLD_GROUPS = {"both": ["original20", "expanded100"], "checkpoint": ["reviewed20", "expanded100"],
+               "all": ["original20", "reviewed20", "expanded100"]}
 RESULTS_DIR = EVAL_DIR / "results"
 FROZEN_DIR = EVAL_DIR / "baseline_v1"
 # The frozen v1 hybrid recall@10 (eval/baseline_v1/README.md). Shown next to a result only
 # when the run uses the same cutoff: recall@20 beside 0.738 would look like a Checkpoint 3 pass.
+# reviewed20 has none: v1 was never frozen on it, so compare with a v1 run on the same key.
 FROZEN_V1_RECALL = {"original20": 0.550, "expanded100": 0.738}
 FROZEN_TOP_K = 10
 # The two gold files name two fields differently; each normalized field accepts these keys.
@@ -301,18 +308,25 @@ def _rel(path) -> str:
 
 
 def describe_run(retriever, top_k: int) -> dict:
-    """What this run queried, read from the retriever itself (not from the CLI's intent)."""
+    """
+    What this run queried, read from the retriever itself (not from the CLI's intent): the
+    settings are the ones the retriever reports it uses (review of Stage B), so a report can't
+    describe a prefix or cap other than the one that produced its results.
+    """
     layout = retriever.layout
+    settings = retriever.settings()
     run = {
         "index": layout.name,
         "pinecone_index": layout.pinecone_index,
         "db_path": _rel(retriever.db_path),
         "bm25_index": _rel(retriever.bm25_path),
         "top_k": top_k,
-        "top_k_dense": TOP_K_DENSE,
-        "top_k_bm25": TOP_K_BM25,
+        "top_k_dense": settings["top_k_dense_default"],
+        "top_k_bm25": settings["top_k_bm25_default"],
         "include_abstracts": True,
-        "query_prefix": BGE_QUERY_PREFIX,
+        "query_prefix": settings["query_prefix"],
+        "max_chunks_per_paper": settings["max_chunks_per_paper"],
+        "retriever_settings": settings,
         "env": {k: os.environ.get(k) for k in ("PAPERPILOT_INDEX", "PINECONE_INDEX_NAME")},
         "git": _git_state(),
     }
@@ -333,7 +347,10 @@ def describe_run(retriever, top_k: int) -> dict:
 
 def default_output(index: str, gold_names: list[str], now: datetime) -> Path:
     """A new name per run: the time plus a random suffix, so runs in the same second differ."""
-    gold = "both" if len(gold_names) > 1 else gold_names[0]
+    if len(gold_names) == 1:
+        gold = gold_names[0]
+    else:
+        gold = next((g for g, names in GOLD_GROUPS.items() if names == list(gold_names)), "+".join(gold_names))
     return RESULTS_DIR / f"retrieval_{index}_{gold}_{now:%Y%m%dT%H%M%SZ}_{uuid.uuid4().hex[:6]}.json"
 
 
@@ -375,9 +392,12 @@ def parse_args(argv=None):
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--index", required=True, choices=sorted(INDEX_LAYOUTS),
                    help="index version to query (required; PAPERPILOT_INDEX is ignored)")
-    p.add_argument("--gold", default="both", choices=[*GOLD_SETS, "both"],
-                   help="gold set(s) to run (default: both)")
+    p.add_argument("--gold", default="both", choices=[*GOLD_SETS, *GOLD_GROUPS],
+                   help="a gold set, or a group: both = original20 + expanded100 (default), "
+                        "checkpoint = reviewed20 + expanded100, all = the three")
     p.add_argument("--top-k", type=int, default=10, help="results per question (default 10)")
+    p.add_argument("--max-per-paper", type=int, default=MAX_CHUNKS_PER_PAPER,
+                   help=f"results allowed per paper (plan 3.2; default {MAX_CHUNKS_PER_PAPER})")
     p.add_argument("--out", type=Path, help="report path (default: a new file in eval/results/)")
     p.add_argument("--trace", choices=["none", "console", "otlp"],
                    help="turn tracing on with this exporter (default: PAPERPILOT_TRACING decides)")
@@ -386,6 +406,8 @@ def parse_args(argv=None):
     args = p.parse_args(argv)
     if args.top_k < 1:
         p.error("--top-k must be at least 1")
+    if args.max_per_paper < 1:
+        p.error("--max-per-paper must be at least 1")
     return args
 
 
@@ -395,7 +417,7 @@ def main(argv=None, retriever_factory=None) -> int:
 
     args = parse_args(argv)
     now = datetime.now(timezone.utc)
-    gold_names = list(GOLD_SETS) if args.gold == "both" else [args.gold]
+    gold_names = list(GOLD_GROUPS.get(args.gold, [args.gold]))
 
     # Everything that can be checked offline is checked before the retriever connects.
     gold = {}
@@ -418,13 +440,14 @@ def main(argv=None, retriever_factory=None) -> int:
     if retriever_factory is None:
         from src.retrieval.retriever import HybridRetriever
         retriever_factory = HybridRetriever
-    retriever = retriever_factory(layout=index_layout(args.index))
+    retriever = retriever_factory(layout=index_layout(args.index), max_chunks_per_paper=args.max_per_paper)
     run = describe_run(retriever, args.top_k)
     if run["index"] == "v1" and not run["v1_index_is_frozen_paperpilot"]:
         print(f"WARNING: v1 is pointed at Pinecone index {run['pinecone_index']!r} (PINECONE_INDEX_NAME), "
               f"not the frozen {V1_PINECONE_INDEX!r}; the report records this.", file=sys.stderr)
     print(f"Index {run['index']}: Pinecone {run['pinecone_index']} "
-          f"({run['pinecone_vector_count']} vectors), top_k={args.top_k}")
+          f"({run['pinecone_vector_count']} vectors), top_k={args.top_k}, "
+          f"max {run['max_chunks_per_paper']} per paper, query prefix {run['query_prefix']!r}")
 
     if not args.no_warmup:  # load CUDA kernels etc. outside the timed questions
         timer.begin("warm-up")
@@ -456,7 +479,9 @@ def main(argv=None, retriever_factory=None) -> int:
 
     print(f"\n{'=' * 60}\nRetrieval eval: index {run['index']} (Pinecone {run['pinecone_index']})\n{'=' * 60}")
     for name, entry in report["gold_sets"].items():
-        if args.top_k == FROZEN_TOP_K:
+        if name not in FROZEN_V1_RECALL:
+            frozen = "(no frozen v1 value for this gold set: compare with a v1 run on it)"
+        elif args.top_k == FROZEN_TOP_K:
             frozen = f"(frozen v1 {FROZEN_V1_RECALL[name]:.3f})"
         else:
             frozen = f"(no frozen v1 value at @{args.top_k}; the baseline is recall@{FROZEN_TOP_K})"

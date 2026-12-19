@@ -1,0 +1,447 @@
+[
+  {
+    "id": "Q001",
+    "type": "comparison",
+    "question": "What are the differences between BPE and the convex optimization approach to tokenization, and what metrics show improvement?",
+    "required_papers": [
+      "2605.22821",
+      "2312.11779"
+    ],
+    "required_hops": 2,
+    "gold_answer_hints": [
+      "BPE is greedy and locally optimal",
+      "ConvexTok uses linear programming",
+      "bits-per-byte improvement",
+      "vocabulary size"
+    ],
+    "difficulty": "medium"
+  },
+  {
+    "id": "Q002",
+    "type": "bridge",
+    "question": "How did rotary position embeddings introduced in RoFormer influence later work on linear attention mechanisms?",
+    "required_papers": [
+      "2104.09864",
+      "2507.16577"
+    ],
+    "required_hops": 2,
+    "gold_answer_hints": [
+      "RoFormer introduced RoPE",
+      "relative position encoding",
+      "linear attention scaling"
+    ],
+    "difficulty": "hard"
+  },
+  {
+    "id": "Q003",
+    "type": "comparison",
+    "question": "How do LoRA-based fine-tuning methods differ in their approach to handling spurious tokens and catastrophic forgetting?",
+    "required_papers": [
+      "2506.11402",
+      "2605.22743"
+    ],
+    "required_hops": 2,
+    "gold_answer_hints": [
+      "spurious token manipulation in LoRA fine-tuning",
+      "catastrophic forgetting in LoRA continual learning",
+      "parameter efficient fine-tuning"
+    ],
+    "difficulty": "hard",
+    "review": {
+      "date": "2026-12-19",
+      "original_required_papers": [
+        "2506.11402",
+        "2312.03732",
+        "2503.08045"
+      ],
+      "reason": "Removed 2503.08045 (PEFT for log anomaly detection: neither spurious tokens nor forgetting) and 2312.03732 (rsLoRA studies rank scaling). Added 2605.22743 (SeqLoRA: LoRA continual learning, bounds on catastrophic forgetting, image generation). Two papers, required_hops 2.",
+      "original_gold_answer_hints": [
+        "LoRA rank stabilization",
+        "spurious token manipulation",
+        "parameter efficient fine-tuning"
+      ]
+    }
+  },
+  {
+    "id": "Q004",
+    "type": "bridge",
+    "question": "What methods for mitigating hallucination in LLMs were proposed in 2023, and how do they relate to retrieval augmented approaches?",
+    "required_papers": [
+      "2311.09114",
+      "2005.11401"
+    ],
+    "required_hops": 2,
+    "gold_answer_hints": [
+      "hallucination mitigation",
+      "retrieval augmented generation",
+      "verification"
+    ],
+    "difficulty": "medium",
+    "review": {
+      "date": "2026-12-19",
+      "original_required_papers": [
+        "2311.09114",
+        "2503.20201"
+      ],
+      "reason": "Removed 2503.20201 (Open Deep Search, 2025: a search agent, not hallucination mitigation). Added 2005.11401 (the original RAG paper) as the retrieval-augmented approach to compare with the 2023 Ever paper."
+    }
+  },
+  {
+    "id": "Q005",
+    "type": "comparison",
+    "question": "What are the trade-offs between memory efficiency and performance in KV-cache compression methods for LLMs?",
+    "required_papers": [
+      "2503.11108",
+      "2401.09486"
+    ],
+    "required_hops": 2,
+    "gold_answer_hints": [
+      "KV cache compression",
+      "memory trade-off",
+      "attention efficiency"
+    ],
+    "difficulty": "medium"
+  },
+  {
+    "id": "Q006",
+    "type": "aggregation",
+    "question": "How have data augmentation techniques for NLP evolved from 2020 to 2024?",
+    "required_papers": [
+      "2401.15422",
+      "2010.01794",
+      "2006.05477"
+    ],
+    "required_hops": 3,
+    "gold_answer_hints": [
+      "data augmentation survey",
+      "data augmentation for text generation",
+      "paraphrase generation"
+    ],
+    "difficulty": "hard",
+    "review": {
+      "date": "2026-12-19",
+      "original_required_papers": [
+        "2401.15422",
+        "2312.03743",
+        "2006.05477"
+      ],
+      "reason": "Removed 2312.03743 (an application of EDA to cyberbullying, not a technique's evolution). Added 2010.01794 (GenAug, text data augmentation, 2020).",
+      "original_gold_answer_hints": [
+        "data augmentation survey",
+        "paraphrase generation",
+        "large model era"
+      ]
+    }
+  },
+  {
+    "id": "Q007",
+    "type": "bridge",
+    "question": "How does the constitutional classifier approach defend against adversarial attacks compared to earlier adversarial training methods?",
+    "required_papers": [
+      "2501.18837",
+      "2008.04203"
+    ],
+    "required_hops": 2,
+    "gold_answer_hints": [
+      "constitutional classifiers",
+      "adversarial training",
+      "robustness"
+    ],
+    "difficulty": "medium",
+    "review": {
+      "date": "2026-12-19",
+      "original_required_papers": [
+        "2501.18837",
+        "2403.00888"
+      ],
+      "reason": "Removed 2403.00888 (margin-discrepancy training: domain-adversarial training for multi-domain classification, a different meaning of 'adversarial'). Added 2008.04203 (FireBERT: hardening BERT against adversarial attacks)."
+    }
+  },
+  {
+    "id": "Q008",
+    "type": "comparison",
+    "question": "What approaches do papers from 2023-2024 take to improve LLM reasoning, and how do chain-of-thought methods compare to reinforcement learning approaches?",
+    "required_papers": [
+      "2311.17076",
+      "2402.05808"
+    ],
+    "required_hops": 2,
+    "gold_answer_hints": [
+      "chain-of-thought prompting (Compositional CoT, 2023)",
+      "reinforcement learning training (R3, 2024)",
+      "compare the methods: the two papers' experiments use different tasks"
+    ],
+    "difficulty": "medium",
+    "review": {
+      "date": "2026-12-19",
+      "original_required_papers": [
+        "2501.11284",
+        "2502.06781"
+      ],
+      "reason": "The question asks for 2023-2024 papers; both original papers are from 2025. Replaced with 2311.17076 (Compositional CoT prompting, 2023) and 2402.05808 (R3, reverse curriculum RL, 2024): a comparison of prompting and RL training, focused on the methods.",
+      "original_gold_answer_hints": [
+        "chain of thought",
+        "reinforcement learning",
+        "reasoning improvement"
+      ]
+    }
+  },
+  {
+    "id": "Q009",
+    "type": "bridge",
+    "question": "How do self-supervised pre-training methods for audio differ from those used for text, and what shared principles emerge?",
+    "required_papers": [
+      "2104.01027",
+      "2401.03497"
+    ],
+    "required_hops": 2,
+    "gold_answer_hints": [
+      "wav2vec",
+      "self-supervised",
+      "domain shift"
+    ],
+    "difficulty": "medium"
+  },
+  {
+    "id": "Q010",
+    "type": "comparison",
+    "question": "How do mixture of experts approaches compare to standard transformer architectures in terms of efficiency and specialization?",
+    "required_papers": [
+      "2207.09094",
+      "2402.01739"
+    ],
+    "required_hops": 2,
+    "gold_answer_hints": [
+      "mixture of experts",
+      "inference efficiency",
+      "specialization"
+    ],
+    "difficulty": "medium",
+    "review": {
+      "date": "2026-12-19",
+      "original_required_papers": [
+        "2207.09094",
+        "2404.05741"
+      ],
+      "reason": "Removed 2404.05741 (a thesis on skipping attention sublayers: not mixture of experts). Added 2402.01739 (OpenMoE)."
+    }
+  },
+  {
+    "id": "Q011",
+    "type": "bridge",
+    "question": "What role does knowledge distillation play in making large language models more efficient, and how have distillation techniques evolved?",
+    "required_papers": [
+      "2312.04193",
+      "2504.11426",
+      "2401.17574"
+    ],
+    "required_hops": 3,
+    "gold_answer_hints": [
+      "knowledge distillation",
+      "model compression",
+      "efficiency"
+    ],
+    "difficulty": "hard"
+  },
+  {
+    "id": "Q012",
+    "type": "comparison",
+    "question": "How do different approaches to continual learning in NLP address catastrophic forgetting?",
+    "required_papers": [
+      "2402.18449",
+      "2303.01421"
+    ],
+    "required_hops": 2,
+    "gold_answer_hints": [
+      "continual learning",
+      "catastrophic forgetting",
+      "sequential adaptation"
+    ],
+    "difficulty": "medium",
+    "review": {
+      "date": "2026-12-19",
+      "original_required_papers": [
+        "2605.22743",
+        "2312.11441"
+      ],
+      "reason": "Removed 2605.22743 (SeqLoRA: text-to-image generation, not NLP) and 2312.11441 (Social Learning: knowledge sharing between LLMs, not continual learning). Added 2402.18449 (HOP: continual learning in NLP across tasks and domains) and 2303.01421 (semiparametric LMs as continual learners)."
+    }
+  },
+  {
+    "id": "Q013",
+    "type": "bridge",
+    "question": "How has the evaluation of LLM creativity and open-ended generation quality been approached, and what benchmarks exist?",
+    "required_papers": [
+      "2312.03746",
+      "2504.02858"
+    ],
+    "required_hops": 2,
+    "gold_answer_hints": [
+      "LLM creativity evaluation",
+      "scoring creative output (humor generation)",
+      "open-ended generation"
+    ],
+    "difficulty": "medium",
+    "review": {
+      "date": "2026-12-19",
+      "original_required_papers": [
+        "2312.03746",
+        "2008.03964"
+      ],
+      "reason": "Removed 2008.03964 (DQI: quantifying benchmark bias, not creativity). Added 2504.02858 (humor generation evaluated across 13 LLMs: directly scores creative output).",
+      "original_gold_answer_hints": [
+        "LLM creativity evaluation",
+        "benchmark evaluation",
+        "open-ended generation"
+      ]
+    }
+  },
+  {
+    "id": "Q014",
+    "type": "aggregation",
+    "question": "What are the main approaches to multilingual NLP and how do cross-lingual transfer methods compare across different language families?",
+    "required_papers": [
+      "2010.12777",
+      "2403.04792",
+      "2509.06888"
+    ],
+    "required_hops": 3,
+    "gold_answer_hints": [
+      "language-clustered multilingual vocabularies",
+      "direct inference vs pre-translation across 108 languages",
+      "zero-shot transfer from English to Tigrinya and Faroese"
+    ],
+    "difficulty": "hard",
+    "review": {
+      "date": "2026-12-19",
+      "original_required_papers": [
+        "2501.13943",
+        "2403.04792",
+        "2310.11589"
+      ],
+      "reason": "Removed 2501.13943 (cognitive diagnosis, not multilingual) and 2310.11589 (preference elicitation). Added 2010.12777 (language-clustered vocabularies) and 2509.06888 (mmBERT: zero-shot transfer from English to Tigrinya and Faroese, in the paper's body). Kept 2403.04792 (PaLM2, 108 languages).",
+      "original_gold_answer_hints": [
+        "cross-lingual transfer",
+        "multilingual",
+        "zero-shot"
+      ]
+    }
+  },
+  {
+    "id": "Q015",
+    "type": "bridge",
+    "question": "How do retrieval-based methods for LLM memory compare to parametric memory approaches in terms of updatability and accuracy?",
+    "required_papers": [
+      "2504.12523",
+      "2005.11401"
+    ],
+    "required_hops": 2,
+    "gold_answer_hints": [
+      "retrieval augmented",
+      "parametric memory",
+      "knowledge updating"
+    ],
+    "difficulty": "medium",
+    "review": {
+      "date": "2026-12-19",
+      "original_required_papers": [
+        "2504.12523",
+        "2504.12951"
+      ],
+      "reason": "Removed 2504.12951 (retries for reasoning, not memory). Added 2005.11401 (RAG: non-parametric retrieval memory vs parametric knowledge)."
+    }
+  },
+  {
+    "id": "Q016",
+    "type": "comparison",
+    "question": "How do sparse and dense attention mechanisms differ in their approach to handling long sequences, and what are the computational trade-offs?",
+    "required_papers": [
+      "2507.16577",
+      "2401.09486"
+    ],
+    "required_hops": 2,
+    "gold_answer_hints": [
+      "sparse attention",
+      "linear attention",
+      "long context"
+    ],
+    "difficulty": "medium"
+  },
+  {
+    "id": "Q017",
+    "type": "bridge",
+    "question": "How did early work on transformer interpretability in 2021-2022 influence later mechanistic interpretability research?",
+    "required_papers": [
+      "2110.08412",
+      "2401.12181"
+    ],
+    "required_hops": 2,
+    "gold_answer_hints": [
+      "transformer interpretability",
+      "attention analysis",
+      "universal neurons"
+    ],
+    "difficulty": "hard"
+  },
+  {
+    "id": "Q018",
+    "type": "comparison",
+    "question": "What safety evaluation frameworks exist for agentic AI systems, and how do they differ from single-turn model safety benchmarks?",
+    "required_papers": [
+      "2605.22643",
+      "2507.07735"
+    ],
+    "required_hops": 2,
+    "gold_answer_hints": [
+      "agentic safety",
+      "multi-turn benchmark",
+      "adaptive jailbreak evaluation (GuardVal) vs static single-turn benchmarks"
+    ],
+    "difficulty": "medium",
+    "review": {
+      "date": "2026-12-19",
+      "original_required_papers": [
+        "2605.22643",
+        "2501.18837"
+      ],
+      "reason": "Removed 2501.18837 (Constitutional Classifiers: a safeguard, not an evaluation framework). Added 2507.07735 (GuardVal: adaptive model-response evaluation that generates and refines jailbreak prompts, contrasted with static benchmarks).",
+      "original_gold_answer_hints": [
+        "agentic safety",
+        "multi-turn benchmark",
+        "constitutional AI"
+      ]
+    }
+  },
+  {
+    "id": "Q019",
+    "type": "aggregation",
+    "question": "How have code generation capabilities of LLMs evolved, and what role do agent-based approaches play in modern code generation systems?",
+    "required_papers": [
+      "2508.00083",
+      "2401.14196"
+    ],
+    "required_hops": 2,
+    "gold_answer_hints": [
+      "code generation",
+      "LLM agents",
+      "DeepSeek"
+    ],
+    "difficulty": "medium"
+  },
+  {
+    "id": "Q020",
+    "type": "bridge",
+    "question": "How do post-training alignment methods balance safety and capability, and what evidence exists for fundamental trade-offs?",
+    "required_papers": [
+      "2503.20807",
+      "2510.01167"
+    ],
+    "required_hops": 2,
+    "gold_answer_hints": [
+      "safety capability trade-off",
+      "post-training alignment",
+      "fine-tuning"
+    ],
+    "difficulty": "medium"
+  }
+]

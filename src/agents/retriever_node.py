@@ -28,6 +28,26 @@ def get_retriever() -> HybridRetriever:
     return _retriever_instance
 
 
+ABSTRACT_SUPPLEMENT = "abstract_supplement"
+
+
+def merge_retrievals(previous: list, new: list) -> list:
+    """
+    Union of two retrievals for one sub-question, keyed by chunk_id, sorted by RRF score so the
+    critic sees the best evidence first. On an ID collision the newer chunk wins, except that a
+    metadata abstract supplement never replaces a ranked hit: a ranked abstract and its
+    supplement share the ID "<paper>::abstract" (review of Stage B, D4).
+    """
+    merged = {}
+    for chunk in [*previous, *new]:
+        kept = merged.get(chunk.chunk_id)
+        if (kept is not None and chunk.retrieval_method == ABSTRACT_SUPPLEMENT
+                and kept.retrieval_method != ABSTRACT_SUPPLEMENT):
+            continue
+        merged[chunk.chunk_id] = chunk
+    return sorted(merged.values(), key=lambda c: c.rrf_score, reverse=True)
+
+
 def run_retriever_node(state: AgentState) -> AgentState:
     """
     Retrieve chunks for each sub-question.
@@ -98,17 +118,9 @@ def run_retriever_node(state: AgentState) -> AgentState:
                 print(f"    WARNING: empty retrieval, keeping previous {len(previous_chunks)} chunks")
                 chunks = previous_chunks
             elif is_reformulated and previous_chunks:
-                # Union original + reformulated results by chunk_id
-                previous_map = {c.chunk_id: c for c in previous_chunks}
-                new_map = {c.chunk_id: c for c in chunks}
-                merged = {**previous_map, **new_map}
-                # Re-sort by RRF score so critic sees best evidence first
-                chunks = sorted(
-                    merged.values(),
-                    key=lambda c: c.rrf_score,
-                    reverse=True
-                )
-                print(f"    → merged {len(previous_map)} previous + {len(new_map)} new = {len(chunks)} unique chunks (re-ranked)")
+                n_previous, n_new = len(previous_chunks), len(chunks)
+                chunks = merge_retrievals(previous_chunks, chunks)
+                print(f"    → merged {n_previous} previous + {n_new} new = {len(chunks)} unique chunks (re-ranked)")
 
             # Store under original sub-question key for critic consistency
             retrieved_chunks[sq] = chunks

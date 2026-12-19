@@ -47,6 +47,9 @@ MANIFEST_FILE = DATA_DIR / "manifest.json"
 EVAL_DIR = BASE_DIR / "eval"
 GOLD_QUESTIONS_FILE = EVAL_DIR / "gold_questions.json"
 GOLD_QUESTIONS_EXPANDED_FILE = EVAL_DIR / "gold_questions_expanded.json"
+# The 20 questions with a reviewed answer key (Phase 3 Stage B, 2026-12-19). The questions are
+# unchanged; gold_questions.json stays as it is, because the frozen v1 0.550 belongs to it.
+GOLD_QUESTIONS_REVIEWED20_FILE = EVAL_DIR / "gold_questions_reviewed20.json"
 
 # --- Ingestion ---------------------------------------------------------------
 ARXIV_CATEGORIES = ["cs.LG", "cs.CL"]
@@ -86,9 +89,11 @@ EMBED_MODEL_REVISION = "d4aa6901d3a41ba39fb536a557fa166f842b0e09"
 EMBED_MAX_SEQ_LENGTH = 512  # tokens; BGE truncates anything longer
 EMBED_DIM = 1024
 EMBED_BATCH_SIZE = 64
-# v1 value, kept unchanged in Phase 0. Plan item 3.1 switches it to the official
-# BGE instruction: "Represent this sentence for searching relevant passages: "
-BGE_QUERY_PREFIX = "BGE query: "
+# The text put before a query when it is embedded (plan 3.1). It belongs to an index version
+# (IndexLayout.query_prefix), not to the whole program: v2 uses BGE's documented instruction,
+# v1 keeps the prefix its frozen baseline was measured with, so that baseline stays reproducible.
+BGE_QUERY_INSTRUCTION = "Represent this sentence for searching relevant passages: "
+V1_QUERY_PREFIX = "BGE query: "
 
 
 def get_device() -> str:
@@ -130,6 +135,7 @@ class IndexLayout:
     db_path: Path
     bm25_dir: Path
     embeddings_dir: Path
+    query_prefix: str = BGE_QUERY_INSTRUCTION  # plan 3.1; v1 passes V1_QUERY_PREFIX
 
     @property
     def bm25_index(self) -> Path:
@@ -156,9 +162,10 @@ class IndexLayout:
 
 
 INDEX_V2_DIR = DATA_DIR / "index_v2"  # git-ignored, like the rest of data/
-V1_INDEX = IndexLayout("v1", PINECONE_INDEX, None, DB_PATH, INDEX_DIR, EMBEDDINGS_DIR)
+V1_INDEX = IndexLayout("v1", PINECONE_INDEX, None, DB_PATH, INDEX_DIR, EMBEDDINGS_DIR,
+                       query_prefix=V1_QUERY_PREFIX)
 V2_INDEX = IndexLayout("v2", "paperpilot-v2", INDEX_V2_DIR, INDEX_V2_DIR / "database" / "paperpilot_v2.db",
-                       INDEX_V2_DIR / "bm25", INDEX_V2_DIR / "embeddings")
+                       INDEX_V2_DIR / "bm25", INDEX_V2_DIR / "embeddings", query_prefix=BGE_QUERY_INSTRUCTION)
 INDEX_LAYOUTS = {layout.name: layout for layout in (V1_INDEX, V2_INDEX)}
 # The version the retriever reads unless told otherwise. It stays v1 until Phase 3 shows
 # that v2 retrieves better; PAPERPILOT_INDEX=v2 (or an explicit layout) selects v2.
@@ -178,6 +185,9 @@ TOP_K_DENSE = 15
 TOP_K_BM25 = 10
 TOP_K_FINAL = 12
 RRF_K = 60
+# At most this many results per paper (plan 3.2). The old comment said 2 while the code
+# allowed 1; the Stage B replay found 2 lower in every setting tried, so 1 stays.
+MAX_CHUNKS_PER_PAPER = 1
 
 # Agent retriever node: first pass, then wider search on reformulation retries
 AGENT_INCLUDE_ABSTRACTS = True

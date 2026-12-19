@@ -1,4 +1,5 @@
 import json
+import logging
 import pickle
 import sqlite3
 import time
@@ -10,13 +11,15 @@ from sentence_transformers import SentenceTransformer
 from pinecone import Pinecone
 from src.config import (
     PINECONE_API_KEY, IndexLayout, index_layout,
-    EMBED_MODEL, BGE_QUERY_PREFIX, get_device,
-    TOP_K_DENSE, TOP_K_BM25, TOP_K_FINAL, RRF_K,
+    EMBED_MODEL, get_device,
+    TOP_K_DENSE, TOP_K_BM25, TOP_K_FINAL, RRF_K, MAX_CHUNKS_PER_PAPER,
 )
+from src.ingestion.ids import make_abstract_id
 from src.retrieval.retriever_utils import tokenize
 from src.tracing import capture_content, get_tracer
 
 DEVICE = get_device()
+logger = logging.getLogger(__name__)
 
 # Plan 3.0: one span per retrieve() call, with a child span for each step. The names are
 # what the retrieval eval times; every call emits all five steps.
@@ -86,12 +89,20 @@ class HybridRetriever:
     search with Reciprocal Rank Fusion.
     """
 
-    def __init__(self, layout: Optional[IndexLayout] = None):
+    def __init__(self, layout: Optional[IndexLayout] = None,
+                 max_chunks_per_paper: int = MAX_CHUNKS_PER_PAPER):
         """
         `layout` picks the index version (plan 2.0). Without one, PAPERPILOT_INDEX decides,
-        else config.DEFAULT_INDEX (v1 until Phase 3 shows v2 retrieves better).
+        else config.DEFAULT_INDEX (v1 until Phase 3 shows v2 retrieves better). The query
+        prefix comes from the layout (plan 3.1); `max_chunks_per_paper` caps the results per
+        paper (plan 3.2).
         """
+        if isinstance(max_chunks_per_paper, bool) or not isinstance(max_chunks_per_paper, int) \
+                or max_chunks_per_paper < 1:
+            raise ValueError(f"max_chunks_per_paper must be a whole number of at least 1, got {max_chunks_per_paper!r}")
         self.layout = layout or index_layout()
+        self.query_prefix = self.layout.query_prefix
+        self.max_chunks_per_paper = max_chunks_per_paper
         print(f"Initializing HybridRetriever (index {self.layout.name})...")
 
         self.model = SentenceTransformer(EMBED_MODEL, device=DEVICE)
@@ -109,8 +120,32 @@ class HybridRetriever:
             self.bm25_chunk_ids = json.load(f)
         print(f"  BM25 loaded: {len(self.bm25_chunk_ids)} documents")
 
+        # v2's database stores every child chunk and the exact abstract text that was embedded
+        # (plan 2.3). v1's has neither table, so v1 keeps its old fallbacks (and its baseline).
+        conn = sqlite3.connect(self.db_path)
+        try:
+            tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        finally:
+            conn.close()
+        self.has_child_chunks = "child_chunks" in tables
+        self.has_abstract_chunks = "abstract_chunks" in tables
+
         print(f"  SQLite: {self.db_path.name}")
         print("HybridRetriever ready\n")
+
+    def settings(self) -> dict:
+        """The settings this retriever actually uses, for reports (review of Stage B)."""
+        return {
+            "query_prefix": self.query_prefix,
+            "max_chunks_per_paper": self.max_chunks_per_paper,
+            "top_k_dense_default": TOP_K_DENSE,
+            "top_k_bm25_default": TOP_K_BM25,
+            "rrf_k": RRF_K,
+            "rrf_weights": {"dense": 2.0, "bm25": 1.0},
+            "bm25_only_lookup": "child_chunks" if self.has_child_chunks else "parent derived from the chunk ID",
+            "abstract_hit_text": ("abstract_chunks (the embedded text)" if self.has_abstract_chunks
+                                  else "papers.abstract (metadata)"),
+        }
 
     def _local_files(self):
         """
@@ -134,8 +169,8 @@ class HybridRetriever:
         return conn
 
     def _embed_query(self, query: str) -> np.ndarray:
-        """Embed a query with BGE query prefix."""
-        bge_query = f"{BGE_QUERY_PREFIX}{query}"
+        """Embed a query with this index's query prefix (plan 3.1)."""
+        bge_query = f"{self.query_prefix}{query}"
         return self.model.encode(
             bge_query,
             normalize_embeddings=True,
@@ -225,10 +260,25 @@ class HybridRetriever:
         """
         Fallback: fetch chunk metadata from SQLite
         when dense search didn't return it (BM25-only result).
+
+        v2 (plan 3.3): the child_chunks table holds every BM25 document, so the child is read
+        from there; a child missing from it is unresolved (None). v1's database has no child
+        table, so v1 keeps its original lookup below.
         """
         cursor = conn.cursor()
 
-        # Try parent_chunks table first
+        if self.has_child_chunks:
+            cursor.execute(
+                """SELECT chunk_id, arxiv_id, title, section,
+                          section_heading, year, text, char_count,
+                          extraction_method, parent_chunk_id
+                   FROM child_chunks WHERE chunk_id = ?""",
+                (chunk_id,)
+            )
+            row = cursor.fetchone()
+            return dict(row) if row else None
+
+        # v1: try parent_chunks table first
         cursor.execute(
             """SELECT chunk_id, arxiv_id, title, section,
                       section_heading, year, text, char_count,
@@ -319,6 +369,25 @@ class HybridRetriever:
             "abstract": ""
         }
 
+    def _fetch_child_text(self, conn: sqlite3.Connection, chunk_id: str) -> Optional[str]:
+        """A child chunk's own text (v2's child_chunks), or None."""
+        if not self.has_child_chunks:
+            return None
+        row = conn.execute("SELECT text FROM child_chunks WHERE chunk_id = ?", (chunk_id,)).fetchone()
+        return row["text"] if row else None
+
+    def _abstract_hit_text(self, conn: sqlite3.Connection, arxiv_id: str, paper_meta: dict) -> Optional[str]:
+        """
+        The text for a ranked abstract hit (plan D4). v2 returns the exact text the encoder saw
+        (abstract_chunks), which differs from the metadata abstract for 571 of 803 papers, or None
+        when that row is missing: the metadata abstract is never substituted under a ranked v2 hit
+        (review of Stage B). v1 has no such table and returns the metadata abstract, as before.
+        """
+        if self.has_abstract_chunks:
+            row = conn.execute("SELECT text FROM abstract_chunks WHERE arxiv_id = ?", (arxiv_id,)).fetchone()
+            return row["text"] if row else None
+        return paper_meta.get("abstract", "") or ""
+
     def _fetch_abstract_for_paper(
         self,
         conn: sqlite3.Connection,
@@ -379,7 +448,13 @@ class HybridRetriever:
         Traced (plan 3.0): a "retriever.retrieve" span with one child span per step
         (STEP_SPANS). Spans cost nothing while tracing is off; the query text is attached
         only when content capture is on.
+
+        use_parent=False returns each body hit's own text, which only v2's database stores;
+        on v1 it is refused rather than answered with other text (review of Stage B).
         """
+        if not use_parent and not self.has_child_chunks:
+            raise ValueError(f"use_parent=False needs the child texts, and index {self.layout.name}'s "
+                             "database has no child_chunks table")
         tracer = get_tracer(__name__)
         with _timed_span(tracer, RETRIEVE_SPAN) as root_span:
             if root_span.is_recording():
@@ -461,7 +536,8 @@ class HybridRetriever:
         counts = {
             "candidates_seen": 0, "bm25_only": 0, "bm25_only_unresolved": 0,
             "skipped_paper_cap": 0, "skipped_same_parent": 0,
-            "parent_lookups": 0, "paper_lookups": 0, "abstracts_added": 0,
+            "parent_lookups": 0, "paper_lookups": 0, "abstract_hits": 0, "missing_text": 0,
+            "abstracts_added": 0, "abstracts_already_ranked": 0, "missing_embedded_abstract": 0,
         }
         retrieved = []
         seen_parents = set()
@@ -498,10 +574,9 @@ class HybridRetriever:
                 year = int(db_chunk.get("year", 0) or 0)
                 extraction_method = db_chunk.get("extraction_method", "")
 
-            # Deduplicate by paper. The comment used to say "max 2 chunks per paper", but the
-            # code allows 1; plan 3.2 makes it a setting and measures both.
+            # At most max_chunks_per_paper results per paper (plan 3.2; config default 1)
             arxiv_count = seen_paper_counts.get(arxiv_id, 0)
-            if arxiv_count >= 1:
+            if arxiv_count >= self.max_chunks_per_paper:
                 counts["skipped_paper_cap"] += 1
                 continue
 
@@ -514,8 +589,23 @@ class HybridRetriever:
 
             seen_paper_counts[arxiv_id] = arxiv_count + 1
 
-            # Fetch parent chunk for full context
-            if use_parent and parent_chunk_id:
+            # Paper metadata, fetched once per chunk (plan 3.4; it used to be fetched twice)
+            counts["paper_lookups"] += 1
+            paper_meta = self._fetch_paper_metadata(conn, arxiv_id)
+
+            if chunk_id == make_abstract_id(arxiv_id):
+                # A ranked abstract hit, recognised by its ID (plan D4), not by a missing parent
+                counts["abstract_hits"] += 1
+                text = self._abstract_hit_text(conn, arxiv_id, paper_meta)
+                if text is None:
+                    # v2 database without this paper's embedded abstract: report it, return no text
+                    counts["missing_text"] += 1
+                    counts["missing_embedded_abstract"] += 1
+                    logger.warning("No abstract_chunks row for ranked hit %s; returned with empty text", chunk_id)
+                    text = ""
+                char_count = len(text)
+            elif use_parent and parent_chunk_id:
+                # Fetch parent chunk for full context
                 counts["parent_lookups"] += 1
                 parent = self._fetch_parent_chunk(conn, parent_chunk_id)
                 text = parent["text"] if parent else ""
@@ -526,15 +616,13 @@ class HybridRetriever:
                         "section_heading", section_heading
                     )
             else:
-                # No parent — likely an abstract chunk
-                # Fall back to abstract text from papers table
-                counts["paper_lookups"] += 1
-                paper = self._fetch_paper_metadata(conn, arxiv_id)
-                text = paper.get("abstract", "") or ""
+                # A body chunk without parent expansion: its own text, never the paper's
+                # abstract (review of Stage B; the old code returned the abstract here)
+                own = self._fetch_child_text(conn, chunk_id)
+                if own is None:
+                    counts["missing_text"] += 1
+                text = own or ""
                 char_count = len(text)
-
-            counts["paper_lookups"] += 1
-            paper_meta = self._fetch_paper_metadata(conn, arxiv_id)
 
             retrieved.append(RetrievedChunk(
                 chunk_id=chunk_id,
@@ -558,10 +646,17 @@ class HybridRetriever:
                 rrf_score=rrf_score,
                 s2_tldr=paper_meta.get("s2_tldr", "") or ""
             ))
-        # Optionally supplement with abstract chunks
+        # Optionally supplement with abstract chunks: one per retrieved paper, in rank order,
+        # except for a paper whose abstract is already a ranked hit. Both share the ID
+        # "<paper>::abstract", so the supplement would duplicate the ID and could replace
+        # the ranked hit wherever chunks are keyed by ID (review of Stage B).
         if include_abstracts:
-            seen_arxiv = {r.arxiv_id for r in retrieved}
+            ranked_ids = {r.chunk_id for r in retrieved}
+            seen_arxiv = list(dict.fromkeys(r.arxiv_id for r in retrieved))
             for arxiv_id in seen_arxiv:
+                if make_abstract_id(arxiv_id) in ranked_ids:
+                    counts["abstracts_already_ranked"] += 1
+                    continue
                 abstract = self._fetch_abstract_for_paper(conn, arxiv_id)
                 if abstract:
                     retrieved.append(abstract)

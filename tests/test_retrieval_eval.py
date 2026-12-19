@@ -239,7 +239,9 @@ def test_retrieve_emits_a_span_per_step_under_one_parent(world):
     assert spans["retriever.rrf_fusion"].attributes["retrieval.candidates"] == 4
     lookup = spans["retriever.sqlite_lookup"].attributes
     assert lookup["retrieval.bm25_only"] == 1 and lookup["retrieval.skipped_paper_cap"] == 1
-    assert lookup["retrieval.results"] == len(results) and lookup["retrieval.abstracts_added"] == 3
+    # B's abstract is a ranked hit, so it gets no duplicate supplement (Stage B review, D4)
+    assert lookup["retrieval.results"] == len(results) and lookup["retrieval.abstracts_added"] == 2
+    assert lookup["retrieval.abstracts_already_ranked"] == 1 and lookup["retrieval.abstract_hits"] == 1
 
 
 def test_query_text_only_with_content_capture(world, monkeypatch):

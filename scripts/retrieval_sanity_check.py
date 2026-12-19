@@ -6,8 +6,12 @@ from sentence_transformers import SentenceTransformer
 from pinecone import Pinecone
 from src.config import (
     INDEX_DIR, DB_PATH, PINECONE_API_KEY, PINECONE_INDEX,
-    EMBED_MODEL, BGE_QUERY_PREFIX, get_device,
+    EMBED_MODEL, V1_INDEX, get_device,
 )
+from src.retrieval.retriever_utils import tokenize
+
+# This script checks the v1 files (INDEX_DIR, DB_PATH), so it uses v1's query prefix (plan 3.1)
+QUERY_PREFIX = V1_INDEX.query_prefix
 
 print("=" * 60)
 print("Retrieval Stack Sanity Check")
@@ -49,7 +53,7 @@ print(f"  Loaded on {device}")
 # --- 5. Run test query through full stack ---
 print("\n[5] Full Stack Query Test")
 query = "how does the attention mechanism work in transformers"
-bge_query = f"{BGE_QUERY_PREFIX}{query}"
+bge_query = f"{QUERY_PREFIX}{query}"
 
 # Embed query
 query_emb = model.encode(bge_query, normalize_embeddings=True)
@@ -68,7 +72,7 @@ for match in dense_results.matches:
     print(f"             {match.metadata.get('section', '')[:45]}")
 
 # BM25 retrieval
-bm25_tokens = query.lower().split()
+bm25_tokens = tokenize(query)  # the retriever's tokenizer (plan 3.4), not str.split()
 bm25_scores = bm25.get_scores(bm25_tokens)
 top5_idx = np.argsort(bm25_scores)[::-1][:5]
 
