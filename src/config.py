@@ -146,6 +146,11 @@ class IndexLayout:
         return self.bm25_dir / "bm25_chunk_ids.json"
 
     @property
+    def bm25_parent_dir(self) -> Path | None:
+        """BM25 over the parent chunks (plan 3.9): its own stage, beside the child BM25."""
+        return self.root / "bm25_parent" if self.root else None
+
+    @property
     def build_manifest(self) -> Path | None:
         """What the build read and wrote, stage by stage (src/retrieval/index_build.py)."""
         return self.root / "build.json" if self.root else None
@@ -188,6 +193,7 @@ RRF_K = 60
 # At most this many results per paper (plan 3.2). The old comment said 2 while the code
 # allowed 1; the Stage B replay found 2 lower in every setting tried, so 1 stays.
 MAX_CHUNKS_PER_PAPER = 1
+BM25_LEVELS = ("child", "parent")   # plan 3.9: which chunks the keyword search covers
 
 # Agent retriever node: first pass, then wider search on reformulation retries
 AGENT_INCLUDE_ABSTRACTS = True

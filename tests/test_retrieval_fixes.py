@@ -252,10 +252,12 @@ def test_a_ranked_v2_abstract_hit_returns_the_embedded_text(v2):
 
 
 def _spy_counts(r, monkeypatch):
-    """Record the step counts _assemble reports to the sqlite_lookup span."""
+    """Record the step counts the walk (_assemble, or _assemble_keys at parent level) reports to the
+    sqlite_lookup span."""
     seen = []
-    real = r._assemble
-    monkeypatch.setattr(r, "_assemble", lambda *a, **k: (lambda out: seen.append(out[1]) or out)(real(*a, **k)))
+    for name in ("_assemble", "_assemble_keys"):
+        real = getattr(r, name)
+        monkeypatch.setattr(r, name, lambda *a, _real=real, **k: (lambda out: seen.append(out[1]) or out)(_real(*a, **k)))
     return seen
 
 
@@ -400,6 +402,167 @@ def test_the_report_records_the_prefix_and_cap_the_retriever_used(tmp_path, monk
 def test_the_eval_refuses_a_bad_cap():
     with pytest.raises(SystemExit):
         retrieval_eval.parse_args(["--index", "v2", "--max-per-paper", "0"])
+
+
+# --- 3.9: parent BM25 with parent-level fusion ------------------------------------------------
+
+def _parent_files(layout):
+    """A parent BM25 over PARENTS, as the bm25_parent stage writes it."""
+    folder = layout.db_path.parent / "bm25_parent"
+    folder.mkdir()
+    ids = list(PARENTS)
+    (folder / "bm25_index.pkl").write_bytes(pickle.dumps(BM25Okapi([tokenize(PARENTS[i][1]) for i in ids])))
+    (folder / "bm25_chunk_ids.json").write_text(json.dumps(ids), encoding="utf-8")
+    return folder / "bm25_index.pkl", folder / "bm25_chunk_ids.json"
+
+
+@pytest.fixture
+def v2p(v2, monkeypatch):
+    """The v2 world with a parent BM25; the retriever opens it when bm25_level="parent"."""
+    files = _parent_files(v2)
+    real = retriever_mod.HybridRetriever._local_files
+    monkeypatch.setattr(retriever_mod.HybridRetriever, "_local_files",
+                        lambda self: (*files, self.layout.db_path) if self.bm25_level == "parent" else real(self))
+    return v2
+
+
+def replay_parent_level(dense, bm25, kd=15, kb=10):
+    """The Stage B replay's rule (scratchpad diag_more.py, fuse_parent_level, chunk budget), copied
+    as it was measured (0.533 / 0.760): the live retriever must give the same papers."""
+    def key(c): return c.split("::child")[0] if "::child" in c else c
+    def distinct(seq):
+        return list(dict.fromkeys(key(c) for c in seq))
+    d, b = distinct(dense[:kd]), distinct(bm25[:kb])
+    rrf = {}
+    for i, k in enumerate(d): rrf[k] = rrf.get(k, 0) + 2.0 / (60 + i + 1)
+    for i, k in enumerate(b): rrf[k] = rrf.get(k, 0) + 1.0 / (60 + i + 1)
+    out = []
+    for k, _ in sorted(rrf.items(), key=lambda x: x[1], reverse=True):
+        if len(out) >= 10: break
+        if k.split("::")[0] not in out: out.append(k.split("::")[0])
+    return out
+
+
+def bm25_parent_ranking(query):
+    model = BM25Okapi([tokenize(PARENTS[i][1]) for i in PARENTS])
+    scores = model.get_scores(tokenize(query))
+    order = np.argsort(scores)[::-1]
+    return [list(PARENTS)[i] for i in order if scores[i] > 0]
+
+
+PARENT_CASES = [
+    (["A::parent::0000::child::0001", "D::parent::0000::child::0000", "A::parent::0000::child::0000"], "lora parent"),
+    (["B::abstract", "C::parent::0000::child::0000", "A::parent::0001::child::0000"], "bpe folding"),
+    (["D::parent::0000::child::0000", "A::parent::0001::child::0000", "A::parent::0000::child::0000",
+      "B::abstract"], "adapters"),
+    ([], "lora bpe"),
+    (["C::parent::0000::child::0000"], "zzz unrelated"),
+]
+
+
+@pytest.mark.parametrize("dense, query", PARENT_CASES)
+def test_parent_level_fusion_gives_the_papers_the_stage_b_replay_measured(v2p, dense, query):
+    FakeIndex.dense = dense
+    r = retriever_mod.HybridRetriever(v2p, bm25_level="parent")
+    expected = replay_parent_level(dense, bm25_parent_ranking(query))
+    assert papers_of(r.retrieve(query, top_k=10)) == expected
+
+
+def test_a_parent_ranks_where_its_best_child_ranked_and_returns_its_own_text(v2p):
+    FakeIndex.dense = ["A::parent::0000::child::0001", "D::parent::0000::child::0000", "A::parent::0000::child::0000"]
+    r = retriever_mod.HybridRetriever(v2p, bm25_level="parent")
+    got = r.retrieve("zzz unrelated", top_k=10)                # no BM25 match: dense keys only
+    assert [c.chunk_id for c in got] == ["A::parent::0000", "D::parent::0000"]
+    a = got[0]
+    assert a.rrf_score == pytest.approx(2.0 / 61) and a.dense_score == pytest.approx(1.0)   # the first child's
+    assert a.text == PARENTS["A::parent::0000"][1] and a.parent_chunk_id == "A::parent::0000"
+    assert a.section_heading == "Parent heading" and a.char_count == len(a.text)
+
+
+def test_bm25_parents_are_fused_with_the_dense_keys_they_share(v2p):
+    FakeIndex.dense = ["D::parent::0000::child::0000", "A::parent::0000::child::0000"]
+    r = retriever_mod.HybridRetriever(v2p, bm25_level="parent")
+    got = {c.chunk_id: c for c in r.retrieve("lora", top_k=10)}
+    a = got["A::parent::0000"]                                  # dense rank 2 + BM25 rank 1
+    assert a.rrf_score == pytest.approx(2.0 / 62 + 1.0 / 61) and a.bm25_score > 0
+    assert list(got)[0] == "A::parent::0000"
+
+
+def test_a_ranked_abstract_key_returns_the_embedded_abstract(v2p):
+    FakeIndex.dense = ["B::abstract", "C::parent::0000::child::0000"]
+    r = retriever_mod.HybridRetriever(v2p, bm25_level="parent")
+    got = {c.chunk_id: c for c in r.retrieve("zzz unrelated", top_k=10, include_abstracts=True)}
+    assert got["B::abstract"].text == EMBEDDED_ABSTRACT.format("B") and got["B::abstract"].retrieval_method == "hybrid"
+    assert len([c for c in got.values() if c.arxiv_id == "B"]) == 1          # no duplicate supplement
+    assert got["C::abstract"].retrieval_method == "abstract_supplement"
+
+
+def test_the_chunk_budgets_cut_each_list_before_it_is_collapsed(v2p):
+    FakeIndex.dense = ["A::parent::0000::child::0000", "C::parent::0000::child::0000", "D::parent::0000::child::0000"]
+    r = retriever_mod.HybridRetriever(v2p, bm25_level="parent")
+    assert papers_of(r.retrieve("zzz unrelated", top_k=10, top_k_dense=2)) == ["A", "C"]
+    FakeIndex.dense = []
+    ranking = bm25_parent_ranking("lora bpe folding")
+    assert len(ranking) == 3                                    # three parents match, only the first counts
+    assert papers_of(r.retrieve("lora bpe folding", top_k=10, top_k_bm25=1)) == [ranking[0].split("::")[0]]
+
+
+def test_the_cap_keeps_one_parent_per_paper(v2p, monkeypatch):
+    FakeIndex.dense = ["A::parent::0000::child::0000", "A::parent::0001::child::0000", "C::parent::0000::child::0000"]
+    r = retriever_mod.HybridRetriever(v2p, bm25_level="parent")
+    counts = _spy_counts(r, monkeypatch)
+    assert [c.chunk_id for c in r.retrieve("zzz unrelated", top_k=10)] == ["A::parent::0000", "C::parent::0000"]
+    assert counts[-1]["skipped_paper_cap"] == 1
+    two = retriever_mod.HybridRetriever(v2p, bm25_level="parent", max_chunks_per_paper=2)
+    assert papers_of(two.retrieve("zzz unrelated", top_k=10)) == ["A", "A", "C"]
+
+
+def test_a_fused_key_missing_from_the_database_is_counted_and_skipped(v2p, monkeypatch, caplog):
+    with sqlite3.connect(v2p.db_path) as db:
+        db.execute("PRAGMA foreign_keys = OFF")
+        db.execute("DELETE FROM parent_chunks WHERE chunk_id = 'D::parent::0000'")
+    FakeIndex.dense = ["D::parent::0000::child::0000", "A::parent::0000::child::0000"]
+    r = retriever_mod.HybridRetriever(v2p, bm25_level="parent")
+    counts = _spy_counts(r, monkeypatch)
+    with caplog.at_level("WARNING", logger=retriever_mod.__name__):
+        assert papers_of(r.retrieve("zzz unrelated", top_k=10)) == ["A"]
+    assert counts[-1]["unresolved_keys"] == 1 and "D::parent::0000" in caplog.text
+
+
+def test_parent_level_refuses_child_texts_and_bad_levels(v2p):
+    r = retriever_mod.HybridRetriever(v2p, bm25_level="parent")
+    with pytest.raises(ValueError, match="parent-level"):
+        r.retrieve("lora", top_k=3, use_parent=False)
+    with pytest.raises(ValueError, match="bm25_level"):
+        retriever_mod.HybridRetriever(v2p, bm25_level="parents")
+
+
+def test_v1_has_no_parent_bm25(v1):
+    with pytest.raises(ValueError, match="no parent BM25"):
+        retriever_mod.HybridRetriever(v1, bm25_level="parent")
+
+
+def test_the_child_level_stays_the_default(v2p):
+    r = retriever_mod.HybridRetriever(v2p)
+    assert r.bm25_level == "child" and r.bm25_chunk_ids == list(CHILDREN)
+    assert (r.settings()["bm25_level"], r.settings()["fusion"]) == ("child", "chunk")
+    assert r.settings()["bm25_only_lookup"] == "child_chunks"
+
+
+def test_a_parent_bm25_eval_run_says_so_in_its_report_and_name(v2p, tmp_path, monkeypatch):
+    monkeypatch.setitem(config.INDEX_LAYOUTS, "v2", v2p)
+    gold = tmp_path / "g.json"
+    gold.write_text(json.dumps([{"id": "Q1", "type": "factual", "question": "byte pair encoding merges",
+                                 "required_papers": ["C"], "required_hops": 1, "difficulty": "easy"}]), encoding="utf-8")
+    monkeypatch.setitem(retrieval_eval.GOLD_SETS, "original20", gold)
+    monkeypatch.setattr(retrieval_eval, "RESULTS_DIR", tmp_path / "results")
+    assert retrieval_eval.main(["--index", "v2", "--gold", "original20", "--bm25", "parent", "--no-warmup"]) == 0
+    report = next((tmp_path / "results").glob("retrieval_v2_original20_bm25parent_*.json"))
+    run = json.loads(report.read_text(encoding="utf-8"))["run"]
+    assert run["bm25_level"] == "parent" and run["retriever_settings"]["fusion"] == "parent"
+    # review of 3.9: the table this mode reads, not the child mode's
+    assert run["retriever_settings"]["bm25_only_lookup"].startswith("parent_chunks")
+    assert Path(run["bm25_index"]).parent.name == "bm25_parent"
 
 
 # --- the reviewed 20-question answer key (Stage B, 2026-12-19) ---------------------------------

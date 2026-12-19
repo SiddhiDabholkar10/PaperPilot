@@ -1,0 +1,119 @@
+{
+  "version": "v2.1",
+  "kind": "v2",
+  "created_at": "2026-12-19T03:24:31+00:00",
+  "pinecone_index": "paperpilot-v2",
+  "note": "Phase 3 Stage B 3.9: v2 build plus the parent BM25 stage (27,877 parents); child BM25, database, embeddings and the 90,497-vector paperpilot-v2 upload unchanged from v2",
+  "layout": {
+    "child_chunks": "data/corpus/20261128T231808Z-def548/chunks_child.json",
+    "parent_chunks": "data/corpus/20261128T231808Z-def548/chunks_parent.json",
+    "abstract_chunks": "data/corpus/20261128T231808Z-def548/chunks_abstract.json",
+    "source_sections": "data/corpus/20261128T231808Z-def548/source_sections.json",
+    "ingestion_report": "data/corpus/20261128T231808Z-def548/ingestion_report.json",
+    "validation_report": "data/corpus/20261128T231808Z-def548/validation_report.json",
+    "generation_manifest": "data/corpus/20261128T231808Z-def548/generation.json",
+    "bm25_index": "data/index_v2/bm25/v-20261129T220527Z-1ca9d4/bm25_index.pkl",
+    "bm25_ids": "data/index_v2/bm25/v-20261129T220527Z-1ca9d4/bm25_chunk_ids.json",
+    "db": "data/index_v2/database/v-20261129T220522Z-b3a30e/paperpilot_v2.db",
+    "pinecone_report": "data/index_v2/pinecone/v-20261218T035534Z-495669/upload_report.json",
+    "bm25_parent_index": "data/index_v2/bm25_parent/v-20261219T032412Z-e198e9/bm25_index.pkl",
+    "bm25_parent_ids": "data/index_v2/bm25_parent/v-20261219T032412Z-e198e9/bm25_chunk_ids.json",
+    "enriched": "data/raw/papers_enriched.json",
+    "upload_log": "data/index_v2/upload_log.sqlite",
+    "build_manifest": "data/index_v2/build.json",
+    "corpus_pointer": "data/corpus/CURRENT"
+  },
+  "files": {
+    "data/corpus/20261128T231808Z-def548/chunks_child.json": {
+      "sha256": "164ac32e7e1cdc314ac7bea73fe38266922ae17471ebcd76d57c6438e023c310",
+      "bytes": 106702072
+    },
+    "data/corpus/20261128T231808Z-def548/chunks_parent.json": {
+      "sha256": "e548c58199a3a3f660fb45a7c6516b8c6455d8f990265f7f1801bb38237cc297",
+      "bytes": 49418017
+    },
+    "data/corpus/20261128T231808Z-def548/chunks_abstract.json": {
+      "sha256": "358edf8988a8c7a5ee83e3b20f16fb97609a1fcfc13ffb5dff555061f6a6479f",
+      "bytes": 1556170
+    },
+    "data/corpus/20261128T231808Z-def548/source_sections.json": {
+      "sha256": "6658c733a2c1f07111a6ed50c5fa1474244cbd72ba4eb1e916de252e2abf458d",
+      "bytes": 4653271
+    },
+    "data/corpus/20261128T231808Z-def548/ingestion_report.json": {
+      "sha256": "0ee0b77b1f9bb21d17338918e8dbbd73643e58e6382f580e43c193a53ca50c76",
+      "bytes": 532144
+    },
+    "data/corpus/20261128T231808Z-def548/validation_report.json": {
+      "sha256": "2f8a5dff10b7edb808d937abc51df2145b0cad911a84281634b4347b289767bd",
+      "bytes": 2619
+    },
+    "data/corpus/20261128T231808Z-def548/generation.json": {
+      "sha256": "aaa4d56e2cf5a43a0da4e97ed38dee8fce228324662bab2af24df12ca82701b2",
+      "bytes": 1082
+    },
+    "data/index_v2/bm25/v-20261129T220527Z-1ca9d4/bm25_index.pkl": {
+      "sha256": "f253e7c841fe3436f1aebb22570c359689a27d09c3eca7eff707161a4b11618e",
+      "bytes": 34789906
+    },
+    "data/index_v2/bm25/v-20261129T220527Z-1ca9d4/bm25_chunk_ids.json": {
+      "sha256": "aa5f619a2b094bd6303036bd40ae04f9dd9c0d0b902e52e2ce658bacf86f68e5",
+      "bytes": 3677177
+    },
+    "data/index_v2/database/v-20261129T220522Z-b3a30e/paperpilot_v2.db": {
+      "sha256": "bada1aed0d97efe53055aad7684346e6db351b17f0d3cfe2cd7dc82baebf2c4f",
+      "bytes": 104771584
+    },
+    "data/index_v2/pinecone/v-20261218T035534Z-495669/upload_report.json": {
+      "sha256": "22c742ac49250952a3eccb1d209922c72e1e61443c857d55257b2f532051b550",
+      "bytes": 1573
+    },
+    "data/index_v2/bm25_parent/v-20261219T032412Z-e198e9/bm25_index.pkl": {
+      "sha256": "030ffdfc2df58928f72ca2d1779cd229510ef9d9d8ad3d7d4898e45dfe041809",
+      "bytes": 27714094
+    },
+    "data/index_v2/bm25_parent/v-20261219T032412Z-e198e9/bm25_chunk_ids.json": {
+      "sha256": "53f832aeb8a7ee4289787b68e03206ef413a90f7093e0f73250324904d02a38b",
+      "bytes": 780466
+    },
+    "data/raw/papers_enriched.json": {
+      "sha256": "7adff8ea1f4478ab79973a33cfd007f555ed02abf324958fa4b04a65c99b2045",
+      "bytes": 1813897
+    },
+    "data/index_v2/upload_log.sqlite": {
+      "sha256": "a43a72e81d644b9eabd1161724bde5def1499867fa3288f250203a0bf1100506",
+      "bytes": 36749312
+    },
+    "data/index_v2/build.json": {
+      "sha256": "c1a05f6a3fd419a2beb4b9132af0fb14de43fcbe915c7aad4186088fd2e647fd",
+      "bytes": 6123
+    },
+    "data/corpus/CURRENT": {
+      "sha256": "7abf46c23979857eaaac557e2279d6d7e35e1626e18de3ec5dc33a93ae9a7c5d",
+      "bytes": 25
+    }
+  },
+  "generation": "20261128T231808Z-def548",
+  "excluded": {
+    "data/index_v2/embeddings/v-20261129T220506Z-660a9a/embeddings_child.npy": {
+      "sha256": "2daa14e9b6bd128e25fd014b53198fb23ac32e3274e5ff489654216b5e7d7ecb"
+    },
+    "data/index_v2/embeddings/v-20261129T220506Z-660a9a/embeddings_child_ids.json": {
+      "sha256": "aa5f619a2b094bd6303036bd40ae04f9dd9c0d0b902e52e2ce658bacf86f68e5"
+    },
+    "data/index_v2/embeddings/v-20261129T220506Z-660a9a/embeddings_abstract.npy": {
+      "sha256": "ed3c878c1bd1890a3767cd79a2a8a003844a776981d5e16449db2898704d35c7"
+    },
+    "data/index_v2/embeddings/v-20261129T220506Z-660a9a/embeddings_abstract_ids.json": {
+      "sha256": "fecfd9fd569c21a0ac13ee536dacdc7cedf0aac6aa7e25a6f173158b77d4cf9a"
+    },
+    "data/index_v2/embeddings/v-20261129T220506Z-660a9a/embeddings_report.json": {
+      "sha256": "27dea017ec101f59b9784d34a2d1b9baa1535df94b116b03ad3ecb396ca8c6b8"
+    }
+  },
+  "bundle": {
+    "file": "paperpilot-v2.1-artifacts.zip",
+    "sha256": "d247355caea067d2162a67743004f995333583a25b173a5e279ef62363a15649",
+    "bytes": 74674370
+  }
+}

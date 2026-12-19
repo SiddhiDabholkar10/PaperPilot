@@ -27,6 +27,7 @@ IDS = ["2401.00001", "2401.00002"]
 BUILDERS = {
     "embedder": embedder.run_embedding,
     "bm25": bm25_index.build_bm25_index,
+    "bm25_parent": bm25_index.build_parent_bm25_index,
     "check_embeddings": check_embeddings.check_embeddings,
     "database": database.build_database,
     "store": pinecone_store.run_store,
@@ -119,6 +120,8 @@ def test_every_v1_output_and_the_v1_index_are_refused(change):
     {"bm25_dir": V2_INDEX.embeddings_dir},
     {"bm25_dir": V2_INDEX.embeddings_dir / "bm25"},           # one output folder inside another
     {"db_path": V2_INDEX.bm25_dir / "paperpilot_v2.db"},      # a file inside an output folder
+    {"bm25_dir": V2_INDEX.bm25_parent_dir},                   # plan 3.9: one BM25 rebuild would erase the other
+    {"db_path": V2_INDEX.bm25_parent_dir / "paperpilot_v2.db"},
 ], ids=lambda c: f"{next(iter(c))}={next(iter(c.values())).name}")
 def test_outputs_that_overlap_each_other_are_refused(change):
     with pytest.raises(BuildRefused, match="overlap"):

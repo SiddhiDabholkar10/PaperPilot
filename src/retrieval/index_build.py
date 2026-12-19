@@ -125,7 +125,7 @@ def check_layout(layout: IndexLayout, protected_paths=PROTECTED_PATHS,
         if _within(root, p) or _within(p, root):
             problems.append(f"the build folder {root} overlaps the protected path {p}")
     outputs = {"database folder": Path(layout.db_path).parent, "BM25 folder": layout.bm25_dir,
-               "embeddings folder": layout.embeddings_dir, "build manifest": layout.build_manifest,
+               "parent BM25 folder": layout.bm25_parent_dir, "embeddings folder": layout.embeddings_dir, "build manifest": layout.build_manifest,
                "upload log": layout.upload_log, "Pinecone report folder": layout.pinecone_dir,
                "build lock": root / LOCK_NAME}
     for label, path in outputs.items():

@@ -346,3 +346,85 @@ def test_a_v2_restore_is_refused_while_a_build_or_publication_holds_its_lock(v2,
     assert not (clean / art.V2_CORPUS_DIR / "CURRENT").exists()
     assert not any(p.is_file() and p.suffix != ".lock" and p.name != corpus.LOCK_NAME
                    for p in (clean / "data").rglob("*") if "manifests" not in p.parts)
+
+
+# --- the parent BM25 (plan 3.9) --------------------------------------------------------------------
+
+@pytest.fixture
+def v2p(world, tmp_path):
+    """As v2, with the parent BM25 stage recorded beside the child BM25."""
+    embed(world)
+    build_db(world)
+    bm25_index.build_bm25_index(world.layout, **world.checks)
+    bm25_index.build_parent_bm25_index(world.layout, **world.checks)
+    pc = FakePinecone()
+    upload(world, pc)
+    world.repo, world.pc = lay_out(world, tmp_path / "repo"), pc
+    return world
+
+
+def test_a_build_without_the_parent_bm25_has_no_parent_roles(v2):
+    assert not set(art.OPTIONAL_STAGE_ROLES) & set(art.v2_layout(v2.repo))
+
+
+def test_a_snapshot_pins_the_parent_bm25_and_a_clean_restore_verifies(v2p):
+    layout = art.v2_layout(v2p.repo)
+    assert layout["bm25_parent_index"].startswith(f"{art.V2_INDEX_DIR}/bm25_parent/v-")
+    assert layout["bm25_parent_ids"].endswith("/bm25_chunk_ids.json")
+    assert layout["bm25_index"].startswith(f"{art.V2_INDEX_DIR}/bm25/v-")      # the child BM25 stays
+    snap(v2p)
+    assert {"bm25_parent_index", "bm25_parent_ids"} <= set(pinned(v2p)["layout"])
+    assert verify(v2p.repo) is True
+    clean = clean_checkout(v2p)
+    restore(v2p, clean)
+    assert verify(clean) is True
+    assert (clean / layout["bm25_parent_index"]).read_bytes() == (v2p.repo / layout["bm25_parent_index"]).read_bytes()
+
+
+@pytest.mark.parametrize("role", sorted(art.OPTIONAL_STAGE_ROLES))
+def test_verify_fails_when_a_parent_bm25_file_is_missing(v2p, role):
+    snap(v2p)
+    (v2p.repo / pinned(v2p)["layout"][role]).unlink()
+    assert verify(v2p.repo) is False
+
+
+@pytest.mark.parametrize("damage", ["reordered", "other terms"])
+def test_the_structure_check_catches_a_parent_bm25_that_disagrees_with_the_parents(v2p, damage, capsys):
+    import pickle
+    from rank_bm25 import BM25Okapi
+    from src.retrieval.retriever_utils import tokenize
+    layout = art.v2_layout(v2p.repo)
+    parents = json.loads((v2p.repo / layout["parent_chunks"]).read_text(encoding="utf-8"))
+    texts = [p["text"] for p in parents]
+    texts = texts[::-1] if damage == "reordered" else [t + " unrelatedterm" for t in texts]
+    path = v2p.repo / layout["bm25_parent_index"]
+    path.write_bytes(pickle.dumps(BM25Okapi([tokenize(t) for t in texts])))
+    if damage == "reordered":   # also the IDs, so only the per-document term check can catch it
+        ids_path = v2p.repo / layout["bm25_parent_ids"]
+        ids_path.write_text(json.dumps([p["chunk_id"] for p in parents][::-1]), encoding="utf-8")
+    build_path = v2p.repo / art.V2_INDEX_DIR / "build.json"     # as a faulty build would have recorded it
+    build = json.loads(build_path.read_text(encoding="utf-8"))
+    outputs = build["stages"]["bm25_parent"]["outputs"]
+    for role in art.OPTIONAL_STAGE_ROLES:
+        outputs[art.Path(layout[role]).relative_to(art.V2_INDEX_DIR).as_posix()] = art._sha256_file(v2p.repo / layout[role])
+    build_path.write_text(json.dumps(build, indent=2), encoding="utf-8")
+    assert _structure(v2p) is False
+    out = capsys.readouterr().out
+    assert "[FAIL] parent BM25" in out and "[FAIL] BM25" not in out             # the child BM25 check still passes
+
+
+@pytest.mark.parametrize("left_out", sorted(art.OPTIONAL_STAGE_ROLES))
+def test_a_layout_with_only_one_parent_bm25_file_fails_without_an_error(v2p, left_out, capsys):
+    # review of 3.9: the index without its ID list raised KeyError; the ID list alone skipped the check
+    layout = {role: rel for role, rel in art.v2_layout(v2p.repo).items() if role != left_out}
+    rep = art._Report()
+    art.check_structure_v2(v2p.repo, layout, rep)
+    assert rep.ok is False
+    assert f"[FAIL] the layout lists both parent BM25 files (missing: ['{left_out}'])" in capsys.readouterr().out
+
+
+def test_a_layout_that_leaves_out_a_recorded_parent_bm25_fails(v2p):
+    layout = {role: rel for role, rel in art.v2_layout(v2p.repo).items() if role not in art.OPTIONAL_STAGE_ROLES}
+    rep = art._Report()
+    art.check_structure_v2(v2p.repo, layout, rep)
+    assert rep.ok is False

@@ -39,7 +39,7 @@ from opentelemetry.sdk.trace import SpanProcessor
 
 from src.config import (
     BASE_DIR, EVAL_DIR, GOLD_QUESTIONS_EXPANDED_FILE, GOLD_QUESTIONS_FILE, GOLD_QUESTIONS_REVIEWED20_FILE,
-    INDEX_LAYOUTS, MAX_CHUNKS_PER_PAPER, TRACING_EXPORTER, V1_PINECONE_INDEX, index_layout,
+    BM25_LEVELS, INDEX_LAYOUTS, MAX_CHUNKS_PER_PAPER, TRACING_EXPORTER, V1_PINECONE_INDEX, index_layout,
 )
 from src.fileutils import write_text_new
 
@@ -326,6 +326,7 @@ def describe_run(retriever, top_k: int) -> dict:
         "include_abstracts": True,
         "query_prefix": settings["query_prefix"],
         "max_chunks_per_paper": settings["max_chunks_per_paper"],
+        "bm25_level": settings["bm25_level"],
         "retriever_settings": settings,
         "env": {k: os.environ.get(k) for k in ("PAPERPILOT_INDEX", "PINECONE_INDEX_NAME")},
         "git": _git_state(),
@@ -345,13 +346,15 @@ def describe_run(retriever, top_k: int) -> dict:
     return run
 
 
-def default_output(index: str, gold_names: list[str], now: datetime) -> Path:
-    """A new name per run: the time plus a random suffix, so runs in the same second differ."""
+def default_output(index: str, gold_names: list[str], now: datetime, bm25_level: str = "child") -> Path:
+    """A new name per run: the time plus a random suffix, so runs in the same second differ. A parent
+    BM25 run (plan 3.9) says so in its name."""
     if len(gold_names) == 1:
         gold = gold_names[0]
     else:
         gold = next((g for g, names in GOLD_GROUPS.items() if names == list(gold_names)), "+".join(gold_names))
-    return RESULTS_DIR / f"retrieval_{index}_{gold}_{now:%Y%m%dT%H%M%SZ}_{uuid.uuid4().hex[:6]}.json"
+    level = "" if bm25_level == "child" else f"_bm25{bm25_level}"
+    return RESULTS_DIR / f"retrieval_{index}_{gold}{level}_{now:%Y%m%dT%H%M%SZ}_{uuid.uuid4().hex[:6]}.json"
 
 
 def check_output(path: Path) -> Path:
@@ -398,6 +401,9 @@ def parse_args(argv=None):
     p.add_argument("--top-k", type=int, default=10, help="results per question (default 10)")
     p.add_argument("--max-per-paper", type=int, default=MAX_CHUNKS_PER_PAPER,
                    help=f"results allowed per paper (plan 3.2; default {MAX_CHUNKS_PER_PAPER})")
+    p.add_argument("--bm25", choices=list(BM25_LEVELS), default="child",
+                   help="keyword index: child (default) or parent, the parent BM25 with parent-level fusion "
+                        "(plan 3.9; v2 only)")
     p.add_argument("--out", type=Path, help="report path (default: a new file in eval/results/)")
     p.add_argument("--trace", choices=["none", "console", "otlp"],
                    help="turn tracing on with this exporter (default: PAPERPILOT_TRACING decides)")
@@ -427,7 +433,7 @@ def main(argv=None, retriever_factory=None) -> int:
         except GoldSetError as exc:
             print(f"Gold set {name} refused: {exc}", file=sys.stderr)
             return 2
-    out = check_output(args.out or default_output(args.index, gold_names, now))
+    out = check_output(args.out or default_output(args.index, gold_names, now, args.bm25))
 
     if args.trace:
         tracing_on = tracing.init_tracing(enabled=True, exporter=args.trace)
@@ -440,14 +446,16 @@ def main(argv=None, retriever_factory=None) -> int:
     if retriever_factory is None:
         from src.retrieval.retriever import HybridRetriever
         retriever_factory = HybridRetriever
-    retriever = retriever_factory(layout=index_layout(args.index), max_chunks_per_paper=args.max_per_paper)
+    retriever = retriever_factory(layout=index_layout(args.index), max_chunks_per_paper=args.max_per_paper,
+                                  bm25_level=args.bm25)
     run = describe_run(retriever, args.top_k)
     if run["index"] == "v1" and not run["v1_index_is_frozen_paperpilot"]:
         print(f"WARNING: v1 is pointed at Pinecone index {run['pinecone_index']!r} (PINECONE_INDEX_NAME), "
               f"not the frozen {V1_PINECONE_INDEX!r}; the report records this.", file=sys.stderr)
     print(f"Index {run['index']}: Pinecone {run['pinecone_index']} "
           f"({run['pinecone_vector_count']} vectors), top_k={args.top_k}, "
-          f"max {run['max_chunks_per_paper']} per paper, query prefix {run['query_prefix']!r}")
+          f"max {run['max_chunks_per_paper']} per paper, query prefix {run['query_prefix']!r}, "
+          f"BM25 over {run['bm25_level']} chunks ({run['retriever_settings']['fusion']}-level fusion)")
 
     if not args.no_warmup:  # load CUDA kernels etc. outside the timed questions
         timer.begin("warm-up")

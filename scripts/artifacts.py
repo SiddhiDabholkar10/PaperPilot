@@ -39,6 +39,8 @@ from the generation data/corpus/CURRENT names and the versions data/index_v2/bui
 records (see v2_layout):
   - the generation's folder: its chunk files, source record, reports and generation.json;
   - the v2 BM25 files, database and verified Pinecone upload report, and build.json;
+  - the parent BM25 files (plan 3.9), whenever build.json records that stage: verify then checks
+    them against the parent chunks (document i = parent i's terms), as it checks the child BM25;
   - the enriched paper file and the upload log (so a restored checkout can verify the
     remote metadata and resumes an upload instead of sending everything again);
   - CURRENT itself. A restore writes it, and build.json, last, then checks that CURRENT
@@ -94,6 +96,9 @@ GENERATION_ROLES = {"child_chunks": corpus.CHUNK_FILES["child"], "parent_chunks"
                     "generation_manifest": corpus.GENERATION_FILE}
 STAGE_ROLES = {"bm25_index": ("bm25", "bm25_index.pkl"), "bm25_ids": ("bm25", "bm25_chunk_ids.json"),
                "db": ("database", "paperpilot_v2.db"), "pinecone_report": ("pinecone", "upload_report.json")}
+# Plan 3.9: included whenever build.json records the stage (a snapshot made before it has none)
+OPTIONAL_STAGE_ROLES = {"bm25_parent_index": ("bm25_parent", "bm25_index.pkl"),
+                        "bm25_parent_ids": ("bm25_parent", "bm25_chunk_ids.json")}
 POINTER_ROLES = ("build_manifest", "corpus_pointer")   # restored last: they switch to the files before them
 V1_PATHS = tuple(p.relative_to(BASE_DIR).as_posix() for p in (CHUNKS_DIR, INDEX_DIR, EMBEDDINGS_DIR, DB_PATH))
 V2_LOCKS = (f"{V2_INDEX_DIR}/.build.lock", f"{V2_CORPUS_DIR}/{corpus.LOCK_NAME}")   # always taken in this order
@@ -133,6 +138,14 @@ def v2_layout(root: Path) -> dict:
         rel = f"{record['folder']}/{name}"
         if rel not in record["outputs"]:
             raise ArtifactError(f"stage {stage!r} recorded no file {name!r}")
+        layout[role] = f"{V2_INDEX_DIR}/{rel}"
+    for role, (stage, name) in OPTIONAL_STAGE_ROLES.items():
+        record = build.get("stages", {}).get(stage)
+        if record is None:
+            continue
+        rel = f"{record.get('folder')}/{name}"
+        if "folder" not in record or rel not in record["outputs"]:
+            raise ArtifactError(f"stage {stage!r} is recorded without its file {name!r}; build it again")
         layout[role] = f"{V2_INDEX_DIR}/{rel}"
     layout.update(enriched=V2_ENRICHED, upload_log=f"{V2_INDEX_DIR}/upload_log.sqlite",
                   build_manifest=f"{V2_INDEX_DIR}/build.json",
@@ -213,28 +226,31 @@ def check_structure(root: Path, layout: dict, pinecone_index: str, rep: _Report)
     return upserted
 
 
-def _check_bm25(p: dict, rep: _Report) -> list[str]:
-    """BM25 index <-> BM25 id list <-> child chunks, in both layouts. Returns the id list."""
-    ids = json.loads(p["bm25_ids"].read_text(encoding="utf-8"))
-    rep.check(len(ids) == len(set(ids)), f"BM25 ids are unique ({len(ids)})")
+def _check_bm25(p: dict, rep: _Report, kind: str = "child", index_role: str = "bm25_index",
+                ids_role: str = "bm25_ids") -> list[str]:
+    """BM25 index <-> BM25 id list <-> its chunks (the child chunks in both layouts; the parent
+    chunks for the v2 parent BM25, plan 3.9). Returns the id list."""
+    label = "BM25" if kind == "child" else f"{kind} BM25"
+    ids = json.loads(p[ids_role].read_text(encoding="utf-8"))
+    rep.check(len(ids) == len(set(ids)), f"{label} ids are unique ({len(ids)})")
 
-    children = json.loads(p["child_chunks"].read_text(encoding="utf-8"))
-    rep.check([c["chunk_id"] for c in children] == ids,
-              "BM25 id list equals the child chunk ids, in the same order")
+    chunks = json.loads(p[f"{kind}_chunks"].read_text(encoding="utf-8"))
+    rep.check([c["chunk_id"] for c in chunks] == ids,
+              f"{label} id list equals the {kind} chunk ids, in the same order")
 
-    with open(p["bm25_index"], "rb") as f:
+    with open(p[index_role], "rb") as f:
         bm25 = pickle.load(f)  # noqa: S301 - only reached for trusted, digest-checked files
     doc_freqs = list(getattr(bm25, "doc_freqs", []))
     corpus_size = getattr(bm25, "corpus_size", None)
     sizes_ok = rep.check(corpus_size == len(ids) == len(doc_freqs),
-                         f"BM25 index holds {corpus_size} documents (id list: {len(ids)})")
-    if sizes_ok and len(children) == len(doc_freqs):
+                         f"{label} index holds {corpus_size} documents (id list: {len(ids)})")
+    if sizes_ok and len(chunks) == len(doc_freqs):
         # BM25 stores each document's term frequencies. They must equal the tokenized text of
-        # the child chunk at the same position: same words with the same counts, not just
+        # the chunk at the same position: same words with the same counts, not just
         # the same number of tokens.
-        mismatched = sum(1 for c, freqs in zip(children, doc_freqs) if Counter(tokenize(c["text"])) != freqs)
+        mismatched = sum(1 for c, freqs in zip(chunks, doc_freqs) if Counter(tokenize(c["text"])) != freqs)
         rep.check(mismatched == 0,
-                  f"BM25 document i has exactly the terms of child chunk i (mismatches: {mismatched})")
+                  f"{label} document i has exactly the terms of {kind} chunk i (mismatches: {mismatched})")
     return ids
 
 
@@ -251,6 +267,11 @@ def check_structure_v2(root: Path, layout: dict, rep: _Report) -> int:
     """
     p = {role: root / rel for role, rel in layout.items()}
     ids = _check_bm25(p, rep)
+    listed = [role for role in OPTIONAL_STAGE_ROLES if role in layout]   # plan 3.9
+    if listed:   # both files or neither: check the pair before using it (review of 3.9)
+        missing = [role for role in OPTIONAL_STAGE_ROLES if role not in layout]
+        if rep.check(not missing, f"the layout lists both parent BM25 files (missing: {missing or 'none'})"):
+            _check_bm25(p, rep, "parent", "bm25_parent_index", "bm25_parent_ids")
     load = lambda role: json.loads(p[role].read_text(encoding="utf-8"))   # noqa: E731
     parents, abstracts = load("parent_chunks"), load("abstract_chunks")
 
@@ -280,10 +301,14 @@ def check_structure_v2(root: Path, layout: dict, rep: _Report) -> int:
     chunk_hashes = {name: (published.get(name) or {}).get("sha256") for name in corpus.CHUNK_FILES.values()}
     rep.check(gen_ok and build.get("corpus") == {"generation": generation, "files": chunk_hashes},
               f"build.json was built from generation {generation}, the one CURRENT names, with its chunk files")
-    for role, (stage, name) in STAGE_ROLES.items():
+    optional = {role: sn for role, sn in OPTIONAL_STAGE_ROLES.items() if role in layout}
+    for role, (stage, name) in {**STAGE_ROLES, **optional}.items():
         rel = Path(layout[role]).relative_to(V2_INDEX_DIR).as_posix()
         recorded = build["stages"].get(stage, {}).get("outputs", {}).get(rel)
         rep.check(recorded == _sha256_file(p[role]), f"{layout[role]} is the version build.json recorded")
+    for role, (stage, name) in OPTIONAL_STAGE_ROLES.items():   # a recorded stage can't be left out
+        if stage in build["stages"]:
+            rep.check(role in layout, f"build.json records stage {stage!r}, and its {name} is in the layout")
 
     expected_ids = ids + [c["chunk_id"] for c in abstracts]     # the upload's record order: children, abstracts
     expected = len(expected_ids)

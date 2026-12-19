@@ -542,6 +542,95 @@ def test_an_interrupted_bm25_write_leaves_the_previous_files(world, monkeypatch)
     assert bm25_files(world) == saved and versions(world.layout.bm25_dir) == kept
 
 
+# --- the parent BM25 (plan 3.9) ----------------------------------------------------------------------
+
+def parent_bm25(world):
+    with open(committed(world, bm25_index.PARENT_STAGE, bm25_index.INDEX_NAME), "rb") as f:
+        bm25 = pickle.load(f)
+    ids = json.loads(committed(world, bm25_index.PARENT_STAGE, bm25_index.IDS_NAME).read_text(encoding="utf-8"))
+    return bm25, ids
+
+
+def test_parent_bm25_document_i_has_exactly_the_terms_of_parent_i(world):
+    result = bm25_index.build_parent_bm25_index(world.layout, **world.checks)
+    parents = world.chunks["parent"]
+    assert result["documents"] == len(parents)
+    bm25, ids = parent_bm25(world)
+    assert ids == [p["chunk_id"] for p in parents]
+    assert [dict(f) for f in bm25.doc_freqs] == [dict(Counter(tokenize(p["text"]))) for p in parents]
+    assert (bm25.k1, bm25.b, bm25.epsilon) == (1.5, 0.75, 0.25)
+    assert bm25_index.term_mismatches(bm25, ids, parents, "parent") == []
+    record = manifest(world)["stages"][bm25_index.PARENT_STAGE]
+    assert record["folder"].startswith("bm25_parent/v-")                 # its own folder, beside bm25/
+    assert set(record["outputs"]) == {f"{record['folder']}/bm25_index.pkl", f"{record['folder']}/bm25_chunk_ids.json"}
+    assert record["inputs"]["reads"] == ["chunks_parent.json"]
+
+
+def test_building_the_parent_bm25_leaves_the_child_bm25_as_it_was(world):
+    bm25_index.build_bm25_index(world.layout, **world.checks)
+    child_record, child_bytes = manifest(world)["stages"]["bm25"], bm25_files(world)
+    child_versions = versions(world.layout.bm25_dir)
+    bm25_index.build_parent_bm25_index(world.layout, **world.checks)
+    assert manifest(world)["stages"]["bm25"] == child_record
+    assert bm25_files(world) == child_bytes and versions(world.layout.bm25_dir) == child_versions
+    assert versions(world.layout.bm25_parent_dir) and bm25_index.PARENT_STAGE in manifest(world)["stages"]
+
+
+def test_the_parent_bm25_check_catches_a_reordered_or_altered_index(world):
+    bm25_index.build_parent_bm25_index(world.layout, **world.checks)
+    bm25, ids = parent_bm25(world)
+    parents = world.chunks["parent"]
+    assert bm25_index.term_mismatches(bm25, ids[::-1], parents, "parent")
+    bm25.doc_freqs[0] = {**bm25.doc_freqs[0], "unrelatedterm": 1}     # the fixture's parents share text
+    assert "exactly their parent's terms" in bm25_index.term_mismatches(bm25, ids, parents, "parent")[0]
+
+
+def test_the_parent_bm25_is_rebuilt_only_when_its_inputs_change(world, monkeypatch):
+    bm25_index.build_parent_bm25_index(world.layout, **world.checks)
+    assert bm25_index.build_parent_bm25_index(world.layout, **world.checks) == {}
+    monkeypatch.setattr(bm25_index, "tokenizer_identity", lambda: {"function": "changed", "source_sha256": "x"})
+    assert bm25_index.build_parent_bm25_index(world.layout, **world.checks)["documents"] == len(world.chunks["parent"])
+    assert len(versions(world.layout.bm25_parent_dir)) == 1               # the old version was replaced
+
+
+def test_an_interrupted_parent_bm25_write_leaves_the_previous_version(world, monkeypatch):
+    bm25_index.build_parent_bm25_index(world.layout, **world.checks)
+    record, kept = manifest(world)["stages"][bm25_index.PARENT_STAGE], versions(world.layout.bm25_parent_dir)
+
+    def crash(*a, **k):
+        raise KeyboardInterrupt
+    monkeypatch.setattr(bm25_index, "tokenizer_identity", lambda: {"function": "changed", "source_sha256": "x"})
+    monkeypatch.setattr(bm25_index.pickle, "dump", crash)
+    with pytest.raises(KeyboardInterrupt):
+        bm25_index.build_parent_bm25_index(world.layout, **world.checks)
+    assert manifest(world)["stages"][bm25_index.PARENT_STAGE] == record
+    assert versions(world.layout.bm25_parent_dir) == kept
+
+
+def test_the_parent_bm25_refuses_the_frozen_v1_layout():
+    from src.config import V1_INDEX
+    with pytest.raises(index_build.BuildRefused, match="frozen"):
+        bm25_index.build_parent_bm25_index(V1_INDEX)
+
+
+def test_the_retriever_reads_the_parent_bm25_only_when_asked(world, monkeypatch):
+    from src.retrieval import retriever
+
+    embed(world)
+    build_db(world)
+    bm25_index.build_bm25_index(world.layout, **world.checks)
+    monkeypatch.setattr(retriever, "SentenceTransformer", lambda *a, **k: SimpleNamespace())
+    monkeypatch.setattr(retriever, "Pinecone", lambda api_key=None: SimpleNamespace(Index=lambda name: name))
+    with pytest.raises(index_build.BuildRefused, match="bm25_parent"):   # not built yet: never another index
+        retriever.HybridRetriever(world.layout, bm25_level="parent")
+    bm25_index.build_parent_bm25_index(world.layout, **world.checks)
+    parent = retriever.HybridRetriever(world.layout, bm25_level="parent")
+    assert parent.bm25_chunk_ids == [p["chunk_id"] for p in world.chunks["parent"]]
+    assert parent.bm25_path.parent.parent == world.layout.bm25_parent_dir
+    child = retriever.HybridRetriever(world.layout)
+    assert child.bm25_chunk_ids == [c["chunk_id"] for c in world.chunks["child"]]
+
+
 # --- the retriever reads what was built --------------------------------------------------------------
 
 def test_the_retriever_reads_the_v2_build(world, monkeypatch):

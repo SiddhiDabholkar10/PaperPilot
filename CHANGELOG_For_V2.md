@@ -14,7 +14,7 @@ The record of **what changed in v2, why, and how we know it worked**. The plan (
 
 ## Phase 3: Retrieval
 
-**Status:** 🔄 In progress. Three stages agreed (A measure, B fixes + Checkpoint 3, C improvements). **Stage A (3.0): ✅ done and signed off** (2026-12-18; review round 1: 4 of 4 findings confirmed and fixed); committed as `df7bcdc`. **Stage B:** diagnosis ✅ signed off; item 1 (3.1–3.4, D4) ✅ signed off (2026-12-19, after the review blocker was fixed); reviewed 20-question key approved (gate 0.708 / 0.738); 3.9 added to the plan, not started. Checkpoint 3 open.
+**Status:** 🔄 In progress. Three stages agreed (A measure, B fixes + Checkpoint 3, C improvements). **Stage A (3.0): ✅ done and signed off** (2026-12-18; review round 1: 4 of 4 findings confirmed and fixed); committed as `df7bcdc`. **Stage B:** diagnosis ✅ signed off; item 1 (3.1–3.4, D4) ✅ signed off (2026-12-19, after the review blocker was fixed), committed as `93e19cc`; reviewed 20-question key approved (gate 0.708 / 0.738); 3.9 built and measured (0.533 / 0.658 / 0.760, BM25 about 3.5x faster; snapshot `v2.1` restores and verifies); ✅ signed off (2026-12-19, after 1 blocker + 1 nitpick were fixed). Checkpoint 3 open.
 
 ### Stage B: fixes + Checkpoint 3 (3.1–3.4, D4, 3.9), 🔄 in progress
 
@@ -45,7 +45,7 @@ Offline, from cached deep rankings per question (Pinecone top 1,000 without meta
 | 🟠 Reports record the program-wide prefix | ✅ `describe_run` wrote `config.BGE_QUERY_PREFIX` and `TOP_K_*`, and no cap | Built in item 1 |
 | 🟠 D4: abstract hits must be found by ID | ✅ with `use_parent=False` every hit, even a body hit, got the metadata abstract | Built in item 1 |
 
-#### Item 1: 3.1–3.4 and D4 (✅ signed off 2026-12-19)
+#### Item 1: 3.1–3.4 and D4 (✅ signed off 2026-12-19, commit `93e19cc`)
 | Item | Change |
 |---|---|
 | 3.1 prefix per index | [config.py](src/config.py): `IndexLayout.query_prefix`; v2 `BGE_QUERY_INSTRUCTION` (the official instruction), v1 `V1_QUERY_PREFIX` (`"BGE query: "`, so its frozen baseline stays reproducible). `BGE_QUERY_PREFIX` removed; the retriever, [retrieval_sanity_check.py](scripts/retrieval_sanity_check.py) and [verify_pinecone.py](src/retrieval/verify_pinecone.py) take the prefix from a layout (the two scripts check v1 files, so v1's) |
@@ -111,6 +111,32 @@ Drafted from abstracts, with candidates from v1's results, v2's results and a ke
   - **Three questions separate v1 and v2:** Q013 (v1 1.00, v2 0.00: both papers are on v2's shortlist, dense chunks 13 and 14, but rank 12th and 13th among papers, just below the 10-paper cut), Q008 (v1 0.50 with R³; v2 ranks both papers about 30th), Q016 (v2 1.00, v1 0.50).
   - **Checkpoint 3 is not met:** v2 is 0.050 below v1 on the reviewed 20 and 0.008 on the 100. 3.9 would pass the 100 (replay) but leaves the reviewed 20 unchanged.
   - Reports: `eval/results/retrieval_v1_checkpoint_20261219T022349Z_7de096.json`, `retrieval_v2_checkpoint_20261219T022504Z_7af950.json`.
+
+#### 3.9: parent BM25 with parent-level fusion (✅ signed off 2026-12-19)
+| Item | Change |
+|---|---|
+| Build stage | [bm25_index.py](src/retrieval/bm25_index.py): `python -m src.retrieval.bm25_index --parents` builds stage `bm25_parent` in its own version folder (`data/index_v2/bm25_parent/v-<id>/`, same file names as the child stage), with the same tokenizer, parameters and term check (document *i* = parent *i*'s terms). The child stage `bm25` is a separate record and is never touched. `IndexLayout.bm25_parent_dir`; the layout guard checks it against the other outputs |
+| Retriever | [retriever.py](src/retrieval/retriever.py): `HybridRetriever(bm25_level="parent")` loads only the parent BM25 (the sole keyword input) and fuses at parent level, as the Stage B replay: the dense list (15 chunks) and the BM25 list (10 parents) are collapsed to keys by first occurrence (a child → its parent ID, an abstract keeps its ID), then RRF 2:1, k=60, cap 1. A parent key returns the parent's text, an abstract key its embedded text (D4); a key missing from the database is counted (`unresolved_keys`) and skipped. `use_parent=False` and v1 are refused. Default stays `"child"`; `settings()` records `bm25_level` and `fusion` |
+| Eval | `--bm25 child|parent`; a parent run is named `retrieval_<index>_<gold>_bm25parent_…` and records `bm25_level` |
+| Snapshot and verify | [artifacts.py](scripts/artifacts.py): the parent BM25 files are bundled and checked whenever build.json records the stage (`OPTIONAL_STAGE_ROLES`): ids unique, equal to the parent chunk ids in order, document *i* = parent *i*'s terms, the recorded version; a layout that leaves out a recorded parent BM25 fails. The child BM25 check is unchanged; Pinecone coverage stays children + abstracts |
+
+#### Evidence (3.9)
+- **Tests: 699 pass** (+40): the builder (terms, own folder, the child stage byte-identical after a parent build, rebuilt only on changed inputs, an interrupted write keeps the previous version, v1 refused); the retriever (the papers equal the replay's rule on 5 cases, a parent ranks where its best child ranked, shared dense/BM25 keys fuse, budgets cut before collapsing, cap, abstract keys, a missing key skipped, refusals, the eval report and name); snapshot and verify (parent roles only when recorded, a clean restore verifies, missing or disagreeing parent files fail, the child check still passes). **The tests catch each wrong behaviour put back** (12 of 12, files restored byte for byte): chunk-level instead of parent-level keys, BM25 weighted 2x, no cap, the child BM25 opened in parent mode, empty text for a missing parent, the parent stage written into the child folder or built from the children, the snapshot leaving it out, verify skipping its term check or accepting a layout without it, the eval ignoring `--bm25`, the layout guard not checking the folder (the 12th was missed at first; an overlap test was added).
+- **Real build** (local, 4 s): 27,877 documents (14 with no terms), recorded as `bm25_parent/v-20261219T032412Z-e198e9`; every other stage record in build.json byte-identical. Adding the stage changes build.json, so the v2 pin no longer verifies against the checkout (only `build.json` fails, as expected; published pins are immutable).
+- **New snapshot `v2.1`** (pinned [paperpilot-v2.1-artifacts.json](data/manifests/paperpilot-v2.1-artifacts.json), bundle 75 MB): all checks pass, including parent document *i* = parent *i*'s terms (0 mismatches). **Restore verified:** into a clean folder holding only the pin, the bundle restored, CURRENT resolved to generation `20261128T231808Z-def548` with every hash matching, and `verify --version v2.1` passed there and on the live checkout. Pinecone unchanged (not re-checked).
+- **Real runs** (2026-12-19, back to back, Pinecone reads only; same gold-file hashes):
+
+| v2 | Original 20 | Reviewed 20 | 100 questions | BM25 step median (20 / reviewed / 100) |
+|---|---|---|---|---|
+| current retriever (child BM25, chunk-level fusion) | 0.533 | 0.658 | 0.730 | 471 / 465 / 910 ms |
+| **3.9** (parent BM25, parent-level fusion, 15 / 10, cap 1) | 0.533 | 0.658 | **0.760** | **135 / 136 / 252 ms** |
+
+  - **Equal to the replay** (0.533 / 0.760). Per question: 8 better and 0 worse on the 100 (Q002, Q004, Q008, Q014, Q023, Q028, Q071, Q082); identical on both 20-question sets.
+  - BM25 about 3.5x faster; whole retrieval median 334 vs 1,012 ms on the 100.
+  - **Empty result slots rise on the 100:** 30 questions return fewer than 10 papers (current: 21); 7/20 on each 20-question set, as before. Collapsing to parents leaves fewer distinct candidates; no recall was lost here.
+  - **Checkpoint 3 is still not met:** 0.760 ≥ 0.738 on the 100, but 0.658 < 0.708 on the reviewed 20. v1 stays the default.
+  - Reports: `eval/results/retrieval_v2_all_bm25parent_20261219T032520Z_8ad7c5.json`, `retrieval_v2_all_20261219T032623Z_1c9ea5.json`. **Known field error in the parent report:** its `run.retriever_settings.bm25_only_lookup` says `child_chunks`; that run read every fused key from `parent_chunks` (fixed in review, below). Its scores and timings stand; the file is kept as written.
+- **Review of 3.9 (2026-12-19), 1 blocker + 1 nitpick, both confirmed and fixed:** the reviewer confirmed 0.658 / 0.760, the latency drop (1,012 → 334 ms median on the 100) and all 17 files matching the v2.1 pin in the working tree and the restore folder. 🔴 A parent-mode report named the child mode's lookup table: `settings()` now reports `parent_chunks` in parent mode (`child_chunks` stays for the child mode), asserted in the eval test. 🟡 A layout listing one parent BM25 file without the other raised `KeyError` (index without its ID list) or skipped the term check (ID list alone): the pair is checked first and a missing file is reported as a FAIL. 2 tests; putting either old behaviour back fails them (2 of 2); `verify --version v2.1` still passes on the checkout and the restore folder; **701 tests pass**.
 
 #### Decisions
 - **Gold review approved** with the reviewer's three changes; Checkpoint 3 is judged on `--gold checkpoint` (reviewed 20 + 100), v1 and v2 both run on it; Checkpoint 3 remains open.
