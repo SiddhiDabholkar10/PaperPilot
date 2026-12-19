@@ -14,9 +14,67 @@ The record of **what changed in v2, why, and how we know it worked**. The plan (
 
 ## Phase 3: Retrieval
 
-**Status:** 🔄 In progress. Three stages agreed (A measure, B fixes + Checkpoint 3, C improvements). **Stage A (3.0): ✅ done and signed off** (2026-12-18; review round 1: 4 of 4 findings confirmed and fixed); committed as `df7bcdc`. **Stage B:** diagnosis ✅ signed off; item 1 (3.1–3.4, D4) ✅ signed off (2026-12-19, after the review blocker was fixed), committed as `93e19cc`; reviewed 20-question key approved (gate 0.708 / 0.738); 3.9 built and measured (0.533 / 0.658 / 0.760, BM25 about 3.5x faster; snapshot `v2.1` restores and verifies); ✅ signed off (2026-12-19, after 1 blocker + 1 nitpick were fixed). **3.10** (equal-weight RRF, 30 dense / 10 BM25 parents; opt-in, approved after the Stage C diagnosis) measured live: 0.725 / 0.785; ✅ signed off (2026-12-19). **Checkpoint 3 passed** (retrieval). Agent rollout ✅ signed off (a separate diff, checked against the v2.1 artifacts). API fix ✅ signed off (the API reads the active index's database; checked with only v2.1 restored), committed as `363ca81`. **Default switch to v2** built as a separate change: restore prerequisite documented; smoke-tested with `PAPERPILOT_INDEX` unset (v2) and `v1`; checkpoint re-run unchanged (0.725 / 0.785); pending review.
+**Status:** 🔄 In progress. Three stages agreed (A measure, B fixes + Checkpoint 3, C improvements). **Stage A (3.0): ✅ done and signed off** (2026-12-18; review round 1: 4 of 4 findings confirmed and fixed); committed as `df7bcdc`. **Stage B:** diagnosis ✅ signed off; item 1 (3.1–3.4, D4) ✅ signed off (2026-12-19, after the review blocker was fixed), committed as `93e19cc`; reviewed 20-question key approved (gate 0.708 / 0.738); 3.9 built and measured (0.533 / 0.658 / 0.760, BM25 about 3.5x faster; snapshot `v2.1` restores and verifies); ✅ signed off (2026-12-19, after 1 blocker + 1 nitpick were fixed). **3.10** (equal-weight RRF, 30 dense / 10 BM25 parents; opt-in, approved after the Stage C diagnosis) measured live: 0.725 / 0.785; ✅ signed off (2026-12-19). **Checkpoint 3 passed** (retrieval). Agent rollout ✅ signed off (a separate diff, checked against the v2.1 artifacts). API fix ✅ signed off (the API reads the active index's database; checked with only v2.1 restored), committed as `363ca81`. **Default switch to v2** built as a separate change: restore prerequisite documented; smoke-tested with `PAPERPILOT_INDEX` unset (v2) and `v1`; checkpoint re-run unchanged (0.725 / 0.785); ✅ signed off after 1 blocker + 1 nitpick were fixed; committed as `138c227`. **Stage B ✅ done.** **Stage C (improvements), 🔄 in progress:** 3.5 (cross-encoder reranker on the fused pool) **measured offline, not kept**. bge-reranker-v2-m3 raised recall on the 100 to 0.832 (+0.047), but its scoring alone took 1,389 ms median on the GPU against the +150 ms limit. The v2 ranking is unchanged, and no code changed.
 
-### Stage B: fixes + Checkpoint 3 (3.1–3.4, D4, 3.9, 3.10), 🔄 in progress
+### Stage C: improvements (3.5; 3.6–3.8 optional), 🔄 in progress
+
+#### 3.5: cross-encoder reranker on the fused pool (Step 1, offline; not kept, 2026-12-19)
+**What was tested.** The user and the reviewer approved the plan before any run, with the gates fixed in advance. Offline, $0: no project file changed, no LLM. 120 read-only Pinecone queries (the original and reviewed 20 share their question text, so 120 unique queries cover 140 rows); one connection retry, which returned.
+- **Pool:** the live v2 default's fused candidates (parent BM25, RRF 1:1, 30 dense / 10 BM25), captured where they enter `_assemble_keys`, before cap 1 and the top-10 cut. 25–40 keys per query (median 36), 4,175 pairs, 0 unresolved. The replay runs the real `_assemble_keys` (cap 1, then the supplemental abstracts).
+- **Checked first:** today's live run and the reranker-off replay both equal `a69df0` on ordered ranked IDs and supplements, 140/140.
+- **What the model reads:** the raw question, paired with the title + a newline + the text the assembly returns (the parent text, or the embedded abstract text). fp32, one batch per query, `max_length=512`, `truncation=True` (as in the bge model card's transformers example).
+- **Variants (2 × 2, no further tuning):**
+  - models: `cross-encoder/ms-marco-MiniLM-L-6-v2` (revision `233902d`) and `BAAI/bge-reranker-v2-m3` (revision `953dc6f`, Apache-2.0);
+  - modes: "replace" (order by reranker score) or "third vote" (fused score + 1/(60 + reranker rank));
+  - ties keep the fused order.
+- **Gates (vs the default):** G1, at least +0.020 on the 100; G2, no drop on the reviewed 20; G3, more questions better than worse on the 100. Selection: the highest on the 100 among the variants passing all three (user). To keep it after the live run: live = replay, the same gains, at or above v1 on both checkpoint sets, and at most +150 ms added median latency (warmed on/off difference, same GPU and questions; reviewer).
+
+#### Evidence (3.5)
+| Variant | Original 20 | Reviewed 20 | 100 | 100: better / worse | Gates |
+|---|---|---|---|---|---|
+| v2 default (`a69df0`) | 0.575 | 0.725 | 0.785 | | |
+| MiniLM, replace | 0.633 | 0.758 | 0.725 | 6 / 25 | G2 only |
+| MiniLM, third vote | 0.608 | 0.758 | 0.797 (+0.012) | 7 / 6 | G2, G3 |
+| bge-m3, replace | 0.650 | 0.783 | 0.828 (+0.043) | 14 / 3 | all 3 |
+| **bge-m3, third vote (selected)** | 0.608 | 0.758 | **0.832 (+0.047)** | **14 / 1** (Q099) | **all 3** |
+| v1 (`2282db`) | 0.550 | 0.708 | 0.738 | | |
+
+- **Ceiling** (every gold paper in the pool found): 0.700 / 0.800 / 0.867.
+- **Selected variant:**
+  - Q011 fixed (the one reviewed-20 question where 3.10 is below v1); no loss on either 20-question set;
+  - vs v1 on the 100: 28 better / 8 worse;
+  - both halves at or above the default in 200 of 200 random splits of the 100 (sensitivity only).
+- **Truncation at 512** (each model's own tokenizer; full query + title + passage + special tokens):
+  - MiniLM: 57 of 4,175 pairs, on 41 queries (median 301 tokens, max 806);
+  - bge-m3: 80 pairs, on 55 queries (median 346, max 905).
+- **Reranker time per query** (scoring only, warmed, RTX 5070 Laptop GPU; CPU on the 20 reviewed questions; the GPU and the CPU order the passages identically on 20/20):
+
+| Model | GPU median / p90 | CPU median |
+|---|---|---|
+| MiniLM | 73 / 93 ms | 0.49 s |
+| bge-m3 | **1,389 / 1,628 ms** | **10.7 s** |
+
+- Scripts and results in the session scratchpad: `s35_capture.py`, `s35_score.py`, `s35_results.json`, `s35_score.log`.
+
+#### Review of the Step 1 plan (reviewer, 2026-12-19): approved, with these requirements, each checked first
+| Finding (reviewer) | Checked | Resolution |
+|---|---|---|
+| The original and reviewed 20 share their text: 120 unique queries for 140 rows | ✅ Same IDs and text; no overlap with the 100 | Pool captured once per unique query |
+| The reranker-off replay must match `a69df0` on ordered ranked IDs before variants are compared | ✅ | 140/140, supplements included; asserted before scoring |
+| Freeze the pool before cap 1 and the top-10 cut; score fused parents and ranked abstracts; third vote = fused score + reciprocal rank; ties keep fused order | ✅ | Captured at the `_assemble_keys` call; the replay runs that code unchanged |
+| Measure truncation with each model's tokenizer; record revision, limit and count | ✅ A character-based estimate had suggested almost nothing is cut; 1.4–1.9% of pairs are | Recorded above |
+| Live gate: the warmed on/off difference end to end | Not run: Step 2 was not started | The scoring step alone is about 9 times the limit |
+
+#### Decisions
+- **3.5 not kept** (user, 2026-12-19). bge-m3 as a third vote cleared all three offline recall gates (+0.047 on the 100), but its GPU scoring alone took 1,389 ms against the 150 ms added-latency limit. Even an estimated 350–500 ms after optimization (fp16, batches sorted by length) would exceed it. The agreed gate stays, and so does the current v2 ranking. Step 2 (the opt-in implementation) was not started, and no retrieval code changed. MiniLM fits the time limit (73 ms) but its gain (+0.012) is below the +0.020 gate.
+- Not tried, by decision: the fp16 timing, a shorter rerank list, a higher latency limit.
+- [reranker.py](src/retrieval/reranker.py) and the commented-out block in [retriever_node.py](src/agents/retriever_node.py) are unchanged.
+
+#### Deferred
+- 3.6 (citation-graph expansion) and 3.7 (metadata filters): optional. 3.8 (re-chunking) needs re-embedding and Pinecone writes, so it needs approval.
+- If the latency limit is revisited (for example, a GPU-only deployment), these numbers are the starting point. The scratchpad may be cleared, so a re-run would capture the pool again.
+
+### Stage B: fixes + Checkpoint 3 (3.1–3.4, D4, 3.9, 3.10), ✅ done (last commit `138c227`)
 
 #### Diagnosis (✅ signed off after review round 1)
 Offline, from cached deep rankings per question (Pinecone top 1,000 without metadata for two query prefixes, about 720 reads; full BM25 scores; scripts kept in the session scratchpad). A replay of the retriever's fusion and assembly returns **the same papers as the real `retrieve()` on all 240 questions** (both versions, both gold sets), so replayed variants behave like the retriever. Paper recall, same prefix, stated cutoffs (20 / 100 questions):
@@ -235,7 +293,7 @@ Drafted from abstracts, with candidates from v1's results, v2's results and a ke
 - **The default on this checkout:** v1's database (805 papers, 25,977 parent chunks, `/papers/1706.03762` "Attention Is All You Need"), as before.
 - **Not changed here:** `eval/agent_eval.py`, `eval/ragas_eval.py` and `eval/generate_gold_questions.py` still read `config.DB_PATH` (v1). They are offline evaluation scripts, not the app; they are taken up with the agent and RAGAS evaluation (plan 4.0, 5.1), before they are run on v2.
 
-#### Default switch: v2 is the app's default index (separate diff after the API fix, as the reviewer asked; pending review)
+#### Default switch: v2 is the app's default index (separate diff after the API fix, as the reviewer asked; ✅ signed off 2026-12-19; committed as `138c227`)
 | Item | Change |
 |---|---|
 | Default | [config.py](src/config.py): `DEFAULT_INDEX = "v2"`. With `PAPERPILOT_INDEX` unset (or blank), the agent and the API use v2 with its agent settings (parent BM25, RRF 1:1, 30 / 10 / 10, retry 30 / 10 / 15). `PAPERPILOT_INDEX=v1` selects v1 with its unchanged settings (child BM25, 2:1, 10 / 10 / 10, retry 20 / 20 / 15). The eval is not affected: `--index` is required there |
@@ -262,7 +320,8 @@ Drafted from abstracts, with candidates from v1's results, v2's results and a ke
 - **After the fixes:** 756 tests pass; both wrong behaviours put back are caught (2 of 2; app.py restored byte for byte). The real-server smoke tests re-run with the fix are unchanged: unset → v2 803 / 27,877; `v1` → 805 / 25,977.
 
 #### Decisions
-- **API fix signed off** (reviewer, 2026-12-19): committed locally; the default switches to v2 in a separate change, with the v2.1 restore prerequisite documented and smoke tests with the variable unset and set to `v1` (above, pending review).
+- **API fix signed off** (reviewer, 2026-12-19): committed locally; the default switches to v2 in a separate change, with the v2.1 restore prerequisite documented and smoke tests with the variable unset and set to `v1` (above).
+- **Default switch signed off** (reviewer, 2026-12-19, after the blocker and the nitpick were fixed): v2 is the app's default; committed as `138c227`.
 - **3.10 approved as an opt-in Stage B change** (reviewer, 2026-12-19); the reranker stays in Stage C, tested on the fused pool before the top-10 cut.
 - **Agent rollout signed off** (reviewer, 2026-12-19): v2's retry keeps 30 dense / 10 BM25 candidates with up to 15 results. The default switches to v2 only after the API reads the active index's database (review blocker).
 - **3.10 signed off; Checkpoint 3 passed** (reviewer, 2026-12-19): the saved live run (parent BM25, 1:1, 30 dense / 10 BM25) scored 0.725 / 0.785 vs v1's 0.70833 / 0.73833, and the final v1 run matched the frozen baseline on all 120 original questions. **Pending: the agent rollout**, reviewed as its own diff: the agent uses the passing settings on its first pass and retry (the retry keeps at least the first pass's budgets), tested with the v2.1 artifacts. v1 stays the default until that diff is reviewed.
