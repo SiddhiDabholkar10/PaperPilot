@@ -14,9 +14,48 @@ The record of **what changed in v2, why, and how we know it worked**. The plan (
 
 ## Phase 3: Retrieval
 
-**Status:** 🔄 In progress. Three stages agreed (A measure, B fixes + Checkpoint 3, C improvements). **Stage A (3.0): ✅ done and signed off** (2026-12-18; review round 1: 4 of 4 findings confirmed and fixed); committed as `df7bcdc`. **Stage B:** diagnosis ✅ signed off; item 1 (3.1–3.4, D4) ✅ signed off (2026-12-19, after the review blocker was fixed), committed as `93e19cc`; reviewed 20-question key approved (gate 0.708 / 0.738); 3.9 built and measured (0.533 / 0.658 / 0.760, BM25 about 3.5x faster; snapshot `v2.1` restores and verifies); ✅ signed off (2026-12-19, after 1 blocker + 1 nitpick were fixed). **3.10** (equal-weight RRF, 30 dense / 10 BM25 parents; opt-in, approved after the Stage C diagnosis) measured live: 0.725 / 0.785; ✅ signed off (2026-12-19). **Checkpoint 3 passed** (retrieval). Agent rollout ✅ signed off (a separate diff, checked against the v2.1 artifacts). API fix ✅ signed off (the API reads the active index's database; checked with only v2.1 restored), committed as `363ca81`. **Default switch to v2** built as a separate change: restore prerequisite documented; smoke-tested with `PAPERPILOT_INDEX` unset (v2) and `v1`; checkpoint re-run unchanged (0.725 / 0.785); ✅ signed off after 1 blocker + 1 nitpick were fixed; committed as `138c227`. **Stage B ✅ done.** **Stage C (improvements), 🔄 in progress:** 3.5 (cross-encoder reranker on the fused pool) **measured offline, not kept**. bge-reranker-v2-m3 raised recall on the 100 to 0.832 (+0.047), but its scoring alone took 1,389 ms median on the GPU against the +150 ms limit. The v2 ranking is unchanged, and no code changed.
+**Status:** ✅ Done (2026-12-19). Checkpoint 3 passed; Stage C closed; Phase 4 is next. Three stages agreed (A measure, B fixes + Checkpoint 3, C improvements). **Stage A (3.0): ✅ done and signed off** (2026-12-18; review round 1: 4 of 4 findings confirmed and fixed); committed as `df7bcdc`. **Stage B:** diagnosis ✅ signed off; item 1 (3.1–3.4, D4) ✅ signed off (2026-12-19, after the review blocker was fixed), committed as `93e19cc`; reviewed 20-question key approved (gate 0.708 / 0.738); 3.9 built and measured (0.533 / 0.658 / 0.760, BM25 about 3.5x faster; snapshot `v2.1` restores and verifies); ✅ signed off (2026-12-19, after 1 blocker + 1 nitpick were fixed). **3.10** (equal-weight RRF, 30 dense / 10 BM25 parents; opt-in, approved after the Stage C diagnosis) measured live: 0.725 / 0.785; ✅ signed off (2026-12-19). **Checkpoint 3 passed** (retrieval). Agent rollout ✅ signed off (a separate diff, checked against the v2.1 artifacts). API fix ✅ signed off (the API reads the active index's database; checked with only v2.1 restored), committed as `363ca81`. **Default switch to v2** built as a separate change: restore prerequisite documented; smoke-tested with `PAPERPILOT_INDEX` unset (v2) and `v1`; checkpoint re-run unchanged (0.725 / 0.785); ✅ signed off after 1 blocker + 1 nitpick were fixed; committed as `138c227`. **Stage B ✅ done.** **Stage C (improvements), 🔄 in progress:** 3.5 (cross-encoder reranker on the fused pool) **measured offline, not kept**. bge-reranker-v2-m3 raised recall on the 100 to 0.832 (+0.047), but its scoring alone took 1,389 ms median on the GPU against the +150 ms limit. The v2 ranking is unchanged, and no code changed. 3.7 (metadata filters) moved to plan 4.10 / 6.4; 3.8 (re-chunking) skipped for now. 3.6 (citation-graph expansion) checked offline: it reaches very few of the missed papers; not pursued. **Stage C closed.**
 
-### Stage C: improvements (3.5; 3.6–3.8 optional), 🔄 in progress
+### Stage C: improvements (3.5; 3.6–3.8 optional), ✅ closed (2026-12-19)
+
+#### Decisions (Stage C)
+- **3.5 not kept** (latency; below).
+- **3.6 not pursued** (user, 2026-12-19): on the 100, citation links reach 9 of 60 missed papers, and 5 of those 9 were already in the shortlist, so 4 are newly reachable, against a median of 15 extra papers per question. The 0.820 upper bound assumes perfect ranking of every reachable miss.
+- **3.7 moved** to plan 4.10 / 6.4 and **3.8 skipped for now**: both approved (2026-12-19).
+- **Checkpoint 3 stays passed; Phase 3 is done; Phase 4 is next.**
+
+#### Review of the Stage C close (2026-12-19), each point checked first
+| Finding (reviewer) | Checked | Resolution |
+|---|---|---|
+| On the 100, 9 of 60 misses reachable, 5 of them already in the shortlist: 4 newly reachable for a median of 15 extra papers | ✅ `s36_results.json`: reachable 9, in pool 5, added median 15 | Stated in the 3.6 decision (plan and changelog) |
+| The 0.820 assumes perfect ranking of every reachable miss | ✅ It counts every reachable gold paper as found | Stated beside the figure |
+| 🟡 Say the benchmark has too few explicit filter questions to judge 3.7; the four year questions appear in both versions of the 20-question set | ✅ The same 4 IDs in the original and reviewed 20, none in the 100. Also found: their gold papers differ between the keys (original key: Q008's two gold papers are from 2025, outside the asked range) | Plan 3.7 and the 3.7 entry below reworded |
+
+#### 3.6: citation-graph expansion, offline check (2026-12-19; not pursued)
+**Question:** could adding the papers that a retrieved paper cites, or is cited by, recover the gold papers today's v2 default misses? Offline, $0: no Pinecone, no LLM, no project file changed. Uses the `a69df0` results, the 3.5 pool, [paper_references.json](data/raw/paper_references.json) and the v2 database.
+- **The links:** 1,274 linked pairs among v2's 803 papers (1,276 one-way citations). The plan's 1,277 counts v1's 805 papers; the 2 withdrawn papers are not in v2. 551 papers have at least one link; the median paper has 1, and the most-linked has 272.
+
+| | Original 20 | Reviewed 20 | 100 |
+|---|---|---|---|
+| Gold papers missed by the default | 20 | 13 | 60 |
+| …1 citation step from any top-10 paper | 0 | 1 (a bridge question) | 9 (3 bridge, 3 comparison, 2 aggregation, 1 causal) |
+| …1 step from the top 3 / top 1 | 0 / 0 | 1 / 1 | 2 / 1 |
+| …of those, already in the 3.5 candidate pool | 0 | 0 | 5 |
+| Papers the expansion adds per question (median / max) | 13 / 104 | 13 / 104 | 15 / 348 |
+| Share of the added papers that are gold | 0% | 0.23% | 0.18% |
+| Recall today → upper bound with every neighbour ranked perfectly | 0.575 → 0.575 | 0.725 → 0.750 | 0.785 → 0.820 |
+
+- **Reading:** the citation links mostly don't connect the papers the search misses to the papers it finds. The few reachable misses would have to be picked out of about 14 extra papers per question, more than 99% of them wrong, and 5 of the 9 on the 100 were already in the pool (a ranking problem, as in 3.5, not a reach problem). The upper bound assumes perfect ranking, so the real gain would be smaller.
+- **Decision (user, 2026-12-19): not pursued.** Of the 9 reachable misses on the 100, 5 were already in the pool, so only 4 are newly reachable. Script and results: `s36_check.py`, `s36_results.json` (session scratchpad).
+
+#### 3.7: metadata filters, moved to plan 4.10 (agent) and 6.4 (interface) (user, 2026-12-19; approved)
+- **Why:** it's a feature, not a retrieval-quality fix, and the current benchmark has too few explicit filter questions to judge it reliably. Only 4 questions name years (Q004, Q006, Q008, Q017). They appear in both versions of the 20-question set (the same text) and not in the 100, and their gold papers differ between the keys (original key: Q008's two gold papers are from 2025, outside the asked range). On the reviewed key, against the default's results and the gold papers' years, a filter that simply obeyed those years would likely help Q008 ("papers from 2023-2024": gold 2023 and 2024, but 6 of its 10 results are 2025 papers) and maybe Q006 ("from 2020 to 2024": 3 results outside the range). It would hurt Q004 ("proposed in 2023", gold 2020 and 2023) and Q017 ("early work in 2021-2022 … later research", gold 2021 and 2024).
+- **Where it goes:** reading the question correctly is the agent's job (plan 4.10: the decomposer returns a filter only when the question clearly limits the papers; it uses LLM calls, so ask first, and it needs test questions with clear limits). A filter the user sets in the interface (plan 6.4) needs no guessing.
+- **Corpus facts checked:** years 2014–2026, mostly 2020–2025; citation counts median 7, 90% at or below 104, max 228,510.
+
+#### 3.8: re-chunking, skipped for now (user, 2026-12-19; approved)
+- **Why:** no measurement shows that chunking causes the remaining misses. The 3.5 pool ceiling (0.867 on the 100) shows about 13% of gold papers never reach the candidate pool, but that may just be questions worded unlike their papers. Each idea means re-embedding about 90,000 chunks, and any idea that is kept means a Pinecone upload. The agent's critical bugs (Phase 4) likely matter more to answer quality.
+- **When to revisit:** if Phases 4–5 show that missing papers hurt the answers. Start with context headers (plan 3.8, idea 1), screened locally with an on-GPU search and no Pinecone write, before anything is uploaded.
 
 #### 3.5: cross-encoder reranker on the fused pool (Step 1, offline; not kept, 2026-12-19)
 **What was tested.** The user and the reviewer approved the plan before any run, with the gates fixed in advance. Offline, $0: no project file changed, no LLM. 120 read-only Pinecone queries (the original and reviewed 20 share their question text, so 120 unique queries cover 140 rows); one connection retry, which returned.
@@ -71,7 +110,7 @@ The record of **what changed in v2, why, and how we know it worked**. The plan (
 - [reranker.py](src/retrieval/reranker.py) and the commented-out block in [retriever_node.py](src/agents/retriever_node.py) are unchanged.
 
 #### Deferred
-- 3.6 (citation-graph expansion) and 3.7 (metadata filters): optional. 3.8 (re-chunking) needs re-embedding and Pinecone writes, so it needs approval.
+- 3.6–3.8: see the entries above.
 - If the latency limit is revisited (for example, a GPU-only deployment), these numbers are the starting point. The scratchpad may be cleared, so a re-run would capture the pool again.
 
 ### Stage B: fixes + Checkpoint 3 (3.1–3.4, D4, 3.9, 3.10), ✅ done (last commit `138c227`)
