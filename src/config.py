@@ -172,9 +172,18 @@ V1_INDEX = IndexLayout("v1", PINECONE_INDEX, None, DB_PATH, INDEX_DIR, EMBEDDING
 V2_INDEX = IndexLayout("v2", "paperpilot-v2", INDEX_V2_DIR, INDEX_V2_DIR / "database" / "paperpilot_v2.db",
                        INDEX_V2_DIR / "bm25", INDEX_V2_DIR / "embeddings", query_prefix=BGE_QUERY_INSTRUCTION)
 INDEX_LAYOUTS = {layout.name: layout for layout in (V1_INDEX, V2_INDEX)}
-# The version the retriever reads unless told otherwise. It stays v1 until Phase 3 shows
-# that v2 retrieves better; PAPERPILOT_INDEX=v2 (or an explicit layout) selects v2.
-DEFAULT_INDEX = "v1"
+# The version the app (agent and API) reads unless told otherwise: v2 since Phase 3 (Checkpoint 3
+# passed with 3.10; switched after the agent and API rollout). PAPERPILOT_INDEX=v1 (or an explicit
+# layout) selects v1, which stays runnable.
+# Prerequisite: the active index's local files must be present. v2's are not in git: on a fresh
+# clone, restore the pinned snapshot first (RESTORE_COMMANDS["v2"]), then
+#     python -m scripts.artifacts verify --version v2.1
+# Without them the API answers 503 and names the command; the bundle itself is local (plan 7.5).
+DEFAULT_INDEX = "v2"
+RESTORE_COMMANDS = {
+    "v1": "python -m scripts.artifacts restore --bundle data/snapshots/paperpilot-v1-artifacts.zip",
+    "v2": "python -m scripts.artifacts restore --bundle data/snapshots/paperpilot-v2.1-artifacts.zip",
+}
 
 
 def index_layout(name: str | None = None) -> IndexLayout:

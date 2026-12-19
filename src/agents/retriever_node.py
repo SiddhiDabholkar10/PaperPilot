@@ -25,6 +25,11 @@ def get_retriever() -> HybridRetriever:
 _database_paths = {}   # index name -> its resolved database (resolving v2's hashes the file)
 
 
+def active_layout():
+    """The agent's active index: the built retriever's, else the one get_retriever() would build."""
+    return _retriever_instance.layout if _retriever_instance is not None else index_layout()
+
+
 def active_database():
     """
     The SQLite database of the agent's active index (review of the 3.10 rollout): the built
@@ -33,7 +38,7 @@ def active_database():
     """
     if _retriever_instance is not None:
         return _retriever_instance.db_path
-    layout = index_layout()
+    layout = active_layout()
     if layout.name not in _database_paths:
         _database_paths[layout.name] = database_path(layout)
     return _database_paths[layout.name]

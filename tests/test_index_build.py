@@ -398,13 +398,15 @@ def test_the_encoder_identity_pins_the_model_revision(monkeypatch):
     assert encoder_identity() != identity  # a new revision is a different encoder
 
 
-# --- the retriever picks a layout; v1 by default ------------------------------------------------
+# --- the retriever picks a layout; v2 by default since Phase 3 ----------------------------------
 
-def test_index_layout_defaults_to_v1(monkeypatch):
+def test_index_layout_defaults_to_v2_and_v1_stays_selectable(monkeypatch):
     monkeypatch.delenv("PAPERPILOT_INDEX", raising=False)
+    assert index_layout() is V2_INDEX
+    assert index_layout("v1") is V1_INDEX
+    monkeypatch.setenv("PAPERPILOT_INDEX", "v1")
     assert index_layout() is V1_INDEX
-    assert index_layout("v2") is V2_INDEX
-    monkeypatch.setenv("PAPERPILOT_INDEX", "v2")
+    monkeypatch.setenv("PAPERPILOT_INDEX", "  ")              # blank counts as unset
     assert index_layout() is V2_INDEX
     with pytest.raises(ValueError, match="unknown index version"):
         index_layout("v3")
@@ -449,14 +451,14 @@ def test_the_retriever_reads_the_layout_it_is_given(fake_retriever):
         layout, "index-v2", {"bm25": "v2"}, ["v2::chunk"], layout.db_path)
 
 
-def test_the_retriever_defaults_to_v1_and_follows_paperpilot_index(fake_retriever, monkeypatch):
+def test_the_retriever_defaults_to_v2_and_follows_paperpilot_index(fake_retriever, monkeypatch):
     v1, v2 = fake_retriever.layout("v1"), fake_retriever.layout("v2")
     monkeypatch.setitem(config.INDEX_LAYOUTS, "v1", v1)
     monkeypatch.setitem(config.INDEX_LAYOUTS, "v2", v2)
     monkeypatch.delenv("PAPERPILOT_INDEX", raising=False)
-    assert fake_retriever.module.HybridRetriever().index.name == "index-v1"
-    monkeypatch.setenv("PAPERPILOT_INDEX", "v2")
     assert fake_retriever.module.HybridRetriever().index.name == "index-v2"
+    monkeypatch.setenv("PAPERPILOT_INDEX", "v1")
+    assert fake_retriever.module.HybridRetriever().index.name == "index-v1"
 
 
 # --- the enriched file joins chunks by clean ID ------------------------------------------------

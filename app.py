@@ -67,13 +67,18 @@ def connect_database() -> sqlite3.Connection:
     (HTTP 503). SQLite reports some failures (e.g. a file that isn't a database) only at the first
     statement, so the connection is probed before it is returned (review of the API fix).
     """
-    from src.agents.retriever_node import active_database   # deferred: loads the retrieval stack
+    from src.agents.retriever_node import active_database, active_layout   # deferred: loads the retrieval stack
+    from src.config import RESTORE_COMMANDS
+    restore = ""   # the active index's restore command, once the index is known
     try:
+        # Inside the handler: an unknown PAPERPILOT_INDEX raises here (review of the default switch)
+        name = active_layout().name
+        restore = f"; restore index {name}'s artifacts: {RESTORE_COMMANDS[name]}"
         path = active_database()
-    except Exception as exc:  # noqa: BLE001 - e.g. no build.json, or a file that changed since its build
-        raise DatabaseUnavailable(f"the active index's database can't be resolved: {exc}") from exc
+    except Exception as exc:  # noqa: BLE001 - e.g. an unknown index, no build.json, a changed file
+        raise DatabaseUnavailable(f"the active index's database can't be resolved: {exc}{restore}") from exc
     if not path.is_file():
-        raise DatabaseUnavailable(f"the active index's database {path} is missing; restore its artifacts")
+        raise DatabaseUnavailable(f"the active index's database {path} is missing{restore}")
     conn = None
     try:
         conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
@@ -81,7 +86,7 @@ def connect_database() -> sqlite3.Connection:
     except sqlite3.Error as exc:
         if conn is not None:
             conn.close()
-        raise DatabaseUnavailable(f"the active index's database {path} can't be opened: {exc}") from exc
+        raise DatabaseUnavailable(f"the active index's database {path} can't be opened: {exc}{restore}") from exc
     return conn
 
 

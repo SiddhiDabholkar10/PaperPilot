@@ -710,9 +710,10 @@ def test_the_eval_accepts_the_default_weights_in_child_mode():
 CHECKPOINT3 = {"bm25_level": "parent", "rrf_weights": (1.0, 1.0), "top_k_dense": 30, "top_k_bm25": 10, "top_k": 10}
 
 
-def test_the_agent_table_covers_every_index_and_v1_stays_the_default():
-    assert set(config.AGENT_RETRIEVAL) == set(config.INDEX_LAYOUTS)
-    assert config.DEFAULT_INDEX == "v1", "v1 stays the default until the rollout is reviewed"
+def test_the_agent_table_covers_every_index_and_v2_is_the_default():
+    assert set(config.AGENT_RETRIEVAL) == set(config.INDEX_LAYOUTS) == set(config.RESTORE_COMMANDS)
+    assert config.DEFAULT_INDEX == "v2", "v2 since Phase 3 (Checkpoint 3 passed; agent and API rolled out)"
+    assert config.RESTORE_COMMANDS["v2"].endswith("data/snapshots/paperpilot-v2.1-artifacts.zip")
     v1 = config.agent_retrieval("v1")                     # v1's agent settings, unchanged
     assert v1["retriever"] == {"bm25_level": "child"}
     assert v1["first"] == {"top_k_dense": 10, "top_k_bm25": 10, "top_k": 10}
@@ -880,6 +881,7 @@ def test_the_api_follows_the_agents_built_retriever_not_a_later_environment(two_
     agent_on("v2", v2)                                     # the agent's retriever is built on v2
     monkeypatch.setenv("PAPERPILOT_INDEX", "v1")           # the environment changes afterwards
     assert client.get("/papers/A").json()["title"] == "Paper A (v2)"
+    assert retriever_node.active_layout().name == "v2"     # also the index a 503 message names
 
 
 def test_the_api_connection_is_read_only(two_dbs, api_on):
@@ -932,13 +934,63 @@ def test_a_database_that_cant_be_opened_is_a_503_not_a_500(v2, api_on, monkeypat
     v2.db_path.write_bytes(b"this is not a SQLite database" * 100)      # found only at the first statement
     for path in ("/stats", "/papers/A", "/health"):
         response = client.get(path)
-        assert response.status_code == 503 and "can't be opened" in response.json()["detail"]
+        detail = response.json()["detail"]
+        assert response.status_code == 503 and "can't be opened" in detail
+        assert config.RESTORE_COMMANDS["v2"] in detail                  # review of the switch: the command too
 
     def refuse(*args, **kwargs):                                        # the file vanishes or is locked
         raise sqlite3.OperationalError("unable to open database file")
     monkeypatch.setattr(api.sqlite3, "connect", refuse)
     response = client.get("/stats")
-    assert response.status_code == 503 and "unable to open database file" in response.json()["detail"]
+    detail = response.json()["detail"]
+    assert response.status_code == 503 and "unable to open database file" in detail
+    assert config.RESTORE_COMMANDS["v2"] in detail
+
+
+def test_an_unknown_paperpilot_index_is_a_503_with_the_reason_not_a_500(v2, api_on, monkeypatch):
+    """Review of the default switch: resolving the active index is inside the 503 handler."""
+    client = api_on("v2", v2)
+    monkeypatch.setenv("PAPERPILOT_INDEX", "v3")
+    for path in ("/stats", "/papers/A", "/health"):
+        response = client.get(path)
+        assert response.status_code == 503, path
+        detail = response.json()["detail"]
+        assert "can't be resolved" in detail and "unknown index version 'v3'" in detail
+        assert "restore index" not in detail                           # no index, so no command to name
+
+
+def test_with_paperpilot_index_unset_the_agent_and_api_use_v2_and_v1_is_an_override(two_dbs, v2p, api_on,
+                                                                                     monkeypatch):
+    """The switch to v2 (review of the API fix): unset = v2, PAPERPILOT_INDEX=v1 = v1."""
+    v1, v2 = two_dbs
+    client = api_on("v1", v1)
+    client = api_on("v2", v2)
+    monkeypatch.delenv("PAPERPILOT_INDEX")
+    assert client.get("/papers/A").json()["title"] == "Paper A (v2)"
+    assert client.get("/stats").json() == {"papers": 4, "chunks": 4}
+    r = retriever_node.get_retriever()
+    assert (r.layout.name, r.settings()["bm25_level"], r.settings()["rrf_weights"]["dense"]) == ("v2", "parent", 1.0)
+    assert retriever_node.pass_budgets(r.layout.name, 0) == {"top_k_dense": 30, "top_k_bm25": 10, "top_k": 10}
+
+    client = api_on("v1", v1)                                     # the explicit override
+    assert client.get("/papers/A").json()["title"] == "Paper A"
+    assert client.get("/stats").json() == {"papers": 4, "chunks": 3}
+    r = retriever_node.get_retriever()
+    assert (r.layout.name, r.settings()["bm25_level"], r.settings()["rrf_weights"]["dense"]) == ("v1", "child", 2.0)
+
+
+def test_a_missing_database_names_the_restore_command_for_the_active_index(v1, v2, api_on):
+    import gc
+    for name, layout in (("v2", v2), ("v1", v1)):
+        client = api_on(name, layout)
+        gc.collect()
+        layout.db_path.unlink()
+        detail = client.get("/stats").json()["detail"]
+        assert config.RESTORE_COMMANDS[name] in detail and f"index {name}'s artifacts" in detail
+    unbuilt = IndexLayout("v2", "index-v2", v2.db_path.parent / "nothing", v2.db_path.parent / "nothing" / "x.db",
+                          v2.db_path.parent / "b", v2.db_path.parent / "e")
+    detail = api_on("v2", unbuilt).get("/stats").json()["detail"]
+    assert "can't be resolved" in detail and config.RESTORE_COMMANDS["v2"] in detail
 
 
 def test_the_api_names_no_fixed_database():

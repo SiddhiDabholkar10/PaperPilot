@@ -112,7 +112,8 @@ class HybridRetriever:
                  top_k_bm25: int = TOP_K_BM25):
         """
         `layout` picks the index version (plan 2.0). Without one, PAPERPILOT_INDEX decides,
-        else config.DEFAULT_INDEX (v1 until Phase 3 shows v2 retrieves better). The query
+        else config.DEFAULT_INDEX (v2 since Phase 3). The constructor's own defaults are not the
+        app's configuration: the agent passes config.agent_retrieval(name)["retriever"]. The query
         prefix comes from the layout (plan 3.1); `max_chunks_per_paper` caps the results per
         paper (plan 3.2).
 
@@ -853,7 +854,12 @@ class HybridRetriever:
 
 
 if __name__ == "__main__":
-    retriever = HybridRetriever()
+    # The app's configuration for the active index (the agent's first pass), not the bare defaults
+    from src.config import agent_retrieval
+    demo_layout = index_layout()
+    demo_cfg = agent_retrieval(demo_layout.name)
+    retriever = HybridRetriever(demo_layout, **demo_cfg["retriever"])
+    demo_budgets = {k: v for k, v in demo_cfg["first"].items() if k != "top_k"}
 
     test_queries = [
         "how does the attention mechanism work in transformers",
@@ -866,7 +872,7 @@ if __name__ == "__main__":
         print(f"Query: {query}")
         print(f"{'='*60}")
 
-        results = retriever.retrieve(query, top_k=3, include_abstracts=True)
+        results = retriever.retrieve(query, top_k=3, include_abstracts=True, **demo_budgets)
 
         for i, chunk in enumerate(results):
             print(f"\n[{i+1}] {chunk.title[:55]}")
