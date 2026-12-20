@@ -44,3 +44,7 @@ Thumbs.db
 
 # Checksummed artifact bundles (scripts/artifacts.py); large, kept out of git
 data/snapshots/
+
+# LLM response cache for development runs (eval/agent_eval.py --llm-cache); holds prompts
+data/cache/
+eval/results/*.partial.jsonl

@@ -1,5 +1,9 @@
-from typing import Literal
+import threading
+from dataclasses import asdict
+from typing import Literal, Optional
+
 from langgraph.graph import StateGraph, END
+from opentelemetry.trace import Status, StatusCode
 
 from src.agents.state import AgentState
 from src.agents.decomposer import run_decomposer
@@ -8,9 +12,46 @@ from src.agents.critic import run_critic
 from src.agents.reformulator import run_reformulator
 from src.agents.synthesizer import run_synthesizer
 from src.agents.verifier import run_verifier
+from src.tracing import capture_content, get_tracer
 
 # Module-level default — overridden by state["max_iterations"] at runtime
 MAX_ITERATIONS = 2
+
+# Plan 4.0: one span per graph node ("agent.<node>"), under one "agent.run" span per question.
+# The LLM client's "llm.call" spans nest under the node that made the call.
+NODES = {
+    "decomposer": run_decomposer,
+    "retriever": run_retriever_node,
+    "critic": run_critic,
+    "reformulator": run_reformulator,
+    "synthesizer": run_synthesizer,
+    "verifier": run_verifier,
+}
+
+
+def traced_node(name: str, fn):
+    """Run a graph node inside its own span. The tracer is looked up per call, so tracing
+    turned on after the graph was compiled still records."""
+    def node(state: AgentState) -> AgentState:
+        with get_tracer(__name__).start_as_current_span(f"agent.{name}") as span:
+            span.set_attribute("agent.node", name)
+            span.set_attribute("agent.iteration", state.get("current_iteration", 0))
+            span.set_attribute("agent.retrieval_iterations", state.get("retrieval_iterations", 0))
+            try:
+                updated = fn(state)
+            except Exception as exc:
+                span.record_exception(exc)
+                span.set_status(Status(StatusCode.ERROR, type(exc).__name__))
+                raise
+            if name == "synthesizer" and updated.get("synthesis_status"):
+                span.set_attribute("agent.synthesis_status", updated["synthesis_status"])
+            if name == "critic" and updated.get("critic_decision"):
+                span.set_attribute("agent.critic_decision", updated["critic_decision"])
+            if name == "verifier" and updated.get("verification_status"):
+                span.set_attribute("agent.verification_status", updated["verification_status"])
+            return updated
+    node.__name__ = f"traced_{name}"
+    return node
 
 
 def route_after_critic(state: AgentState) -> Literal["reformulator", "synthesizer"]:
@@ -87,13 +128,9 @@ def build_graph() -> StateGraph:
     """
     graph = StateGraph(AgentState)
 
-    # Add nodes
-    graph.add_node("decomposer", run_decomposer)
-    graph.add_node("retriever", run_retriever_node)
-    graph.add_node("critic", run_critic)
-    graph.add_node("reformulator", run_reformulator)
-    graph.add_node("synthesizer", run_synthesizer)
-    graph.add_node("verifier", run_verifier)
+    # Add nodes, each inside its own span (plan 4.0)
+    for name, fn in NODES.items():
+        graph.add_node(name, traced_node(name, fn))
 
     # Entry point
     graph.set_entry_point("decomposer")
@@ -126,7 +163,29 @@ def build_graph() -> StateGraph:
     return graph
 
 
-def run_agent(query: str, max_iterations: int = MAX_ITERATIONS) -> dict:
+_compiled = None
+_compile_lock = threading.Lock()
+
+
+def compiled_graph():
+    """The compiled agent graph, built once per process (plan 4.8) instead of on every query."""
+    global _compiled
+    if _compiled is None:
+        with _compile_lock:
+            if _compiled is None:
+                _compiled = build_graph().compile()
+    return _compiled
+
+
+def retrieved_evidence(retrieved_chunks: dict) -> dict:
+    """Every chunk the agent retrieved, per sub-question, with its text (plan 4.0)."""
+    return {
+        sq: [asdict(c) if hasattr(c, "__dataclass_fields__") else dict(c) for c in chunks]
+        for sq, chunks in (retrieved_chunks or {}).items()
+    }
+
+
+def run_agent(query: str, max_iterations: int = MAX_ITERATIONS, run_id: Optional[str] = None) -> dict:
     """
     Run the full PaperPilot agent on a query.
     Returns a clean result dict for the API layer.
@@ -134,6 +193,15 @@ def run_agent(query: str, max_iterations: int = MAX_ITERATIONS) -> dict:
     Args:
         query: The research question to answer
         max_iterations: Max reformulation loops before forcing synthesis
+        run_id: Optional ID put on this question's root span, so one eval run's traces
+            can be filtered together (plan 4.0)
+
+    The result also carries the evidence (plan 4.0): `evidence.retrieved` holds every chunk
+    retrieved per sub-question, and `evidence.synthesizer` exactly what the synthesizer was
+    shown (per sub-question, the chunk excerpts sent, with chunk IDs). `synthesis_status` says
+    whether an answer was written ("ok") or not ("failed", "no_evidence"), separately from the
+    verifier's `verification_status`. An exception in the graph gives `error` and the status
+    "not_run".
     """
     print(f"\n{'='*60}")
     print(f"PaperPilot Agent")
@@ -141,8 +209,7 @@ def run_agent(query: str, max_iterations: int = MAX_ITERATIONS) -> dict:
     print(f"Max iterations: {max_iterations}")
     print(f"{'='*60}")
 
-    graph = build_graph()
-    app = graph.compile()
+    app = compiled_graph()
 
     initial_state: AgentState = {
         "original_query": query,
@@ -151,19 +218,35 @@ def run_agent(query: str, max_iterations: int = MAX_ITERATIONS) -> dict:
         "reasoning_trace": []
     }
 
-    try:
-        final_state = app.invoke(initial_state)
-    except Exception as e:
-        print(f"\n  Graph execution failed: {e}")
-        return {
-            "query": query,
-            "answer": f"Agent execution failed: {str(e)}",
-            "citations": [],
-            "verification_status": "failed",
-            "reasoning_trace": [],
-            "iterations_used": 0,
-            "error": str(e)
-        }
+    with get_tracer(__name__).start_as_current_span("agent.run") as span:
+        span.set_attribute("agent.max_iterations", max_iterations)
+        if run_id:
+            span.set_attribute("paperpilot.run_id", run_id)
+        if capture_content():
+            span.set_attribute("agent.query", query)
+        try:
+            final_state = app.invoke(initial_state)
+        except Exception as e:
+            print(f"\n  Graph execution failed: {e}")
+            span.record_exception(e)
+            span.set_status(Status(StatusCode.ERROR, type(e).__name__))
+            return {
+                "query": query,
+                "answer": f"Agent execution failed: {str(e)}",
+                "citations": [],
+                "verification_status": "failed",
+                "reasoning_trace": [],
+                "iterations_used": 0,
+                "error": str(e),
+                "synthesis_status": "not_run",
+                "synthesis_error": "",
+                "evidence": {"retrieved": {}, "synthesizer": []},
+                "run_id": run_id,
+            }
+        span.set_attribute("agent.iterations_used", final_state.get("current_iteration", 0))
+        span.set_attribute("agent.synthesis_status", final_state.get("synthesis_status", "unknown"))
+        span.set_attribute("agent.verification_status", final_state.get("verification_status", "unknown"))
+        span.set_attribute("agent.citation_count", len(final_state.get("citations", [])))
 
     # Build clean result dict for API layer
     result = {
@@ -176,7 +259,14 @@ def run_agent(query: str, max_iterations: int = MAX_ITERATIONS) -> dict:
         "sub_questions": final_state.get("sub_questions", []),
         "question_type": final_state.get("question_type", ""),
         "critic_decision": final_state.get("critic_decision", ""),
-        "unsupported_claims": final_state.get("unsupported_claims", [])
+        "unsupported_claims": final_state.get("unsupported_claims", []),
+        "synthesis_status": final_state.get("synthesis_status", "unknown"),
+        "synthesis_error": final_state.get("synthesis_error", ""),
+        "evidence": {
+            "retrieved": retrieved_evidence(final_state.get("retrieved_chunks", {})),
+            "synthesizer": final_state.get("synthesis_evidence", []),
+        },
+        "run_id": run_id,
     }
 
     print(f"\n{'='*60}")

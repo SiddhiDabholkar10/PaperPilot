@@ -51,6 +51,84 @@ Return this exact structure:
 Citation format: [arxiv_id] e.g. [1706.03762]
 The citations list should contain all unique arxiv_ids cited in the answer."""
 
+# Hard cap on chunks across all sub-questions
+MAX_TOTAL_CHUNKS = 20
+
+# synthesis_status values (plan 4.0): the eval counts anything but "ok" as a failed answer
+SYNTHESIS_OK = "ok"
+SYNTHESIS_FAILED = "failed"            # every attempt failed; the answer is the "Unable to synthesize" text
+SYNTHESIS_NO_EVIDENCE = "no_evidence"  # nothing was retrieved, so no LLM call was made
+
+
+def _select_synthesis_evidence(
+    sub_questions: list[str],
+    retrieved_chunks: dict,
+    critic_results: dict,
+    max_chunks: int = MAX_CHUNKS_PER_SQ,
+    max_chars: int = MAX_CHUNK_CHARS
+) -> list[dict]:
+    """
+    The evidence the synthesizer is shown, exactly as shown (plan 4.0): one group per
+    sub-question, in order, with its sufficiency status and the chunks sent. Only hybrid
+    chunks are sent (abstract supplements are not), at most max_chunks per sub-question
+    and MAX_TOTAL_CHUNKS in all, each cut to max_chars ("..." added when cut).
+    _format_chunks_for_synthesis renders these groups as the prompt text, so the record
+    and the prompt come from the same data.
+    """
+    groups = []
+    total_chunks_sent = 0
+
+    for sq in sub_questions:
+        if total_chunks_sent >= MAX_TOTAL_CHUNKS:
+            break
+
+        result = critic_results.get(sq, {})
+        decision = result.get("decision", "unknown")
+        status = "SUFFICIENT" if decision == "sufficient" else "INSUFFICIENT"
+        group = {"sub_question": sq, "status": status, "chunks": []}
+        groups.append(group)
+
+        chunks = retrieved_chunks.get(sq, [])
+        hybrid = [c for c in chunks if c.retrieval_method == "hybrid"]
+
+        for chunk in hybrid[:max_chunks]:
+            if total_chunks_sent >= MAX_TOTAL_CHUNKS:
+                break
+            text = chunk.text[:max_chars].strip()
+            truncated = len(chunk.text) > max_chars
+            if truncated:
+                text += "..."
+            group["chunks"].append({
+                "chunk_id": chunk.chunk_id,
+                "arxiv_id": chunk.arxiv_id,
+                "title": chunk.title[:70],
+                "year": chunk.year,
+                "section": chunk.section[:50],
+                "text": text,
+                "truncated": truncated,
+            })
+            total_chunks_sent += 1
+
+    return groups
+
+
+def _render_synthesis_evidence(groups: list[dict]) -> str:
+    """The prompt text for the selected evidence groups."""
+    lines = []
+    for group in groups:
+        lines.append(f"\n--- Sub-question [{group['status']}]: {group['sub_question']} ---")
+        if not group["chunks"]:
+            lines.append("No chunks retrieved for this sub-question.")
+            continue
+        for chunk in group["chunks"]:
+            lines.append(
+                f"\n[{chunk['arxiv_id']}] {chunk['title']} ({chunk['year']})"
+                f"\nSection: {chunk['section']}"
+                f"\nText: {chunk['text']}"
+            )
+    return "\n".join(lines)
+
+
 def _format_chunks_for_synthesis(
     sub_questions: list[str],
     retrieved_chunks: dict,
@@ -63,41 +141,9 @@ def _format_chunks_for_synthesis(
     Groups by sub-question with sufficiency status.
     Only includes hybrid chunks — abstracts supplement context silently.
     """
-    lines = []
-    total_chunks_sent = 0
-    MAX_TOTAL_CHUNKS = 20  # hard cap across all sub-questions
-
-    for sq in sub_questions:
-        if total_chunks_sent >= MAX_TOTAL_CHUNKS:
-            break
-
-        result = critic_results.get(sq, {})
-        decision = result.get("decision", "unknown")
-        status = "SUFFICIENT" if decision == "sufficient" else "INSUFFICIENT"
-
-        lines.append(f"\n--- Sub-question [{status}]: {sq} ---")
-
-        chunks = retrieved_chunks.get(sq, [])
-        hybrid = [c for c in chunks if c.retrieval_method == "hybrid"]
-
-        if not hybrid:
-            lines.append("No chunks retrieved for this sub-question.")
-            continue
-
-        for i, chunk in enumerate(hybrid[:max_chunks]):
-            if total_chunks_sent >= MAX_TOTAL_CHUNKS:
-                break
-            text = chunk.text[:max_chars].strip()
-            if len(chunk.text) > max_chars:
-                text += "..."
-            lines.append(
-                f"\n[{chunk.arxiv_id}] {chunk.title[:70]} ({chunk.year})"
-                f"\nSection: {chunk.section[:50]}"
-                f"\nText: {text}"
-            )
-            total_chunks_sent += 1
-
-    return "\n".join(lines)
+    return _render_synthesis_evidence(
+        _select_synthesis_evidence(sub_questions, retrieved_chunks, critic_results, max_chunks, max_chars)
+    )
 
 def _parse_synthesizer_response(raw: str) -> dict:
     """Parse LLM response to JSON with robust fallback strategies."""
@@ -232,13 +278,15 @@ def run_synthesizer(state: AgentState) -> AgentState:
         updated = dict(state)
         updated["draft_answer"] = "Insufficient evidence retrieved to answer this question."
         updated["citations"] = []
+        updated["synthesis_evidence"] = []
+        updated["synthesis_status"] = SYNTHESIS_NO_EVIDENCE
+        updated["synthesis_error"] = ""
         return updated
 
     llm = get_llm("synthesizer", temperature=0.1, max_tokens=800)
-    # Build evidence text
-    evidence_text = _format_chunks_for_synthesis(
-        sub_questions, retrieved_chunks, critic_results
-    )
+    # Build evidence text (and keep exactly what is sent, plan 4.0)
+    evidence_groups = _select_synthesis_evidence(sub_questions, retrieved_chunks, critic_results)
+    evidence_text = _render_synthesis_evidence(evidence_groups)
 
     # Build sufficiency summary for prompt
     sufficient_count = sum(
@@ -294,6 +342,14 @@ def run_synthesizer(state: AgentState) -> AgentState:
             elif attempt < 1:
                 time.sleep(1)
 
+    synthesis_status = SYNTHESIS_OK if output is not None else SYNTHESIS_FAILED
+    if output is not None and not output.answer.strip():
+        # The answer was non-empty before citation cleanup and empty after it (e.g. "[7]", or only
+        # citations outside the retrieved papers). Labelled a failure for measurement (review of
+        # Stage A); the flow is unchanged, so the baseline measures today's agent (4.3 changes retries).
+        synthesis_status = SYNTHESIS_FAILED
+        last_error = "ValueError: answer empty after citation cleanup"
+
     # Fallback
     if output is None:
         print(f"  Synthesizer fallback — minimal answer")
@@ -323,6 +379,9 @@ def run_synthesizer(state: AgentState) -> AgentState:
     updated_state["draft_answer"] = output.answer
     updated_state["citations"] = output.citations
     updated_state["evidence_gaps"] = gap_text if 'gap_text' in dir() else ""
+    updated_state["synthesis_evidence"] = evidence_groups
+    updated_state["synthesis_status"] = synthesis_status
+    updated_state["synthesis_error"] = last_error if synthesis_status == SYNTHESIS_FAILED else ""
 
     print(f"\n  Answer ({len(output.answer)} chars, {len(output.citations)} citations):")
     print(f"  {output.answer[:300]}...")

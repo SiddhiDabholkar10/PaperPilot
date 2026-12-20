@@ -49,6 +49,12 @@ class AgentState(TypedDict, total=False):
     # --- Synthesizer output ---
     draft_answer: str
     citations: list[str]
+    # Plan 4.0: what the synthesizer was shown, exactly (per sub-question: status and the chunk
+    # excerpts sent, with chunk IDs), and whether it produced an answer ("ok", "failed",
+    # "no_evidence") with the last error when it failed. Declared here, or LangGraph drops them.
+    synthesis_evidence: list[dict]
+    synthesis_status: Literal["ok", "failed", "no_evidence"]
+    synthesis_error: str
 
     # --- Verifier output ---
     verified_answer: str

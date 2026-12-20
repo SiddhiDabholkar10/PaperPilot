@@ -1,0 +1,95 @@
+{
+  "description": "Phase 4 dev set (plan 4.0): 10 fixed questions from the 100 for cheap development runs. Checkpoints use all 100.",
+  "source": "expanded100",
+  "source_sha256": "4ddb841cd72b040330b52c1c463be4ce021dbcf31f04aafc646448dd441d3cd4",
+  "rule": "For each question type (sorted), one question whose synthesis failed in the frozen v1 run (eval/baseline_v1/agent_eval_results.json) and one whose didn't. Q059 and Q067 (failed on both attempts in Experiment 2) fill their own slots; every other slot is random.Random(seed).choice over the sorted IDs of its group, drawn in type order, failed slot first (eval.agent_eval.build_dev_set).",
+  "seed": 4,
+  "forced": [
+    "Q059",
+    "Q067"
+  ],
+  "ids": [
+    "Q059",
+    "Q054",
+    "Q013",
+    "Q005",
+    "Q067",
+    "Q075",
+    "Q039",
+    "Q030",
+    "Q081",
+    "Q085"
+  ],
+  "questions": [
+    {
+      "id": "Q059",
+      "type": "aggregation",
+      "difficulty": "medium",
+      "hops": 3,
+      "v1_synthesis_failed": true
+    },
+    {
+      "id": "Q054",
+      "type": "aggregation",
+      "difficulty": "medium",
+      "hops": 3,
+      "v1_synthesis_failed": false
+    },
+    {
+      "id": "Q013",
+      "type": "bridge",
+      "difficulty": "hard",
+      "hops": 3,
+      "v1_synthesis_failed": true
+    },
+    {
+      "id": "Q005",
+      "type": "bridge",
+      "difficulty": "hard",
+      "hops": 3,
+      "v1_synthesis_failed": false
+    },
+    {
+      "id": "Q067",
+      "type": "causal",
+      "difficulty": "hard",
+      "hops": 3,
+      "v1_synthesis_failed": true
+    },
+    {
+      "id": "Q075",
+      "type": "causal",
+      "difficulty": "hard",
+      "hops": 3,
+      "v1_synthesis_failed": false
+    },
+    {
+      "id": "Q039",
+      "type": "comparison",
+      "difficulty": "medium",
+      "hops": 2,
+      "v1_synthesis_failed": true
+    },
+    {
+      "id": "Q030",
+      "type": "comparison",
+      "difficulty": "medium",
+      "hops": 2,
+      "v1_synthesis_failed": false
+    },
+    {
+      "id": "Q081",
+      "type": "definition",
+      "difficulty": "medium",
+      "hops": 2,
+      "v1_synthesis_failed": true
+    },
+    {
+      "id": "Q085",
+      "type": "definition",
+      "difficulty": "medium",
+      "hops": 2,
+      "v1_synthesis_failed": false
+    }
+  ]
+}

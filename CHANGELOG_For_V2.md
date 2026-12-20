@@ -12,6 +12,86 @@ The record of **what changed in v2, why, and how we know it worked**. The plan (
 
 ---
 
+## Phase 4: Agent
+
+**Status:** 🔄 In progress (started 2026-12-19). Three stages agreed (user, 2026-12-19): **A measure** (4.0, plus 4.8's compile-once and docstring), **B a reliable, honest writer** (4.1 → 4.4 → 4.3 → 4.2, measured one at a time), **C the loop, the verifier and Checkpoint 4** (4.5 + 4.6, then 4.7). Models stay as today throughout (choice per agent at 5.0). **Stage A: offline work done; review round 1 fixed (2 blockers, 1 nitpick); Checkpoint 4 thresholds frozen; the two paid "before" runs done ($0.138: failures 4 and 1 of 10, precision on citing answers 0.389 / 0.308); ✅ signed off (2026-12-20).**
+
+### Stage A: measure (4.0; 4.8 compile-once and docstring), ✅ signed off (2026-12-20)
+
+#### What changed
+| Item | Change |
+|---|---|
+| LLM client | [llm_client.py](src/agents/llm_client.py): `get_llm()` returns a `TracedLLM` with the same `.invoke(messages)`. Per call: one `llm.call` span (node, model, attempt on the node's client, temperature, `max_tokens`, `extra_body`, request key, cache status; from the response `finish_reason`, prompt / completion / reasoning tokens, cost; an error event and ERROR status when the call raises), and one record in the usage ledger (`track_usage()`). Prompt and answer text only with `capture_content()`. New optional `extra_body` argument (for 4.3's reasoning setting). Docstring corrected (4.8): V3 for four nodes, V4 Flash for the synthesizer |
+| Response cache | Off unless `set_llm_cache(path)` (the eval's `--llm-cache`); nothing turns it on from the environment, so the API and checkpoint runs never use it. One SQLite file; key = SHA-256 of the canonical request: endpoint, model, every generation setting and every message's role and text. The same settings dict builds the real request. Only completed responses are stored, as received (`finish_reason` included); a call that raises stores nothing. Hits are labelled `hit`, cost 0, with the original cost as `cost_saved`. `data/cache/` is git-ignored (it holds prompts) |
+| Synthesizer evidence | [synthesizer.py](src/agents/synthesizer.py): the selection (`_select_synthesis_evidence`) is split from the text (`_render_synthesis_evidence`), so the record and the prompt come from the same data: per sub-question, its status and the chunks sent (chunk ID, paper, title, year, section, the excerpt exactly as sent, whether it was cut). Recorded even when synthesis fails. New `synthesis_status` (`ok` / `failed` / `no_evidence`) and `synthesis_error`, declared in [state.py](src/agents/state.py) (undeclared keys are dropped by LangGraph). The prompt text is unchanged |
+| Graph | [graph.py](src/agents/graph.py): one `agent.<node>` span per node under one `agent.run` span per question (run ID, iterations, synthesis and verification status, citation count; the query only with content capture). Compiled once per process (4.8). `run_agent(..., run_id=None)` also returns `evidence.retrieved` (every chunk per sub-question, with text), `evidence.synthesizer`, `synthesis_status` / `synthesis_error`; a graph exception gives `synthesis_status: "not_run"` and `error` |
+| Agent eval | [agent_eval.py](eval/agent_eval.py) rewritten as a CLI (importing it no longer runs anything). `--index` sets the index; the corpus comes from that index's database (not `config.DB_PATH`). Gold sets through the retrieval eval's normalizer (fixes the `type`/`required_hops` mismatch). **No LLM call without `--paid`**: without it, a dry run prints the question count and an estimate (exit 5). Per question: outcome (answered / synthesis_failed / no_evidence / agent_error), verifier verdict kept apart, citation precision and recall, the synthesizer's evidence exactly, retrieved chunk IDs (texts resolve in the database; about 19 KB per question), LLM usage (calls, provider calls, cache hits, errors, cost, tokens, `finish_reason` per node). Averages over **all** questions count a question citing nothing as 0. With tracing on, each question's spans are checked (one `agent.run`, nodes under it, every `llm.call` under a node, as many `llm.call` spans as ledger calls; exit 3 otherwise). Reports never overwrite and are refused in `eval/baseline_v1/`; progress goes to a `.partial.jsonl` beside the report until it is published. `--rescore FILE` scores an old results file with the new metrics, free |
+| Dev set | [dev_set_phase4.json](eval/dev_set_phase4.json): 10 questions from the 100, 2 per type, one that failed synthesis in the frozen v1 run and one that didn't, per type. Q059 and Q067 (failed twice in Experiment 2) are fixed; the other slots are seeded random choices (seed 4, `build_dev_set`). Q059, Q054 (aggregation), Q013, Q005 (bridge), Q067, Q075 (causal), Q039, Q030 (comparison), Q081, Q085 (definition); 5 medium / 5 hard. The file records the 100's SHA-256 and is refused if the 100 change |
+
+#### Review of the Stage A plan (reviewer, 2026-12-19), each requirement checked first
+| Finding (reviewer) | Checked | Resolution |
+|---|---|---|
+| Capture the evidence the writer actually saw; the synthesizer filters and cuts chunks | ✅ Only hybrid chunks, ≤6 per sub-question, ≤20 in all, each cut to 800 chars (+ "...") | Selection split from rendering; the record is saved even on failure. Tests: the prompt equals the pre-4.0 code's on a world that hits every limit; every recorded block appears in the prompt verbatim |
+| Errors dropped from averages would inflate recall; reproduce 0.253 and 0.195; keep synthesis errors apart from verdicts | ✅ The old eval averaged over non-errors only. On the frozen run, recall over answered questions only would read **0.814** instead of 0.627 | `_all` averages count failures as 0; outcome and verdict reported separately. `--rescore` of the frozen run: precision **0.253** (77 citing answers) / **0.195** (all 100), recall **0.627**, 23 synthesis failures; the verifier had called all 23 failures `needs_revision` |
+| Key the cache on the full request; a changed budget or reasoning setting must miss; label hits; never cache errors or fallbacks | ✅ LangChain's own key includes `max_tokens` and `extra_body`, but only settings changed from their defaults, and has no hit label | Own key (above). Tests: model, `max_tokens`, temperature, reasoning setting, message text, role and system prompt each miss; a 429 stores nothing and the next identical call goes to the provider; hits labelled with cost 0. Node fallbacks never pass through the client |
+| Agree numerical Checkpoint 4 thresholds before Stage B tuning | Noted | Proposed with the "before" numbers, to be agreed before Stage B |
+
+#### Evidence
+- **Tests: 798 pass** (756 + 42 in [test_agent_measurement.py](tests/test_agent_measurement.py)); no network, GPU or LLM: fake chat model, fake retriever, the real graph. They cover the cache (off by default, hits, every change misses, errors not cached, truncated responses replayed as received), spans (usage, content opt-in, one per node, LLM calls under their node, the reformulation loop), the evidence record, compile-once, a graph exception, outcome classification, the frozen re-score, the dev-set rule and the CLI (dry run calls nothing; a paid run with fakes writes evidence, cache labels and checked spans).
+- **The tests catch each weakness put back** (throwaway plugin, no source edited): a cache key without the settings, 4 tests fail; failures dropped from averages, 2; the new state field undeclared, 2; the record keeping the uncut text, 3.
+- **Real retrieval, fake LLM ($0; Pinecone reads only; an invalid OpenRouter key as a second safeguard):** `agent_eval --index v2 --gold dev10 --limit 2 --paid --trace none`: exit 0, no span problems. The report records `paperpilot-v2` (90,497 vectors), the v2 database, build `20261129T182956Z-5c1c91` and generation `20261128T231808Z-def548`; the synthesizer saw 6 excerpts (6.1–6.2k prompt chars). Dry run: 803 papers, 10 questions, about $0.07 at the probe rate. Script: `s40_fake_llm_real_retrieval.py` (session scratchpad).
+- **Frozen-baseline note:** "7.8 papers cited per answer" (`eval/baseline_v1/README.md`) is the mean over all 100 questions; over the 77 citing answers it is 10.1.
+
+#### Review round 1 (2026-12-19): paid runs held; 2 blockers + 1 nitpick, each checked first
+| Finding (reviewer) | Checked | Resolution |
+|---|---|---|
+| 🔴 Run 1 can reuse replies even with an empty cache (the test shows question 2 reusing two of question 1's) | ✅ A read-write cache answers any later identical request in the same run: across questions, and within one question (a critic prompt repeated after a re-retrieval that finds the same chunks) | Write-only mode: `--llm-cache-write PATH` stores every reply and never reads (calls labelled `write`). Plan: Run 1 write-only, Run 2 cache off; both must show 0 hits. Tests: two identical calls in write-only mode are both paid, 1 entry stored, a later read-write run hits it; a CLI Run 1 / Run 2 pair shows 0 hits each, a later development run 8; the two cache options are exclusive |
+| 🔴 A blank answer can count as answered and earn citation credit | ✅ Reproduced: `"[7] [12, 13]"` cleans to `""` while the JSON's `2401.00001` survives as a verified citation, status `ok` | The synthesizer labels an answer emptied by cleanup `failed` ("answer empty after citation cleanup"); its flow is unchanged (no extra retry), so the baseline still measures today's agent. The eval classifies any blank answer as `synthesis_failed` whatever its status, and only answered questions earn citation credit (the list that came back is kept as `returned_citations`). Tests: the cleanup case end to end (recall 0, precision none, no citing answer); blank answers with and without a status. The frozen re-score is unchanged (0.627 / 0.195 / 0.253): v1's failures cited nothing |
+| 🟡 The SDK retries 429s internally, unseen | ✅ `ChatOpenAI.max_retries` is unset, so the OpenAI client's default of **2** applies | Kept for the baseline. The ledger reports `surfaced_errors` and `surfaced_429`; the report records `llm_sdk_max_retries` (2); the client's docstring says so. 4.1 takes retries over |
+
+- **Thresholds frozen** in the plan (Checkpoint 4; reviewer-approved, before Stage B): synthesis failures 0 / 100, silent fallbacks 0, citation precision ≥ 0.40 (all 100 and citing answers), citation recall ≥ 0.60 (all 100), the planted fake claim caught and at least one `failed` verdict.
+- **Tests: 806 pass** (798 + 8). The tests catch each weakness put back: write-only that still reads, 2 fail; blank answers trusted as answered, 1; failed answers keeping credit, 3; the synthesizer not labelling an emptied answer, 1.
+- **Noted for Stage B (4.2), not changed:** a citation listed in the JSON but absent from the answer text still counts, as in v1.
+
+#### The "before" runs (2026-12-20, approved; $0.138 in all)
+Today's agent, unchanged, on v2 retrieval and the 10-question dev set, `--trace none`. Run 1 with `--llm-cache-write data/cache/llm_cache.sqlite` (a fresh file), Run 2 with the cache off. Reports: `eval/results/agent_v2_dev10_20261220T010455Z_b809f8.json` (Run 1), `agent_v2_dev10_20261220T011433Z_b4c077.json` (Run 2).
+- **Checks:** both cover 10 / 10 questions with **0 cache hits** (Run 1: every call `write`, 85 stored, all before Run 2 began; Run 2: every call `off`); 0 span problems; 0 surfaced errors or 429s; no node other than the synthesizer made a second attempt, and no run fell back to a single sub-question, so no silent fallback happened.
+
+| | Run 1 | Run 2 | v1 frozen (100 questions) |
+|---|---|---|---|
+| Synthesis failures | **4 / 10** | **1 / 10** | 23 / 100 |
+| Citation recall, all questions | 0.567 | 0.867 | 0.627 |
+| Citation recall, answered questions | 0.944 | 0.963 | 0.814 |
+| Citation precision, all / citing answers | 0.233 / 0.389 | 0.277 / 0.308 | 0.195 / 0.253 |
+| Papers cited per citing answer (gold 2.6) | 7.3 | 9.4 | 10.1 |
+| Verifier, answered (passed / needs_revision / failed) | 3 / 3 / 0 | 7 / 2 / 0 | 28 / 49 / 0 |
+| Runs using the maximum 2 iterations | 10 / 10 | 10 / 10 | 100 / 100 |
+| Cost (per question) | $0.065 ($0.0065) | $0.073 ($0.0073) | about $0.007 (probe) |
+
+- **Run-to-run variation is large on 10 questions.** The failures hit different questions (Run 1: Q059, Q054, Q013, Q039; Run 2: Q067), and they alone move recall over all questions by 0.30. The decomposer wrote identical sub-questions for only 1 of 10 questions. Recall on answered questions (0.94–0.96) and precision on citing answers (0.31–0.39) vary much less. Stage B dev runs can reuse Run 1's replies through the cache, but only for calls whose whole prompt is unchanged: a change upstream alters the prompts after it, so a node whose code is unchanged can still miss (e.g. a new synthesizer answer gives the verifier a new prompt). Reports now count cache use per node (`cache_by_node`), so a comparison shows which calls were replayed.
+- **Synthesizer (confirms 4.3, plus one new detail):** 35 calls over both runs. All 15 that ended `stop` used 0 reasoning tokens. Of the 20 that hit `length` (800 tokens), 16 had spent 616–804 tokens reasoning, and **4 had used no reasoning but their answer alone exceeded 800 tokens**. So raising `max_tokens` is needed even with reasoning off.
+- **Other baselines for Stage B/C:** every run used 2 iterations (4.5); the verifier never returned `failed` (4.7); the critic is the largest cost (30 calls, $0.038 of Run 1's $0.065, 58%).
+
+#### Sign-off (reviewer, 2026-12-20): ✅ Stage A signed off; 1 non-blocking note + 1 nitpick, each checked first
+| Finding (reviewer) | Checked | Resolution |
+|---|---|---|
+| The Stage B cache claim needs a qualifier: a change upstream can make an unchanged node miss; report hits and misses by node | ✅ The key holds the whole prompt, and later prompts carry earlier outputs (the verifier's holds the answer) | Wording above corrected. `cache_by_node` in every ledger summary and printed per run. Test: a changed synthesizer answer leaves the decomposer, critic and synthesizer as hits and makes the verifier miss |
+| 🟡 The report's top-level `top_k_dense: 15` is the retriever default; the agent uses 30 (`agent_retrieval`) | ✅ `describe_run` reports the retriever's call defaults; the agent passes its own budgets (30 / 10 / 10 first, 30 / 10 / 15 retry) | Future agent reports move `top_k` / `top_k_dense` / `top_k_bm25` to `retriever_call_defaults_not_used_by_agent`; `agent_retrieval` stays the record of what was used. Test added. The two baseline reports are unchanged |
+| Note: the 5 questions answered in both runs had identical recall; keep all-question recall as the checkpoint metric | ✅ Q005, Q075, Q030, Q081, Q085: equal recall in both runs | Kept: Checkpoint 4 uses recall over all 100 questions |
+
+- **Tests: 808 pass** (806 + 2).
+- **Phase 4 spend so far:** $0.138.
+
+#### Open (Stage A)
+- Still on `config.DB_PATH`: [ragas_eval.py](eval/ragas_eval.py), [generate_gold_questions.py](eval/generate_gold_questions.py) (plan 5.1).
+
+### Plan addition (2026-12-17): MCP server pilot (4.9)
+- **What changed (plan only):** new item 4.9, an MCP server built with FastMCP as a local pilot after Checkpoint 4: `search_papers`, `get_paper`, `corpus_stats` (free) and `ask_question` (paid, with a call limit). A budget row was added (~$0.05).
+- **Why:** to let AI assistants use PaperPilot as a tool. It comes after Phase 4 so it exposes the fixed agent, not v1's.
+- **Decisions:** Phase 5 runs exactly as planned. The pilot is a thin wrapper that changes no agent or retriever code; its dependencies go in a separate requirements file; local stdio only.
+
+---
+
 ## Phase 3: Retrieval
 
 **Status:** ✅ Done (2026-12-19). Checkpoint 3 passed; Stage C closed; Phase 4 is next. Three stages agreed (A measure, B fixes + Checkpoint 3, C improvements). **Stage A (3.0): ✅ done and signed off** (2026-12-18; review round 1: 4 of 4 findings confirmed and fixed); committed as `df7bcdc`. **Stage B:** diagnosis ✅ signed off; item 1 (3.1–3.4, D4) ✅ signed off (2026-12-19, after the review blocker was fixed), committed as `93e19cc`; reviewed 20-question key approved (gate 0.708 / 0.738); 3.9 built and measured (0.533 / 0.658 / 0.760, BM25 about 3.5x faster; snapshot `v2.1` restores and verifies); ✅ signed off (2026-12-19, after 1 blocker + 1 nitpick were fixed). **3.10** (equal-weight RRF, 30 dense / 10 BM25 parents; opt-in, approved after the Stage C diagnosis) measured live: 0.725 / 0.785; ✅ signed off (2026-12-19). **Checkpoint 3 passed** (retrieval). Agent rollout ✅ signed off (a separate diff, checked against the v2.1 artifacts). API fix ✅ signed off (the API reads the active index's database; checked with only v2.1 restored), committed as `363ca81`. **Default switch to v2** built as a separate change: restore prerequisite documented; smoke-tested with `PAPERPILOT_INDEX` unset (v2) and `v1`; checkpoint re-run unchanged (0.725 / 0.785); ✅ signed off after 1 blocker + 1 nitpick were fixed; committed as `138c227`. **Stage B ✅ done.** **Stage C (improvements), 🔄 in progress:** 3.5 (cross-encoder reranker on the fused pool) **measured offline, not kept**. bge-reranker-v2-m3 raised recall on the 100 to 0.832 (+0.047), but its scoring alone took 1,389 ms median on the GPU against the +150 ms limit. The v2 ranking is unchanged, and no code changed. 3.7 (metadata filters) moved to plan 4.10 / 6.4; 3.8 (re-chunking) skipped for now. 3.6 (citation-graph expansion) checked offline: it reaches very few of the missed papers; not pursued. **Stage C closed.**
@@ -419,13 +499,6 @@ Four findings, each confirmed in the code first; all fixed.
 - Stage B starts with a diagnosis of the v2 drop (dense-only and BM25-only recall per version, as in Experiment 1) before any fix.
 
 ---
-
-## Phase 4: Agent (not started)
-
-### Plan addition (2026-12-17): MCP server pilot (4.9)
-- **What changed (plan only):** new item 4.9, an MCP server built with FastMCP as a local pilot after Checkpoint 4: `search_papers`, `get_paper`, `corpus_stats` (free) and `ask_question` (paid, with a call limit). A budget row was added (~$0.05).
-- **Why:** to let AI assistants use PaperPilot as a tool. It comes after Phase 4 so it exposes the fixed agent, not v1's.
-- **Decisions:** Phase 5 runs exactly as planned. The pilot is a thin wrapper that changes no agent or retriever code; its dependencies go in a separate requirements file; local stdio only.
 
 ## Phase 2: Indexing
 
