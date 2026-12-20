@@ -739,3 +739,89 @@ def test_fewer_replayed_calls_than_the_reference_is_not_comparable():
 def test_expect_evidence_needs_the_replayed_nodes():
     with pytest.raises(SystemExit):
         agent_eval.parse_args(["--index", "v2", "--llm-cache", "c", "--expect-evidence", "r.json"])
+
+
+# ── Plan 4.2 part 2a: grouped citations in the synthesizer ───────────────────
+
+from src.agents import citations, synthesizer  # noqa: E402
+
+A, B, C, OUT = "2401.00001", "2401.00002", "2401.00003", "2999.99999"     # OUT: not in the evidence
+EVIDENCE = {"sq": [chunk(A, 1, "a"), chunk(B, 1, "b"), chunk(C, 1, "c")]}
+
+
+@pytest.mark.parametrize("text, drop, expected", [
+    (f"x [{A}, {OUT}, {B}] y", [OUT], f"x [{A}, {B}] y"),                  # only the unsupported ID goes
+    (f"x [{OUT}; {A}] y", [OUT], f"x [{A}] y"),
+    (f"x [{OUT}] y", [OUT], "x  y"),                                       # nothing left: bracket goes
+    (f"x [{OUT}, Table 2] y", [OUT], "x  y"),
+    (f"x [{OUT}v2, {A}] y", [OUT], f"x [{A}] y"),                          # versioned
+    (f"x [{A};{B}] and [7] y", [OUT], f"x [{A};{B}] and [7] y"),           # untouched, byte for byte
+    (f"bare {OUT} stays", [OUT], f"bare {OUT} stays"),
+    (f"x [{A}, {B} and {OUT}] y", [OUT], f"x [{A}, {B}] y"),               # "and" joins items (review 2a)
+    (f"x [{OUT} and {A}] y", [OUT], f"x [{A}] y"),
+    (f"x [{A} & {OUT}] y", [OUT], f"x [{A}] y"),
+    (f"x [{A} or {OUT}] y", [OUT], f"x [{A}] y"),                          # no dangling "or" (review 2a)
+    (f"x [{A}/{OUT}] y", [OUT], f"x [{A}] y"),                              # an odd joiner: A still kept
+])
+def test_remove_ids_keeps_the_supported_ids_of_a_group(text, drop, expected):
+    assert citations.remove_ids(text, drop) == expected
+
+
+@pytest.mark.parametrize("inner", [
+    "{a}, {b} and {x}", "{x} and {a}, {b}", "{a}; {x}; {b}", "{a} & {x} & {b}", "{a}/{x}", "{x}-{a}",
+    "{a} or {x}", "{a}, {x}v2 and {b}", "{x}, Table 2, {a}", "{x}", "{a} and {b}", "{a}, {x} and {x}",
+])
+def test_remove_ids_never_removes_an_id_it_was_not_given(inner):
+    text = "Claim [" + inner.format(a=A, b=B, x=OUT) + "] and [" + C + "]."
+    left = citations.cited_ids(citations.remove_ids(text, [OUT]))
+    assert left == sorted(set(citations.cited_ids(text)) - {OUT})
+
+
+def test_the_eval_and_the_synthesizer_share_one_citation_reader():
+    text = f"[{A}, {B}] and [{C}v3] but not {OUT}"
+    assert agent_eval.inline_citations(text) == citations.cited_ids(text) == [A, B, C]
+
+
+def test_synthesizer_reads_every_id_of_a_group():
+    out = synthesizer._validate_synthesizer_output(
+        {"answer": f"Both agree [{A}, {B}]. Also [{C}].", "citations": []}, EVIDENCE)
+    assert sorted(out.citations) == [A, B, C]                 # no list: derived from the text, groups included
+    out = synthesizer._validate_synthesizer_output(
+        {"answer": f"Both agree [{A}, {B}].", "citations": [A]}, EVIDENCE)
+    assert sorted(out.citations) == [A, B]                    # B is only in the group, still added
+
+
+def test_synthesizer_removes_an_unsupported_id_from_a_group_and_keeps_the_rest():
+    out = synthesizer._validate_synthesizer_output(
+        {"answer": f"Shown [{A}, {OUT}, {B}]. Only [{OUT}].", "citations": [A, B, OUT]}, EVIDENCE)
+    assert out.answer == f"Shown [{A}, {B}]. Only ."
+    assert sorted(out.citations) == [A, B]
+    assert citations.cited_ids(out.answer) == [A, B]          # nothing unsupported left in the text
+
+
+def test_removing_an_unsupported_id_keeps_a_supported_one_joined_by_and():
+    # review of 2a: "[A, B and X]" lost B from the text while the returned list still credited it
+    out = synthesizer._validate_synthesizer_output(
+        {"answer": f"Shown [{A}, {B} and {OUT}].", "citations": [A, B, OUT]}, EVIDENCE)
+    assert out.answer == f"Shown [{A}, {B}]."
+    assert sorted(out.citations) == [A, B]
+    assert citations.cited_ids(out.answer) == sorted(out.citations)   # the text and the list agree
+
+
+@pytest.mark.parametrize("answer, group", [
+    (f"Spaced [{A} , {B}]. Cut off [{C} . End.", f"[{A} , {B}]"),
+    (f"Joined [{A} and {B}]. Cut off [{C} . End.", f"[{A} and {B}]"),   # review of 2a
+    (f"Cut off [{C} . Then joined [{A} and {B}].", f"[{A} and {B}]"),  # unclosed before a closed group
+])
+def test_missing_bracket_repair_only_touches_an_unclosed_bracket(answer, group):
+    out = synthesizer._validate_synthesizer_output({"answer": answer, "citations": []}, EVIDENCE)
+    assert group in out.answer                                 # the closed group is left whole
+    assert f"[{C}] ." in out.answer                            # the unclosed bracket is still repaired
+    assert sorted(out.citations) == [A, B, C]
+    assert citations.cited_ids(out.answer) == [A, B, C]
+
+
+def test_missing_bracket_repair_at_the_end_of_the_answer():
+    out = synthesizer._validate_synthesizer_output({"answer": f"Shown [{A}] and cut off [{C} .",
+                                                    "citations": []}, EVIDENCE)
+    assert out.answer.endswith(f"[{C}] .") and sorted(out.citations) == [A, C]

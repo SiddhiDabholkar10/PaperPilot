@@ -69,7 +69,6 @@ import argparse
 import json
 import os
 import random
-import re
 import sqlite3
 import sys
 import time
@@ -83,6 +82,7 @@ from opentelemetry.sdk.trace import SpanProcessor
 from eval.retrieval_eval import (
     FROZEN_DIR, GOLD_SETS, RESULTS_DIR, GoldSetError, _rel, check_output, load_gold, publish,
 )
+from src.agents.citations import cited_ids
 from src.config import (
     EVAL_DIR, INDEX_LAYOUTS, LLM_MODELS, SYNTHESIZER_MAX_TOKENS, SYNTHESIZER_REASONING_CHOICES,
     SYNTHESIZER_RETRY_MAX_TOKENS, TRACING_EXPORTER, agent_retrieval, synthesizer_reasoning,
@@ -186,8 +186,6 @@ def classify(result: dict) -> str:
 
 
 CITATION_RULES = ("listed", "inline")
-_BRACKETS = re.compile(r"\[([^\[\]]*)\]")
-_ARXIV_ID = re.compile(r"(?<![\d.])(\d{4}\.\d{4,5})(?:v\d+)?(?!\d)")
 
 
 def inline_citations(answer: str) -> list:
@@ -195,8 +193,9 @@ def inline_citations(answer: str) -> list:
     The arXiv IDs an answer cites in its text: every ID inside square brackets, one or several
     per bracket ("[2404.10636]", "[2404.10636, 2305.03210]"), version suffix dropped. Plan 4.2's
     inline-only rule scores these, what a reader sees, not the reply's separate citation list.
+    The synthesizer reads its answers with the same definition (src/agents/citations.py).
     """
-    return sorted({i for group in _BRACKETS.findall(answer or "") for i in _ARXIV_ID.findall(group)})
+    return cited_ids(answer)
 
 
 def credited_citations(outcome: str, cited, answer: str = "", rule: str = "listed") -> list:

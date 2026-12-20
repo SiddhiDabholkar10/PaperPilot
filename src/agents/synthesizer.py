@@ -4,6 +4,7 @@ from langchain_core.messages import SystemMessage, HumanMessage
 
 from src.agents.llm_client import LLMUnavailable, get_llm
 from src.agents.agent_utils import mark_degraded, parse_json_robust
+from src.agents.citations import cited_ids, remove_ids
 from src.agents.schemas import SynthesizerOutput
 from src.agents.state import AgentState
 from src.config import (
@@ -221,12 +222,14 @@ def _validate_synthesizer_output(
     # Case A: space inside brackets e.g. [2503.11108 ] → [2503.11108]
     answer = re.sub(r'\[(\d{4}\.\d{4,5})\s+\]', r'[\1]', answer)
     # Case B: missing closing bracket e.g. [2503.11108 . → [2503.11108].
-    answer = re.sub(r'\[(\d{4}\.\d{4,5})\s+(?=[^\]])', r'[\1] ', answer)
+    # Only an unclosed bracket: no "]" before the next "[" or the end. "[A , B]" and "[A and B]"
+    # are closed groups, left whole for the citation reader (plan 4.2)
+    answer = re.sub(r'\[(\d{4}\.\d{4,5})\s+(?=[^\[\]]*(?:\[|$))', r'[\1] ', answer)
 
     answer = re.sub(r'\s+', ' ', answer).strip()
 
-    # Step 2: Extract arxiv IDs from cleaned answer
-    cited_in_text = set(re.findall(r'\[\s*(\d{4}\.\d{4,5})\s*\]', answer))
+    # Step 2: Extract arxiv IDs from cleaned answer, every ID of a grouped citation included
+    cited_in_text = set(cited_ids(answer))
 
     # Get citations list from LLM or derive from text
     raw_citations = parsed.get("citations", [])
@@ -249,8 +252,8 @@ def _validate_synthesizer_output(
 
     if invalid:
         print(f"  WARNING: {len(invalid)} citations not in retrieved chunks: {invalid}")
-        for inv in invalid:
-            answer = re.sub(r'\[\s*' + re.escape(inv) + r'\s*\]', '', answer)
+        # In a group only the unsupported IDs go; the supported ones stay (plan 4.2)
+        answer = remove_ids(answer, invalid)
         answer = re.sub(r'\s+', ' ', answer).strip()
     return SynthesizerOutput(
         answer=answer,
