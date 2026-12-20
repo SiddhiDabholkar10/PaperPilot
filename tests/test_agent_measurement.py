@@ -465,6 +465,78 @@ def test_rescore_reproduces_the_frozen_v1_figures():
     assert s["verification_answered"] == {"needs_revision": 49, "passed": 28}
 
 
+# ── Plan 4.2: the inline-only citation rule ──────────────────────────────────
+
+B1_REPORT = ROOT / "eval/results/agent_v2_dev10_20261220T182310Z_95c0de.json"
+
+
+@pytest.mark.parametrize("answer, ids", [
+    ("A [2404.10636] and B [1409.0473].", ["1409.0473", "2404.10636"]),
+    ("Both [2404.10636, 2305.03210] agree.", ["2305.03210", "2404.10636"]),          # grouped
+    ("Listed [2404.10636; 2305.03210 ] twice [2404.10636].", ["2305.03210", "2404.10636"]),
+    ("Versioned [2404.10636v2].", ["2404.10636"]),
+    ("Numeric [7] and [1, 2] don't count.", []),
+    ("Bare 2404.10636 outside brackets doesn't count.", []),
+    ("", []),
+])
+def test_inline_citations_reads_single_and_grouped_brackets(answer, ids):
+    assert agent_eval.inline_citations(answer) == ids
+
+
+def test_inline_rule_credits_only_ids_in_the_answer_text():
+    answer = "X [a] is shown by [2404.10636, 2305.03210]."
+    listed = ["2305.03210", "2404.10636", "1409.0473"]                  # 1409.0473 never in the text
+    assert agent_eval.credited_citations("answered", listed, answer) == sorted(listed)   # listed, the default
+    assert agent_eval.credited_citations("answered", listed, answer, "inline") == ["2305.03210", "2404.10636"]
+    assert agent_eval.credited_citations("synthesis_failed", listed, answer, "inline") == []
+    with pytest.raises(ValueError):
+        agent_eval.credited_citations("answered", listed, answer, "sometimes")
+
+
+def test_rescore_of_an_agent_report_with_the_inline_rule(tmp_path):
+    def q(qid, answer, returned, gold, status="ok", degraded=()):
+        return {"id": qid, "type": "bridge", "synthesis_status": status, "answer": answer,
+                "verification_status": "passed" if not degraded else "needs_revision",
+                "returned_citations": returned, "cited_papers": returned if status == "ok" else [],
+                "gold_papers": gold, "degraded": list(degraded)}
+    verifier_fallback = {"node": "verifier", "kind": "fallback",
+                         "reason": "draft passed through unverified (needs_revision): LLMUnavailable"}
+    report = {"kind": "agent_eval", "questions": [
+        q("Q1", "Shown [1111.11111, 2222.22222].", ["1111.11111", "2222.22222", "3333.33333"], ["1111.11111"]),
+        q("Q2", "Unable to synthesize", ["4444.44444"], ["4444.44444"], status="failed"),
+        q("Q3", "Shown [5555.55555].", ["5555.55555"], ["5555.55555"], degraded=[verifier_fallback]),
+    ]}
+    path = tmp_path / "r.json"
+    path.write_text(json.dumps(report), encoding="utf-8")
+    listed = agent_eval.rescore(path)["summary"]
+    inline = agent_eval.rescore(path, "inline")
+    s = inline["summary"]
+    assert listed["citation_precision_citing"] == round((1 / 3 + 1) / 2, 4)
+    assert s["citation_rule"] == "inline" and s["citation_precision_citing"] == 0.75   # 3333 dropped
+    assert s["citation_recall_all"] == round(2 / 3, 4)           # the failure stays in the denominator
+    assert s["listed_not_inline"] == 1 and s["inline_not_listed"] == 0
+    assert inline["questions"][0]["listed_not_inline"] == ["3333.33333"]
+    assert inline["questions"][1]["cited_papers"] == []           # a failure earns no credit either way
+    # an answered question's verifier fallback survives the re-score (review of 4.2 part 1)
+    for summary in (listed, s):
+        assert summary["degraded_runs"] == 1 and summary["degraded_by_node"] == {"verifier/fallback": 1}
+    assert inline["questions"][2]["outcome"] == "answered"
+    assert inline["questions"][2]["degraded"] == [verifier_fallback]
+
+
+def test_rescore_listed_reproduces_a_real_reports_citation_figures():
+    report = json.loads(B1_REPORT.read_text(encoding="utf-8"))["summary"]
+    s = agent_eval.rescore(B1_REPORT)["summary"]
+    for key in ("questions", "outcomes", "citation_recall_all", "citation_precision_all",
+                "citation_precision_citing", "citing_answers", "papers_cited_per_citing_answer"):
+        assert s[key] == report[key], key
+
+
+def test_citation_rule_needs_rescore(capsys):
+    with pytest.raises(SystemExit):
+        agent_eval.main(["--index", "v2", "--citation-rule", "inline"])
+
+
 def record(outcome, cited, gold, verification="passed"):
     r = {"id": "Q", "type": "bridge", "outcome": outcome, "verification_status": verification,
          "cited_papers": cited, "gold_papers": gold}

@@ -14,6 +14,7 @@ Agent eval (plan 4.0): citation quality of the full agent on a gold set.
     python -m eval.agent_eval ... --synth-reasoning none            # plan 4.3 variant B (default: config)
     python -m eval.agent_eval --index v2 --gold expanded100 --paid --trace none    # a checkpoint run
     python -m eval.agent_eval --rescore eval/baseline_v1/agent_eval_results.json   # free: new metrics, old file
+    python -m eval.agent_eval --rescore REPORT.json --citation-rule inline   # free: plan 4.2's inline-only rule
 
 Nothing calls an LLM without --paid. Importing this module does nothing (the old script made
 paid calls on import).
@@ -68,6 +69,7 @@ import argparse
 import json
 import os
 import random
+import re
 import sqlite3
 import sys
 import time
@@ -183,9 +185,31 @@ def classify(result: dict) -> str:
     return "answered"
 
 
-def credited_citations(outcome: str, cited) -> list:
-    """The citations a question is scored on: only an answered question earns citation credit."""
-    return sorted(set(cited or [])) if outcome == "answered" else []
+CITATION_RULES = ("listed", "inline")
+_BRACKETS = re.compile(r"\[([^\[\]]*)\]")
+_ARXIV_ID = re.compile(r"(?<![\d.])(\d{4}\.\d{4,5})(?:v\d+)?(?!\d)")
+
+
+def inline_citations(answer: str) -> list:
+    """
+    The arXiv IDs an answer cites in its text: every ID inside square brackets, one or several
+    per bracket ("[2404.10636]", "[2404.10636, 2305.03210]"), version suffix dropped. Plan 4.2's
+    inline-only rule scores these, what a reader sees, not the reply's separate citation list.
+    """
+    return sorted({i for group in _BRACKETS.findall(answer or "") for i in _ARXIV_ID.findall(group)})
+
+
+def credited_citations(outcome: str, cited, answer: str = "", rule: str = "listed") -> list:
+    """
+    The citations a question is scored on; only an answered question earns citation credit.
+    "listed" (v1's rule, the default): the returned citation list. "inline" (plan 4.2): the IDs
+    cited in the answer text, whether or not the list has them.
+    """
+    if rule not in CITATION_RULES:
+        raise ValueError(f"citation rule {rule!r}; choose one of {CITATION_RULES}")
+    if outcome != "answered":
+        return []
+    return inline_citations(answer) if rule == "inline" else sorted(set(cited or []))
 
 
 def score_citations(cited, gold, gold_in_corpus=None) -> dict:
@@ -363,21 +387,39 @@ def evidence_check(records: list[dict], reference: dict, read_nodes) -> dict:
                            and bool(read_nodes) and hits == expected_upstream)}
 
 
-def rescore(path: Path) -> dict:
-    """The new metrics on an existing results file (e.g. the frozen v1 run). Free: no LLM."""
+def rescore(path: Path, rule: str = "listed") -> dict:
+    """
+    The new metrics on an existing results file. Free: no LLM. Reads v1's results list (e.g. the
+    frozen run) or an agent report from this script (its "questions"; the returned list is its
+    "returned_citations", as its "cited_papers" are already credited). `rule` picks the citations
+    scored (credited_citations); every record also keeps both lists and how far they differ.
+    """
     old = json.loads(Path(path).read_text(encoding="utf-8"))
+    report = isinstance(old, dict)
     records = []
-    for r in old:
+    for r in (old["questions"] if report else old):
         outcome = classify(r)
-        cited = credited_citations(outcome, r.get("cited_papers", []))
+        returned = sorted(set(r["returned_citations"] if report else r.get("cited_papers", [])))
+        inline = inline_citations(r.get("answer", ""))
+        cited = credited_citations(outcome, returned, r.get("answer", ""), rule)
+        answered = outcome == "answered"           # the list-vs-text gaps mean nothing for a fallback
         record = {"id": r["id"], "type": r.get("question_type") or r.get("type", "unknown"),
                   "outcome": outcome, "verification_status": r.get("verification_status", "unknown"),
                   "iterations_used": r.get("iterations_used", 0),
-                  "returned_citations": sorted(r.get("cited_papers", [])),
-                  "cited_papers": cited, "gold_papers": sorted(r["gold_papers"])}
+                  "returned_citations": returned, "inline_citations": inline,
+                  "listed_not_inline": sorted(set(returned) - set(inline)) if answered else [],
+                  "inline_not_listed": sorted(set(inline) - set(returned)) if answered else [],
+                  "cited_papers": cited, "gold_papers": sorted(r["gold_papers"]),
+                  # the source's fallbacks (plan 4.1), so the summary's degraded counts survive a
+                  # re-score (review of 4.2 part 1); v1 files have none
+                  "degraded": r.get("degraded", [])}
         record.update(score_citations(cited, r["gold_papers"], r.get("gold_in_corpus")))
         records.append(record)
-    return {"source": _rel(path), "summary": summarize(records), "questions": records}
+    summary = summarize(records)
+    summary["citation_rule"] = rule
+    summary["listed_not_inline"] = sum(len(r["listed_not_inline"]) for r in records)
+    summary["inline_not_listed"] = sum(len(r["inline_not_listed"]) for r in records)
+    return {"source": _rel(path), "citation_rule": rule, "summary": summary, "questions": records}
 
 
 # ── Running ──────────────────────────────────────────────────────────────────
@@ -544,6 +586,9 @@ def parse_args(argv=None):
                    help="turn tracing on with this exporter, and check every question's spans")
     p.add_argument("--out", type=Path, help="report path (default: a new file in eval/results/)")
     p.add_argument("--rescore", type=Path, metavar="RESULTS", help="score an existing results file and exit")
+    p.add_argument("--citation-rule", choices=CITATION_RULES, default="listed",
+                   help="with --rescore: score the returned citation list (listed, v1's rule) or the IDs "
+                        "cited in the answer text (inline, plan 4.2)")
     p.add_argument("--compare", type=Path, nargs=2, metavar=("NEW", "OLD"),
                    help="compare two agent reports question by question and exit (8 if they differ)")
     args = p.parse_args(argv)
@@ -560,6 +605,8 @@ def parse_args(argv=None):
         p.error("--limit must be at least 1")
     if args.expect_evidence is not None and args.llm_cache_read is None:
         p.error("--expect-evidence needs --llm-cache with --llm-cache-read (the replayed nodes)")
+    if args.citation_rule != "listed" and args.rescore is None:
+        p.error("--citation-rule applies to --rescore only (live runs score the listed citations)")
     return args
 
 
@@ -572,6 +619,9 @@ def _print_summary(s: dict) -> None:
     print(f"Citation precision (citing answers, n={s['citing_answers']}): {s['citation_precision_citing']}")
     print(f"Papers cited per citing answer: {s['papers_cited_per_citing_answer']} "
           f"(gold per question {s['gold_papers_per_question']})")
+    if "citation_rule" in s:
+        print(f"Citation rule: {s['citation_rule']}  listed but not in the text: {s['listed_not_inline']}"
+              f"  in the text but not listed: {s['inline_not_listed']}")
     print(f"Verifier, answered: {s['verification_answered']}  unanswered: {s['verification_unanswered']}")
     print(f"Iterations used: {s['iterations_used']}")
     print(f"Degraded runs: {s['degraded_runs']}  by node: {s['degraded_by_node']}")
@@ -601,7 +651,7 @@ def main(argv=None, hooks=None) -> int:
         return 8 if diffs else 0
 
     if args.rescore is not None:
-        scored = rescore(args.rescore)
+        scored = rescore(args.rescore, args.citation_rule)
         _print_summary(scored["summary"])
         if args.out:
             where, taken = publish(check_output(args.out), json.dumps(scored, indent=2))

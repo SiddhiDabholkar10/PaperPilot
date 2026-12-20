@@ -1,0 +1,620 @@
+{
+  "source": "eval/results/agent_v2_dev10_20261220T182310Z_95c0de.json",
+  "citation_rule": "inline",
+  "summary": {
+    "questions": 10,
+    "outcomes": {
+      "answered": 10,
+      "synthesis_failed": 0,
+      "no_evidence": 0,
+      "agent_error": 0
+    },
+    "citation_recall_all": 0.9333,
+    "citation_precision_all": 0.3387,
+    "citation_precision_citing": 0.3387,
+    "citing_answers": 10,
+    "citation_recall_answered": 0.9333,
+    "adjusted_recall_all": 0.9333,
+    "perfect_recall_all": 8,
+    "papers_cited_per_citing_answer": 8.4,
+    "gold_papers_per_question": 2.6,
+    "verification_answered": {
+      "passed": 3,
+      "needs_revision": 7
+    },
+    "verification_unanswered": {},
+    "iterations_used": {
+      "2": 10
+    },
+    "degraded_runs": 0,
+    "degraded_by_node": {},
+    "by_type": {
+      "aggregation": {
+        "questions": 2,
+        "citation_recall_all": 0.8333,
+        "citation_precision_all": 0.1738,
+        "not_answered": 0
+      },
+      "bridge": {
+        "questions": 2,
+        "citation_recall_all": 1.0,
+        "citation_precision_all": 0.55,
+        "not_answered": 0
+      },
+      "causal": {
+        "questions": 2,
+        "citation_recall_all": 0.8333,
+        "citation_precision_all": 0.4667,
+        "not_answered": 0
+      },
+      "comparison": {
+        "questions": 2,
+        "citation_recall_all": 1.0,
+        "citation_precision_all": 0.225,
+        "not_answered": 0
+      },
+      "definition": {
+        "questions": 2,
+        "citation_recall_all": 1.0,
+        "citation_precision_all": 0.2778,
+        "not_answered": 0
+      }
+    },
+    "citation_rule": "inline",
+    "listed_not_inline": 4,
+    "inline_not_listed": 0
+  },
+  "questions": [
+    {
+      "id": "Q059",
+      "type": "aggregation",
+      "outcome": "answered",
+      "verification_status": "passed",
+      "iterations_used": 2,
+      "returned_citations": [
+        "2210.01734",
+        "2210.15172",
+        "2212.00851",
+        "2310.17639",
+        "2311.12351",
+        "2311.17301",
+        "2401.12973",
+        "2401.13085",
+        "2401.15422",
+        "2402.04335",
+        "2403.10937",
+        "2403.15512",
+        "2404.02204",
+        "2501.13896",
+        "2503.19260",
+        "2504.13216",
+        "2506.11402",
+        "2605.22719"
+      ],
+      "inline_citations": [
+        "2210.15172",
+        "2212.00851",
+        "2310.17639",
+        "2311.12351",
+        "2401.12973",
+        "2401.13085",
+        "2401.15422",
+        "2403.10937",
+        "2403.15512",
+        "2404.02204",
+        "2501.13896",
+        "2503.19260",
+        "2506.11402",
+        "2605.22719"
+      ],
+      "listed_not_inline": [
+        "2210.01734",
+        "2311.17301",
+        "2402.04335",
+        "2504.13216"
+      ],
+      "inline_not_listed": [],
+      "cited_papers": [
+        "2210.15172",
+        "2212.00851",
+        "2310.17639",
+        "2311.12351",
+        "2401.12973",
+        "2401.13085",
+        "2401.15422",
+        "2403.10937",
+        "2403.15512",
+        "2404.02204",
+        "2501.13896",
+        "2503.19260",
+        "2506.11402",
+        "2605.22719"
+      ],
+      "gold_papers": [
+        "2401.12973",
+        "2401.15422",
+        "2605.22719"
+      ],
+      "degraded": [],
+      "hits": [
+        "2401.12973",
+        "2401.15422",
+        "2605.22719"
+      ],
+      "citation_recall": 1.0,
+      "citation_precision": 0.21428571428571427,
+      "adjusted_recall": 1.0,
+      "perfect_recall": true
+    },
+    {
+      "id": "Q054",
+      "type": "aggregation",
+      "outcome": "answered",
+      "verification_status": "needs_revision",
+      "iterations_used": 2,
+      "returned_citations": [
+        "2211.05273",
+        "2212.00851",
+        "2311.17633",
+        "2311.17722",
+        "2312.02780",
+        "2401.12973",
+        "2403.06644",
+        "2404.09022",
+        "2404.10636",
+        "2501.13896",
+        "2503.20807",
+        "2504.02858",
+        "2504.15133",
+        "2506.16078",
+        "2605.22719"
+      ],
+      "inline_citations": [
+        "2211.05273",
+        "2212.00851",
+        "2311.17633",
+        "2311.17722",
+        "2312.02780",
+        "2401.12973",
+        "2403.06644",
+        "2404.09022",
+        "2404.10636",
+        "2501.13896",
+        "2503.20807",
+        "2504.02858",
+        "2504.15133",
+        "2506.16078",
+        "2605.22719"
+      ],
+      "listed_not_inline": [],
+      "inline_not_listed": [],
+      "cited_papers": [
+        "2211.05273",
+        "2212.00851",
+        "2311.17633",
+        "2311.17722",
+        "2312.02780",
+        "2401.12973",
+        "2403.06644",
+        "2404.09022",
+        "2404.10636",
+        "2501.13896",
+        "2503.20807",
+        "2504.02858",
+        "2504.15133",
+        "2506.16078",
+        "2605.22719"
+      ],
+      "gold_papers": [
+        "2401.12973",
+        "2501.18837",
+        "2605.22719"
+      ],
+      "degraded": [],
+      "hits": [
+        "2401.12973",
+        "2605.22719"
+      ],
+      "citation_recall": 0.6666666666666666,
+      "citation_precision": 0.13333333333333333,
+      "adjusted_recall": 0.6666666666666666,
+      "perfect_recall": false
+    },
+    {
+      "id": "Q013",
+      "type": "bridge",
+      "outcome": "answered",
+      "verification_status": "needs_revision",
+      "iterations_used": 2,
+      "returned_citations": [
+        "2401.12406",
+        "2401.12973",
+        "2501.18838",
+        "2605.22658",
+        "2605.22719"
+      ],
+      "inline_citations": [
+        "2401.12406",
+        "2401.12973",
+        "2501.18838",
+        "2605.22658",
+        "2605.22719"
+      ],
+      "listed_not_inline": [],
+      "inline_not_listed": [],
+      "cited_papers": [
+        "2401.12406",
+        "2401.12973",
+        "2501.18838",
+        "2605.22658",
+        "2605.22719"
+      ],
+      "gold_papers": [
+        "2401.12406",
+        "2401.12973",
+        "2605.22719"
+      ],
+      "degraded": [],
+      "hits": [
+        "2401.12406",
+        "2401.12973",
+        "2605.22719"
+      ],
+      "citation_recall": 1.0,
+      "citation_precision": 0.6,
+      "adjusted_recall": 1.0,
+      "perfect_recall": true
+    },
+    {
+      "id": "Q005",
+      "type": "bridge",
+      "outcome": "answered",
+      "verification_status": "needs_revision",
+      "iterations_used": 2,
+      "returned_citations": [
+        "1910.10683",
+        "2312.12655",
+        "2401.12973",
+        "2404.09022",
+        "2605.22658",
+        "2605.22719"
+      ],
+      "inline_citations": [
+        "1910.10683",
+        "2312.12655",
+        "2401.12973",
+        "2404.09022",
+        "2605.22658",
+        "2605.22719"
+      ],
+      "listed_not_inline": [],
+      "inline_not_listed": [],
+      "cited_papers": [
+        "1910.10683",
+        "2312.12655",
+        "2401.12973",
+        "2404.09022",
+        "2605.22658",
+        "2605.22719"
+      ],
+      "gold_papers": [
+        "1910.10683",
+        "2401.12973",
+        "2605.22719"
+      ],
+      "degraded": [],
+      "hits": [
+        "1910.10683",
+        "2401.12973",
+        "2605.22719"
+      ],
+      "citation_recall": 1.0,
+      "citation_precision": 0.5,
+      "adjusted_recall": 1.0,
+      "perfect_recall": true
+    },
+    {
+      "id": "Q067",
+      "type": "causal",
+      "outcome": "answered",
+      "verification_status": "needs_revision",
+      "iterations_used": 2,
+      "returned_citations": [
+        "2401.12973",
+        "2501.16945",
+        "2508.00083",
+        "2605.22719",
+        "2605.22794"
+      ],
+      "inline_citations": [
+        "2401.12973",
+        "2501.16945",
+        "2508.00083",
+        "2605.22719",
+        "2605.22794"
+      ],
+      "listed_not_inline": [],
+      "inline_not_listed": [],
+      "cited_papers": [
+        "2401.12973",
+        "2501.16945",
+        "2508.00083",
+        "2605.22719",
+        "2605.22794"
+      ],
+      "gold_papers": [
+        "2401.12973",
+        "2501.16945",
+        "2605.22719"
+      ],
+      "degraded": [],
+      "hits": [
+        "2401.12973",
+        "2501.16945",
+        "2605.22719"
+      ],
+      "citation_recall": 1.0,
+      "citation_precision": 0.6,
+      "adjusted_recall": 1.0,
+      "perfect_recall": true
+    },
+    {
+      "id": "Q075",
+      "type": "causal",
+      "outcome": "answered",
+      "verification_status": "needs_revision",
+      "iterations_used": 2,
+      "returned_citations": [
+        "2006.07909",
+        "2307.11795",
+        "2401.10653",
+        "2505.17114",
+        "2605.22719",
+        "2605.22732"
+      ],
+      "inline_citations": [
+        "2006.07909",
+        "2307.11795",
+        "2401.10653",
+        "2505.17114",
+        "2605.22719",
+        "2605.22732"
+      ],
+      "listed_not_inline": [],
+      "inline_not_listed": [],
+      "cited_papers": [
+        "2006.07909",
+        "2307.11795",
+        "2401.10653",
+        "2505.17114",
+        "2605.22719",
+        "2605.22732"
+      ],
+      "gold_papers": [
+        "2401.12973",
+        "2605.22719",
+        "2605.22732"
+      ],
+      "degraded": [],
+      "hits": [
+        "2605.22719",
+        "2605.22732"
+      ],
+      "citation_recall": 0.6666666666666666,
+      "citation_precision": 0.3333333333333333,
+      "adjusted_recall": 0.6666666666666666,
+      "perfect_recall": false
+    },
+    {
+      "id": "Q039",
+      "type": "comparison",
+      "outcome": "answered",
+      "verification_status": "needs_revision",
+      "iterations_used": 2,
+      "returned_citations": [
+        "1910.10683",
+        "2007.16008",
+        "2501.18838",
+        "2506.06382",
+        "2506.09967",
+        "2509.05006",
+        "2605.22658",
+        "2605.22679"
+      ],
+      "inline_citations": [
+        "1910.10683",
+        "2007.16008",
+        "2501.18838",
+        "2506.06382",
+        "2506.09967",
+        "2509.05006",
+        "2605.22658",
+        "2605.22679"
+      ],
+      "listed_not_inline": [],
+      "inline_not_listed": [],
+      "cited_papers": [
+        "1910.10683",
+        "2007.16008",
+        "2501.18838",
+        "2506.06382",
+        "2506.09967",
+        "2509.05006",
+        "2605.22658",
+        "2605.22679"
+      ],
+      "gold_papers": [
+        "1910.10683",
+        "2605.22658"
+      ],
+      "degraded": [],
+      "hits": [
+        "1910.10683",
+        "2605.22658"
+      ],
+      "citation_recall": 1.0,
+      "citation_precision": 0.25,
+      "adjusted_recall": 1.0,
+      "perfect_recall": true
+    },
+    {
+      "id": "Q030",
+      "type": "comparison",
+      "outcome": "answered",
+      "verification_status": "passed",
+      "iterations_used": 2,
+      "returned_citations": [
+        "2005.00796",
+        "2012.13391",
+        "2401.02417",
+        "2503.20807",
+        "2504.01902",
+        "2504.10646",
+        "2509.05006",
+        "2509.07006",
+        "2510.00374",
+        "2605.22658"
+      ],
+      "inline_citations": [
+        "2005.00796",
+        "2012.13391",
+        "2401.02417",
+        "2503.20807",
+        "2504.01902",
+        "2504.10646",
+        "2509.05006",
+        "2509.07006",
+        "2510.00374",
+        "2605.22658"
+      ],
+      "listed_not_inline": [],
+      "inline_not_listed": [],
+      "cited_papers": [
+        "2005.00796",
+        "2012.13391",
+        "2401.02417",
+        "2503.20807",
+        "2504.01902",
+        "2504.10646",
+        "2509.05006",
+        "2509.07006",
+        "2510.00374",
+        "2605.22658"
+      ],
+      "gold_papers": [
+        "2504.01902",
+        "2605.22658"
+      ],
+      "degraded": [],
+      "hits": [
+        "2504.01902",
+        "2605.22658"
+      ],
+      "citation_recall": 1.0,
+      "citation_precision": 0.2,
+      "adjusted_recall": 1.0,
+      "perfect_recall": true
+    },
+    {
+      "id": "Q081",
+      "type": "definition",
+      "outcome": "answered",
+      "verification_status": "needs_revision",
+      "iterations_used": 2,
+      "returned_citations": [
+        "1910.10683",
+        "2007.16008",
+        "2212.05702",
+        "2312.14184",
+        "2401.15222",
+        "2402.01690"
+      ],
+      "inline_citations": [
+        "1910.10683",
+        "2007.16008",
+        "2212.05702",
+        "2312.14184",
+        "2401.15222",
+        "2402.01690"
+      ],
+      "listed_not_inline": [],
+      "inline_not_listed": [],
+      "cited_papers": [
+        "1910.10683",
+        "2007.16008",
+        "2212.05702",
+        "2312.14184",
+        "2401.15222",
+        "2402.01690"
+      ],
+      "gold_papers": [
+        "1910.10683",
+        "2312.14184"
+      ],
+      "degraded": [],
+      "hits": [
+        "1910.10683",
+        "2312.14184"
+      ],
+      "citation_recall": 1.0,
+      "citation_precision": 0.3333333333333333,
+      "adjusted_recall": 1.0,
+      "perfect_recall": true
+    },
+    {
+      "id": "Q085",
+      "type": "definition",
+      "outcome": "answered",
+      "verification_status": "passed",
+      "iterations_used": 2,
+      "returned_citations": [
+        "1409.0473",
+        "1508.04025",
+        "2201.06876",
+        "2210.07074",
+        "2305.03210",
+        "2311.13475",
+        "2404.10636",
+        "2510.01167",
+        "2605.22658"
+      ],
+      "inline_citations": [
+        "1409.0473",
+        "1508.04025",
+        "2201.06876",
+        "2210.07074",
+        "2305.03210",
+        "2311.13475",
+        "2404.10636",
+        "2510.01167",
+        "2605.22658"
+      ],
+      "listed_not_inline": [],
+      "inline_not_listed": [],
+      "cited_papers": [
+        "1409.0473",
+        "1508.04025",
+        "2201.06876",
+        "2210.07074",
+        "2305.03210",
+        "2311.13475",
+        "2404.10636",
+        "2510.01167",
+        "2605.22658"
+      ],
+      "gold_papers": [
+        "2311.13475",
+        "2605.22658"
+      ],
+      "degraded": [],
+      "hits": [
+        "2311.13475",
+        "2605.22658"
+      ],
+      "citation_recall": 1.0,
+      "citation_precision": 0.2222222222222222,
+      "adjusted_recall": 1.0,
+      "perfect_recall": true
+    }
+  ]
+}

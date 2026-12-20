@@ -14,7 +14,7 @@ The record of **what changed in v2, why, and how we know it worked**. The plan (
 
 ## Phase 4: Agent
 
-**Status:** 🔄 In progress (started 2026-12-19). Three stages agreed (user, 2026-12-19): **A measure** (4.0, plus 4.8's compile-once and docstring), **B a reliable, honest writer** (4.1 → 4.4 → 4.3 → 4.2, measured one at a time), **C the loop, the verifier and Checkpoint 4** (4.5 + 4.6, then 4.7). Models stay as today throughout (choice per agent at 5.0). **Stage A: offline work done; review round 1 fixed (2 blockers, 1 nitpick); Checkpoint 4 thresholds frozen; the two paid "before" runs done ($0.138: failures 4 and 1 of 10, precision on citing answers 0.389 / 0.308); ✅ signed off (2026-12-20)**, committed as `26171d0`. **Stage B: steps 0–2 (cache tooling, 4.1, 4.4) done, $0; free replays of Run 1: 85/85 hits, 0 differences; review blocker (content on spans) fixed; 4.1 signed off; 4.3 probe passed ($0.0015); 4.3 built offline (committed as `f2960cb`); 4.3 variant runs done ($0.086): A failed the writer gate in both runs (3 replies cut off by reasoning, all rescued at 8,000), B passed both (20/20 `stop` first try, 0 reasoning tokens, 0 failures); B made the config default; 4.3 ✅ signed off.**
+**Status:** 🔄 In progress (started 2026-12-19). Three stages agreed (user, 2026-12-19): **A measure** (4.0, plus 4.8's compile-once and docstring), **B a reliable, honest writer** (4.1 → 4.4 → 4.3 → 4.2, measured one at a time), **C the loop, the verifier and Checkpoint 4** (4.5 + 4.6, then 4.7). Models stay as today throughout (choice per agent at 5.0). **Stage A: offline work done; review round 1 fixed (2 blockers, 1 nitpick); Checkpoint 4 thresholds frozen; the two paid "before" runs done ($0.138: failures 4 and 1 of 10, precision on citing answers 0.389 / 0.308); ✅ signed off (2026-12-20)**, committed as `26171d0`. **Stage B: steps 0–2 (cache tooling, 4.1, 4.4) done, $0; free replays of Run 1: 85/85 hits, 0 differences; review blocker (content on spans) fixed; 4.1 signed off; 4.3 probe passed ($0.0015); 4.3 built offline (committed as `f2960cb`); 4.3 variant runs done ($0.086): A failed the writer gate in both runs (3 replies cut off by reasoning, all rescued at 8,000), B passed both (20/20 `stop` first try, 0 reasoning tokens, 0 failures); B made the config default; 4.3 ✅ signed off; committed as `eaebd34`. 4.2 part 1: inline-only re-score of B1 / B2 ($0): recall 0.933 / 0.900, precision on citing answers 0.339 / 0.297 (gate 0.50); baseline signed off; re-score fallback blocker fixed; 4.2 part 1 ✅ signed off.**
 
 ### Stage B: a reliable, honest writer (tooling, 4.1, 4.4, 4.3, 4.2), 🔄 in progress (started 2026-12-20); steps 0–3 (offline) committed as `f2960cb`
 
@@ -120,9 +120,55 @@ Four paid dev10 runs, alternating A, B, A, B, each `python -m eval.agent_eval --
 | Say 2.6 gold papers per question; B1 and B2 cited 2.4 and 2.3 gold papers on average | ✅ Mean gold set 2.6; mean gold hits 2.4 (B1) and 2.3 (B2) from the reports | Wording fixed above |
 
 - The cost, $0.085680, matches the four ledgers. Read-only review; tests not re-run by the reviewer.
+- **Step 3 committed as `eaebd34`** (the four reports, the config default, the test, these records).
+
+#### Step 4 (4.2), part 1: the inline-only baseline (free; for review before any prompt change)
+**The rule:** a paper counts as cited only if the answer text cites it: every arXiv ID inside square brackets, one or several per bracket (`[2404.10636]`, `[2404.10636, 2305.03210]`), version suffix dropped. IDs only in the reply's separate citation list no longer count. Recall's denominator is every question (an unanswered one scores 0, as before). **Checked on the outputs first:** B2 cites in groups 4 times (`[ID, ID]` 3, `[ID, ID, ID, ID]` 1); a one-ID-per-bracket reading would drop a real gold hit in B2's Q059 (recall 0.867 instead of 0.900), so grouped brackets count. Neither run has a bare ID outside brackets, nor an ID in the text but not in the list.
+
+| Item | Change |
+|---|---|
+| Eval | [agent_eval.py](eval/agent_eval.py): `inline_citations()`; `credited_citations(..., rule)` with `listed` (v1's rule, unchanged default) and `inline`; `--rescore` also reads this script's agent reports, and `--citation-rule listed\|inline` applies to it (`--citation-rule inline` requires `--rescore`, so live runs score the listed citations as before). Each re-scored record keeps the returned and inline lists and their gaps (`listed_not_inline`, `inline_not_listed`, answered questions only); the summary records the rule and the gap totals |
+
+- **Tests: 878 pass** (867 + 11 in [test_agent_measurement.py](tests/test_agent_measurement.py)): single, grouped, versioned and numeric brackets and bare IDs; the inline rule credits only IDs in the text and nothing for a failure; a re-score with the rule drops a listed-only ID and keeps a failure in the denominator; a `listed` re-score of B1 reproduces its report's citation figures exactly; the frozen v1 re-score unchanged. **The tests catch each weakness put back:** grouped brackets ignored, 5 fail; the rule ignored, 2; failures credited, 4.
+
+| Run | Re-score | Recall (all), listed → inline | Precision (citing), listed → inline | Cited per answer, listed → inline | Listed, not in the text | Failures |
+|---|---|---|---|---|---|---|
+| B1 | `agent_v2_dev10_20261220T182310Z_95c0de_rescore_inline.json` | 0.933 → **0.933** | 0.334 → **0.339** | 8.8 → 8.4 | 4 (all Q059) | 0 |
+| B2 | `agent_v2_dev10_20261220T183506Z_c9d1da_rescore_inline.json` | 0.900 → **0.900** | 0.271 → **0.297** | 10.0 → 8.9 | 11 (all Q005) | 0 |
+
+Per question (inline; listed → inline cited, gold hits, precision):
+
+| Question | Gold | B1 | B2 |
+|---|---|---|---|
+| Q059 | 3 | 18 → 14, 3, 0.214 | 14 → 14, 2, 0.143 |
+| Q054 | 3 | 15 → 15, 2, 0.133 | 15 → 15, 2, 0.133 |
+| Q013 | 3 | 5 → 5, 3, 0.600 | 6 → 6, 3, 0.500 |
+| Q005 | 3 | 6 → 6, 3, 0.500 | 18 → 7, 3, 0.429 |
+| Q067 | 3 | 5 → 5, 3, 0.600 | 6 → 6, 3, 0.500 |
+| Q075 | 3 | 6 → 6, 2, 0.333 | 7 → 7, 2, 0.286 |
+| Q039 | 2 | 8 → 8, 2, 0.250 | 9 → 9, 2, 0.222 |
+| Q030 | 2 | 10 → 10, 2, 0.200 | 10 → 10, 2, 0.200 |
+| Q081 | 2 | 6 → 6, 2, 0.333 | 6 → 6, 2, 0.333 |
+| Q085 | 2 | 9 → 9, 2, 0.222 | 9 → 9, 2, 0.222 |
+
+- **Against the 4.2 gates:** recall over all questions ≥ 0.80 already holds (0.933 / 0.900); precision on citing answers ≥ 0.50 does not (0.339 / 0.297; 3 and 2 questions of 10 reach 0.50). The new prompt has to cite far fewer non-gold papers (B1 cites 84 papers in total, 24 of them gold) while keeping recall above 0.80. Every answer cites at least 5 papers, and the wide citers (Q059, Q054: 14–15) are the 3-gold questions.
+- **Found, not changed (writer side, for 4.2):** the synthesizer's own text extraction ([synthesizer.py:229](src/agents/synthesizer.py#L229)) and its removal of citations not in the evidence (line 253) read one ID per bracket only, so a grouped citation of a paper outside the evidence would stay in the text. Neither happened in B1 or B2 (0 IDs in the text but not in the list).
+- **Cost: $0.**
+
+#### Review of 4.2 part 1 (reviewer, 2026-12-20): ✅ B1 and B2 signed off as the 4.2 baseline; commit held for 1 blocker, checked first
+| Finding (reviewer) | Checked | Resolution |
+|---|---|---|
+| 🔴 `rescore()` drops each question's `degraded` entries, so a report with a verifier fallback would re-score as `degraded_runs: 0` with an empty node breakdown | ✅ The re-score records had no `degraded` field and `summarize()` reads `r.get("degraded")`; a verifier fallback leaves the question `answered`. Also checked: the re-score drops the LLM calls too, but then the summary has no `llm` or `writer_gate` at all (not a false 0) | `rescore()` carries `degraded` through from the source (v1 files: none). The re-score test now includes an answered question with a verifier fallback: `degraded_runs` 1 and `{"verifier/fallback": 1}` under both rules, the entry kept on the record. With the fix taken out, 1 test fails. **Tests: 878 pass** |
+| Nitpick: the changelog says `--citation-rule` is refused without `--rescore`, but an explicit `listed` is accepted | ✅ The check is `!= "listed"` | Wording: `--citation-rule inline` requires `--rescore` |
+
+- **Baseline figures confirmed by the reviewer:** B1 0.9333 / 0.3387, B2 0.9000 / 0.2968 (recall all / precision citing); 4 listed-only IDs dropped from B1's Q059 and 11 from B2's Q005; no gold hit lost; B2's grouped citations counted.
+- **The two re-score files regenerated with the fix:** summaries identical to the first files; each record differs only by an empty `degraded` field (B1 and B2 had 0 fallbacks).
+- **Re-review (reviewer, 2026-12-20): ✅ 4.2 part 1 signed off**, no blockers or nitpicks left; the 20 saved fallback lists match their source reports and the baseline figures are unchanged.
+- **Decisions for part 2 (reviewer):** live runs keep scoring the `listed` citations; the 4.2 citation gates apply to the free `--rescore --citation-rule inline` of each run, the same rule as B1 and B2. The synthesizer's grouped-citation handling is fixed within 4.2, as its own offline diff reviewed before the prompt change: extraction and removal must both handle every ID in a group, so an unsupported ID is removed and the supported ones in the same bracket stay.
 
 #### Open (Stage B)
-- **Step 4 (4.2):** first re-score B1 and B2 offline with the inline-only citation rule and the all-question denominator ($0); then the new synthesizer prompt, with its paid runs approved separately. Gates: precision on citing answers ≥ 0.50 and recall over all questions ≥ 0.80 in both runs, 0 failures.
+- **Step 4 (4.2), part 2a:** grouped citations in the synthesizer (extraction, line 229; removal, line 253), offline, for review.
+- **Step 4 (4.2), part 2b:** the new synthesizer prompt, offline first, then its paid runs approved separately. Gates on the inline re-score: precision on citing answers ≥ 0.50 and recall over all questions ≥ 0.80 in both runs, 0 failures.
 - Step 5: one fully fresh dev run (approval).
 
 ### Stage A: measure (4.0; 4.8 compile-once and docstring), ✅ signed off (2026-12-20); committed as `26171d0`
