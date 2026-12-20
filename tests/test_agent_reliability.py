@@ -566,14 +566,14 @@ def test_the_bigger_budget_attempt_is_numbered_two(writer):
 def test_reasoning_setting_comes_from_config(writer, monkeypatch):
     writer += [(GOOD, "stop"), (GOOD, "stop")]
     monkeypatch.delenv("PAPERPILOT_SYNTH_REASONING", raising=False)
-    graph.run_agent("Compare A and B")
-    assert "extra_body" not in synth_calls()[0][2]                      # "default": the model's own
-    monkeypatch.setenv("PAPERPILOT_SYNTH_REASONING", "none")
     with llm_client.track_usage() as calls:
         graph.run_agent("Compare A and B")
-    assert synth_calls()[1][2]["extra_body"] == {"reasoning": {"effort": "none"}}
+    assert synth_calls()[0][2]["extra_body"] == {"reasoning": {"effort": "none"}}   # config default: B (4.3)
     (entry,) = [c for c in calls if c["node"] == "synthesizer"]
     assert entry["extra_body"] == {"reasoning": {"effort": "none"}}       # in the ledger too
+    monkeypatch.setenv("PAPERPILOT_SYNTH_REASONING", "default")
+    graph.run_agent("Compare A and B")
+    assert "extra_body" not in synth_calls()[1][2]                      # "default": the model's own
     monkeypatch.setenv("PAPERPILOT_SYNTH_REASONING", "sometimes")
     from src import config
     with pytest.raises(ValueError):

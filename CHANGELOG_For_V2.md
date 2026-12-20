@@ -14,9 +14,9 @@ The record of **what changed in v2, why, and how we know it worked**. The plan (
 
 ## Phase 4: Agent
 
-**Status:** 🔄 In progress (started 2026-12-19). Three stages agreed (user, 2026-12-19): **A measure** (4.0, plus 4.8's compile-once and docstring), **B a reliable, honest writer** (4.1 → 4.4 → 4.3 → 4.2, measured one at a time), **C the loop, the verifier and Checkpoint 4** (4.5 + 4.6, then 4.7). Models stay as today throughout (choice per agent at 5.0). **Stage A: offline work done; review round 1 fixed (2 blockers, 1 nitpick); Checkpoint 4 thresholds frozen; the two paid "before" runs done ($0.138: failures 4 and 1 of 10, precision on citing answers 0.389 / 0.308); ✅ signed off (2026-12-20)**, committed as `26171d0`. **Stage B: steps 0–2 (cache tooling, 4.1, 4.4) done, $0; free replays of Run 1: 85/85 hits, 0 differences; review blocker (content on spans) fixed; 4.1 signed off; 4.3 probe passed ($0.0015); 4.3 built offline.**
+**Status:** 🔄 In progress (started 2026-12-19). Three stages agreed (user, 2026-12-19): **A measure** (4.0, plus 4.8's compile-once and docstring), **B a reliable, honest writer** (4.1 → 4.4 → 4.3 → 4.2, measured one at a time), **C the loop, the verifier and Checkpoint 4** (4.5 + 4.6, then 4.7). Models stay as today throughout (choice per agent at 5.0). **Stage A: offline work done; review round 1 fixed (2 blockers, 1 nitpick); Checkpoint 4 thresholds frozen; the two paid "before" runs done ($0.138: failures 4 and 1 of 10, precision on citing answers 0.389 / 0.308); ✅ signed off (2026-12-20)**, committed as `26171d0`. **Stage B: steps 0–2 (cache tooling, 4.1, 4.4) done, $0; free replays of Run 1: 85/85 hits, 0 differences; review blocker (content on spans) fixed; 4.1 signed off; 4.3 probe passed ($0.0015); 4.3 built offline (committed as `f2960cb`); 4.3 variant runs done ($0.086): A failed the writer gate in both runs (3 replies cut off by reasoning, all rescued at 8,000), B passed both (20/20 `stop` first try, 0 reasoning tokens, 0 failures); B made the config default; 4.3 ✅ signed off.**
 
-### Stage B: a reliable, honest writer (tooling, 4.1, 4.4, 4.3, 4.2), 🔄 in progress (started 2026-12-20)
+### Stage B: a reliable, honest writer (tooling, 4.1, 4.4, 4.3, 4.2), 🔄 in progress (started 2026-12-20); steps 0–3 (offline) committed as `f2960cb`
 
 **Plan (approved 2026-12-20):** step 0 cache tooling, 1 = 4.1, 2 = 4.4 (all free), then 3 = 4.3 and 4 = 4.2 (paid dev runs, each approved separately), 5 a fully fresh dev run. Estimated $0.22–0.35 in paid runs, the reasoning probe included. Gates fixed before any run: 4.1 and 4.4, a free replay of Run 1 with 85/85 hits and the same evidence, answers, citations and outcomes; 4.3, 0 synthesis failures and `finish_reason = stop` on every live synthesizer attempt in both runs of the chosen variant (B, reasoning off, preferred if both pass); 4.2, precision on citing answers ≥ 0.50 and recall over all questions ≥ 0.80 in both runs, 0 failures.
 
@@ -95,8 +95,35 @@ OpenRouter's model list for `deepseek/deepseek-v4-flash`: reasoning not mandator
 
 - **Tests: 867 pass** (862 + 5). The tests catch each weakness put back: no up-front question check, the shorter-run test fails (with 5 others the crude mutant also breaks); partial runs counted, 1; the hit count ignored, 1.
 
+#### Step 3 (4.3): the variant runs (approved 2026-12-20; $0.086)
+Four paid dev10 runs, alternating A, B, A, B, each `python -m eval.agent_eval --index v2 --gold dev10 --paid --trace none --llm-cache data/cache/llm_cache.sqlite --llm-cache-read decomposer,critic,reformulator --expect-evidence eval/results/agent_v2_dev10_20261220T010455Z_b809f8.json --synth-reasoning default|none`. The decomposer, critic and reformulator replayed Run 1's replies; the synthesizer and verifier were live (and stored, `write`). Before the runs: 867 tests pass; the cache held 88 replies.
+
+| Run | Variant | Report | Comparable | Writer gate | Writer tries (live) | Not `stop` | Bigger budget | Reasoning tokens | Max completion tokens | Failures | Recall (all) | Precision (citing) | Cited per answer | Cost |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| A1 | `default` | `agent_v2_dev10_20261220T181509Z_739732.json` | ✅ | ❌ | 12 | 2 (`length`) | 2 | 22,551 | 4,000 | 0 | 0.967 | 0.232 | 13.3 | $0.0255 |
+| B1 | `none` | `agent_v2_dev10_20261220T182310Z_95c0de.json` | ✅ | ✅ | 10 | 0 | 0 | 0 | 734 | 0 | 0.933 | 0.334 | 8.8 | $0.0197 |
+| A2 | `default` | `agent_v2_dev10_20261220T182751Z_c406e9.json` | ✅ | ❌ | 11 | 1 (`length`) | 1 | 16,563 | 4,000 | 0 | 0.933 | 0.253 | 11.9 | $0.0219 |
+| B2 | `none` | `agent_v2_dev10_20261220T183506Z_c9d1da.json` | ✅ | ✅ | 10 | 0 | 0 | 0 | 792 | 0 | 0.900 | 0.271 | 10.0 | $0.0186 |
+
+- **All four runs count:** 10/10 questions in Run 1's order, Run 1's exact writer evidence on 10/10, 60/60 replayed calls hit, 0 errors, 0 degraded runs, exit 0.
+- **Variant A fails the gate in both runs.** The cut-off tries: A1 Q039 (3,491 reasoning tokens of 4,000; the 8,000 retry used 3,958) and Q030 (3,950 of 4,000); A2 Q075 (3,556 of 4,000). The 8,000-token retry rescued all three, so 0 failures, but the gate requires every live try to end with `stop`.
+- **Variant B passes the gate in both runs:** 20 of 20 writer replies `stop` on the first try, 0 reasoning tokens, max completion tokens 792 (a fifth of the 4,000 budget), and cheaper ($0.019 vs $0.024 per run).
+- **Decision (rule fixed in advance): B.** [config.py](src/config.py): `SYNTHESIZER_REASONING = "none"` (was `"default"`); `--synth-reasoning` and `PAPERPILOT_SYNTH_REASONING` still override it. One test updated (the config default now sends `reasoning: {effort: "none"}`; `default` still sends nothing). **Tests: 867 pass.** The updated test catches the old default when it's put back (1 fails).
+- **Against Run 1 (for 4.2, not a 4.3 gate):** synthesis failures 4 → 0; recall over all questions 0.567 → 0.933 / 0.900; precision on citing answers 0.389 (6 citing answers) → 0.334 / 0.271 (10), with 8.8 / 10.0 papers cited per answer, against 2.6 gold papers per question (the average size of the reference set); B1 and B2 cited 2.4 and 2.3 gold papers per question on average. All answers now count, and they cite too widely: that's what 4.2 targets.
+- **Cost of the four runs: $0.085680** (ledger: $0.025471 + $0.019704 + $0.021932 + $0.018573). Phase 4 so far: about $0.225.
+
+#### Review of the 4.3 runs (reviewer, 2026-12-20): ✅ 4.3 signed off; variant B approved as the default; 3 nitpicks, each checked first
+| Finding (reviewer) | Checked | Resolution |
+|---|---|---|
+| The config comment gives A's per-run reasoning totals (16,563–22,551) as if they caused single cut-offs | ✅ The three cut-off tries used 3,491, 3,950 and 3,556 reasoning tokens; the totals are per run | Comment now says 3,491–3,950 reasoning tokens per truncated attempt |
+| "Largest answer" is completion tokens, which include A's hidden reasoning | ✅ It's `max_completion_tokens_live`; A's 4,000 includes up to 3,950 reasoning tokens | Column and text renamed **Max completion tokens** (also in the config comment and the plan row) |
+| Say 2.6 gold papers per question; B1 and B2 cited 2.4 and 2.3 gold papers on average | ✅ Mean gold set 2.6; mean gold hits 2.4 (B1) and 2.3 (B2) from the reports | Wording fixed above |
+
+- The cost, $0.085680, matches the four ledgers. Read-only review; tests not re-run by the reviewer.
+
 #### Open (Stage B)
-- Step 3 (4.3): the four variant runs (A and B, two each), each with `--llm-cache data/cache/llm_cache.sqlite --llm-cache-read decomposer,critic,reformulator --expect-evidence eval/results/agent_v2_dev10_20261220T010455Z_b809f8.json --synth-reasoning default|none --trace none`: approval. A run counts only if `comparability.comparable`; the variant passes only if `writer_gate.passed` in both of its runs.
+- **Step 4 (4.2):** first re-score B1 and B2 offline with the inline-only citation rule and the all-question denominator ($0); then the new synthesizer prompt, with its paid runs approved separately. Gates: precision on citing answers ≥ 0.50 and recall over all questions ≥ 0.80 in both runs, 0 failures.
+- Step 5: one fully fresh dev run (approval).
 
 ### Stage A: measure (4.0; 4.8 compile-once and docstring), ✅ signed off (2026-12-20); committed as `26171d0`
 

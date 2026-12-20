@@ -260,14 +260,17 @@ DEFAULT_LLM_MODEL = "deepseek/deepseek-v4-flash"
 # Plan 4.3: the synthesizer's output budget and reasoning. deepseek-v4-flash's hidden reasoning
 # counts against max_tokens (Experiment 2: 800 left empty or cut answers). OpenRouter lists the
 # efforts xhigh, high (its default) and none for this model, and no reasoning budget. "default"
-# sends no reasoning setting (variant A); "none" turns reasoning off (variant B, the 2026-12-20
-# probe: 0 reasoning tokens, finish_reason stop). PAPERPILOT_SYNTH_REASONING overrides it (the agent
-# eval's --synth-reasoning). A reply cut off (finish_reason length) or blank gets one retry with
+# sends no reasoning setting (variant A); "none" turns reasoning off (variant B). Plan 4.3 chose
+# "none" (2026-12-20): in two dev10 runs each, B passed the writer gate both times (every reply
+# "stop" first try, 0 reasoning tokens, max completion tokens 792); A failed it both times (3 replies
+# cut off at 4,000 by 3,491-3,950 reasoning tokens per truncated attempt). PAPERPILOT_SYNTH_REASONING
+# overrides it (the
+# agent eval's --synth-reasoning). A reply cut off (finish_reason length) or blank gets one retry with
 # SYNTHESIZER_RETRY_MAX_TOKENS.
 SYNTHESIZER_MAX_TOKENS = 4000
 SYNTHESIZER_RETRY_MAX_TOKENS = 8000
 SYNTHESIZER_REASONING_CHOICES = ("default", "none", "high", "xhigh")
-SYNTHESIZER_REASONING = "default"
+SYNTHESIZER_REASONING = "none"
 
 
 def synthesizer_reasoning() -> str:
