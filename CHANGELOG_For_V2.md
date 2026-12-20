@@ -14,7 +14,7 @@ The record of **what changed in v2, why, and how we know it worked**. The plan (
 
 ## Phase 4: Agent
 
-**Status:** 🔄 In progress (started 2026-12-19). Three stages agreed (user, 2026-12-19): **A measure** (4.0, plus 4.8's compile-once and docstring), **B a reliable, honest writer** (4.1 → 4.4 → 4.3 → 4.2, measured one at a time), **C the loop, the verifier and Checkpoint 4** (4.5 + 4.6, then 4.7). Models stay as today throughout (choice per agent at 5.0). **Stage A: offline work done; review round 1 fixed (2 blockers, 1 nitpick); Checkpoint 4 thresholds frozen; the two paid "before" runs done ($0.138: failures 4 and 1 of 10, precision on citing answers 0.389 / 0.308); ✅ signed off (2026-12-20)**, committed as `26171d0`. **Stage B: steps 0–2 (cache tooling, 4.1, 4.4) done, $0; free replays of Run 1: 85/85 hits, 0 differences; review blocker (content on spans) fixed; 4.1 signed off; 4.3 probe passed ($0.0015); 4.3 built offline (committed as `f2960cb`); 4.3 variant runs done ($0.086): A failed the writer gate in both runs (3 replies cut off by reasoning, all rescued at 8,000), B passed both (20/20 `stop` first try, 0 reasoning tokens, 0 failures); B made the config default; 4.3 ✅ signed off; committed as `eaebd34`. 4.2 part 1: inline-only re-score of B1 / B2 ($0): recall 0.933 / 0.900, precision on citing answers 0.339 / 0.297 (gate 0.50); baseline signed off; re-score fallback blocker fixed; 4.2 part 1 ✅ signed off, committed as `1a4b148`. 4.2 part 2a (grouped citations in the synthesizer): review blockers (2) fixed, ✅ signed off.**
+**Status:** 🔄 In progress (started 2026-12-19). Three stages agreed (user, 2026-12-19): **A measure** (4.0, plus 4.8's compile-once and docstring), **B a reliable, honest writer** (4.1 → 4.4 → 4.3 → 4.2, measured one at a time), **C the loop, the verifier and Checkpoint 4** (4.5 + 4.6, then 4.7). Models stay as today throughout (choice per agent at 5.0). **Stage A: offline work done; review round 1 fixed (2 blockers, 1 nitpick); Checkpoint 4 thresholds frozen; the two paid "before" runs done ($0.138: failures 4 and 1 of 10, precision on citing answers 0.389 / 0.308); ✅ signed off (2026-12-20)**, committed as `26171d0`. **Stage B: steps 0–2 (cache tooling, 4.1, 4.4) done, $0; free replays of Run 1: 85/85 hits, 0 differences; review blocker (content on spans) fixed; 4.1 signed off; 4.3 probe passed ($0.0015); 4.3 built offline (committed as `f2960cb`); 4.3 variant runs done ($0.086): A failed the writer gate in both runs (3 replies cut off by reasoning, all rescued at 8,000), B passed both (20/20 `stop` first try, 0 reasoning tokens, 0 failures); B made the config default; 4.3 ✅ signed off; committed as `eaebd34`. 4.2 part 1: inline-only re-score of B1 / B2 ($0): recall 0.933 / 0.900, precision on citing answers 0.339 / 0.297 (gate 0.50); baseline signed off; re-score fallback blocker fixed; 4.2 part 1 ✅ signed off, committed as `1a4b148`. 4.2 part 2a (grouped citations in the synthesizer): review blockers (2) fixed, ✅ signed off, committed as `ea05f1e`. 4.2 part 2b: evidence gaps shown in the API and the frontend, committed as `7b66ac3`; the new writer prompt (two drafts, $0.0295 in paid runs) closed as measured and rejected (draft 1: precision 0.733, recall 0.533; draft 2: 0.417 / 0.750; gates 0.50 / 0.80), the committed prompt stays, and evidence selection and citation support move to 4.5 and 4.7. Next: step 5, a fully fresh dev run (needs approval).**
 
 ### Stage B: a reliable, honest writer (tooling, 4.1, 4.4, 4.3, 4.2), 🔄 in progress (started 2026-12-20); steps 0–3 (offline) committed as `f2960cb`
 
@@ -197,9 +197,114 @@ Per question (inline; listed → inline cited, gold hits, precision):
 |---|---|---|
 | Removing X from `[A or X]` leaves `[A or]`: the IDs are right, but a reader sees a dangling "or" | ✅ Reproduced: `[2401.00001 or]` | "or" joins items too (`_SEPARATORS`), so `[A or X]` → `[A]`. Test added; with "or" taken out again, 1 fails. **Tests: 910 pass** |
 
+- **4.2 part 2a committed as `ea05f1e`.**
+
+#### Step 4 (4.2), part 2b: the new synthesizer prompt (drafted offline, $0; for review, then the paid runs need approval)
+**Checked first:** the old prompt's rules 2–4 ("Cite EVERY paper that appears in the retrieved chunks — you MUST cite every arxiv_id shown", "write at least one sentence about" every retrieved paper, "describe its findings positively and confidently") and its FORBIDDEN list (7 phrases admitting gaps) are what the plan's 4.2 names. The writer sees up to 6 excerpts per sub-question, 20 in all, so "cite every paper" means citing 8–9 papers for 2.6 gold. **Also found:** `evidence_gaps` reaches `run_agent`'s result (4.4) but not the user: the API's `done` event left it out.
+
+| Item | Change |
+|---|---|
+| Prompt | [synthesizer.py](src/agents/synthesizer.py) `SYSTEM_PROMPT` rewritten: every factual claim must carry an inline citation to a paper whose excerpt supports it, and a claim no excerpt supports is left out (only sentences stating no finding, such as the gap sentence, go uncited; added after review); cite a paper only where its excerpt directly supports the claim; don't cite a paper just because it was retrieved ("a few papers that clearly answer the question are better than many that touch on it"); build the answer around the papers that most directly answer the question; cite only IDs shown, never from memory; state only what the excerpts say, no stronger than they do; where the excerpts don't cover part of the question, say so in one short uncited sentence; concise prose, don't summarize every excerpt. **Each ID in its own brackets**, because the verifier still checks only sentences cited that way (kept for 4.7). The reply format (JSON with `answer` and `citations`) and the stricter retry message are unchanged, so the 4.3 checks work as before. **No numeric citation target**, so the prompt isn't tuned to dev10's 2.6 gold papers |
+| Gaps shown (own commit within 4.2) | [app.py](app.py): the `done` event carries `evidence_gaps`; [App.jsx](frontend/src/App.jsx): a non-empty `evidence_gaps` is shown under the answer once streaming ends (added after review) |
+
+- **Tests: 912 pass** (910 + 2): the prompt no longer holds the cite-everything, "positively and confidently" and forbidden-phrase rules, does hold the cite-only-supporting, gap and one-ID-per-bracket rules, and keeps the reply format; the API's `done` event carries the gaps. With the old prompt put back, 1 fails; with the gaps left out of `done`, 1.
+- **The replay stopped at the expected miss:** the writer prompt changed, and a free strict replay (invalid key too) stopped unpaid at Q059's first synthesizer call, after its five upstream calls (decomposer, 3 critic, reformulator) hit the cache. The upstream nodes' requests don't contain the writer prompt, so the paid runs can be compared with Run 1 as in 4.3 (`--expect-evidence`, 60 replayed upstream calls). The verifier's requests will change too: they hold the claims of the new answer.
+
+**Proposed paid runs (2; about $0.04–0.05; approval needed):** each `python -m eval.agent_eval --index v2 --gold dev10 --paid --trace none --llm-cache data/cache/llm_cache.sqlite --llm-cache-read decomposer,critic,reformulator --expect-evidence eval/results/agent_v2_dev10_20261220T010455Z_b809f8.json --synth-reasoning none` (pinned: `PAPERPILOT_SYNTH_REASONING` could override the config default), then the free `--rescore REPORT --citation-rule inline`. **Gates, fixed before the runs:** a run counts only if `comparability.comparable`; the prompt passes only if, in both runs, `writer_gate.passed` (0 failures, every live writer reply `stop`, as in 4.3) and, on the inline re-score, precision on citing answers ≥ 0.50 and recall over all questions ≥ 0.80. Compared with B1 / B2 (0.339 / 0.297 and 0.933 / 0.900). If the prompt raises precision but misses a gate, nothing is kept by default; the next draft comes back for review.
+
+#### Review of the 4.2 part 2b draft (reviewer, 2026-12-20): not signed off; 1 blocker, 1 requirement, 1 nitpick, each checked first
+| Finding (reviewer) | Checked | Resolution |
+|---|---|---|
+| 🔴 Factual claims can go uncited: the draft says when a paper may be cited but dropped the rule to cite each factual claim, and the verifier skips uncited sentences | ✅ The old rule 1 ("Every factual claim MUST be cited inline") was gone; the verifier's `_extract_claims` keeps only sentences with a citation | New rule 1: every factual claim must have an inline citation to a supporting paper; a claim no excerpt supports is left out; only sentences stating no finding (the gap sentence) go uncited. Test extended; with the rule removed, it fails. One ID per bracket and no numeric target kept (approved) |
+| Evidence gaps: a separate commit within 4.2, and render them; the frontend stores the `done` payload but never shows the field | ✅ [App.jsx](frontend/src/App.jsx) keeps `doneData` and shows only citation count, question type and sub-questions | Under the answer, once streaming ends, a non-empty `evidence_gaps` is shown (⚠ and the text). The frontend has no test runner: checked with its own lint (unchanged: 1 error before and after, the existing empty `catch` at line 201, not touched) and a build to the scratchpad (succeeds; the bundle reads `evidence_gaps`); not seen in a browser. Committed apart from the prompt |
+| Nitpick: say the writer prompt changed and the replay stopped at the expected miss; verifier requests can change too | ✅ The verifier's request carries the answer's claims | Wording above corrected |
+| Run plan approved with `--synth-reasoning none` pinned (the environment can override the config) | ✅ `synthesizer_reasoning()` reads `PAPERPILOT_SYNTH_REASONING` first | Pinned in the command above |
+
+- **Tests: 912 pass.**
+
+**Re-review (reviewer, 2026-12-20): ✅ 4.2 part 2b signed off for evaluation; the gaps change approved for its own commit.** One nitpick, checked first: the plan row still said only the writer's requests change (✅ it did); aligned with the changelog.
+- **Gaps change committed as `7b66ac3`** (app.py, App.jsx and the API test only; the staged files, still with the old prompt, pass the 155 agent tests on their own). The prompt and its test stay uncommitted until the runs are measured.
+
+#### Step 4 (4.2), part 2b: run 1 of the reviewed prompt (approved; $0.0116): ❌ recall gate missed, run 2 not made
+Command as agreed (`--synth-reasoning none` pinned). Report `agent_v2_dev10_20261220T210502Z_921fb9.json`; inline re-score `agent_v2_dev10_20261220T210502Z_921fb9_rescore_inline.json`.
+
+| Check | Result | Gate |
+|---|---|---|
+| Comparable with Run 1 | ✅ 10/10 questions in order, Run 1's writer evidence 10/10, 60/60 replayed calls hit | required |
+| Writer gate | ✅ passed: 10/10 writer replies `stop` first try, 0 reasoning tokens, max completion tokens 328, 0 failures, 0 errors, 0 degraded | required |
+| Inline precision (citing answers) | **0.733** (B1 0.339, B2 0.297) | ≥ 0.50 ✅ |
+| Inline recall (all questions) | **0.533** (B1 0.933, B2 0.900) | ≥ 0.80 ❌ |
+| Papers cited per answer | 2.3 (B1 8.4; gold 2.6); 0 listed IDs missing from the text | |
+
+- **The prompt fails** (the gates must hold in both runs), so **run 2 was not made**, saving its cost; nothing is kept, as agreed. The prompt and its test stay uncommitted.
+- **Diagnosis (same evidence as B1, so only the writer differs):** the writer was shown 25 of the 26 gold papers in both runs; B1 cited 24 of them, this run 14. Answers shrank from 254–466 words to 70–185, and 9 of 10 answers now say a part of the question is not covered (10 such sentences; B1: 0), several where B1 cited the gold paper for that part (Q085: "The retrieved papers do not address how interpretable alignment can be applied to control formality features", while B1 cited both gold papers; Q013 and Q030 alike). Every question has at least one sub-question the critic marked INSUFFICIENT (the critic sees 2 × 500 characters per sub-question, plan 4.5), and the writer appears to take those marks as gaps. Rules 3, 4 and 9 ("a few papers … are better than many", "mention another paper only if …", "concise … do not summarize every excerpt") push the same way.
+- **Not the cause:** uncited claims. Sentences with no citation that aren't gap sentences: 4 of 41 here (1 of them a gap sentence the rough count missed), against 19 of 117 (B1) and 20 of 129 (B2). Uncited factual sentences were less frequent, but not gone: the other 3 are uncited factual openers (Q059, Q054, and Q085's definition of interpretable alignment), so draft 2 keeps the per-claim rule.
+- **Cost:** $0.0116 (ledger). Phase 4 so far: about $0.237.
+
+**Review of run 1 (reviewer, 2026-12-20): ❌ draft 1 rejected, run 2 skipped rightly; draft 2 direction approved with one refinement.** Each claim checked first:
+
+| Finding (reviewer) | Checked | Resolution |
+|---|---|---|
+| Recall blocker: comparable, writer gate passed, precision 0.733 but recall 0.533 < 0.80; 25 of 26 gold matches shown, B1 cited 24, draft 1 cited 14 | ✅ Same figures in the report and the inline re-score | Draft 1 not kept; draft 2 written offline |
+| Refinement: for partial support, answer the supported part with citations and name the specific gap. Q085: the excerpts support a formality-control finding; the link to interpretable alignment needs evidence | ✅ Q085's INSUFFICIENT sub-question shows 2311.13475 twice; one excerpt reports multilingual models outperforming bilingual ones in formality control (English→Hindi). Nothing shown links that to interpretable alignment. Draft 1 said only "do not address" | Rule 8 of draft 2 (below) |
+| Nitpick: "the restored claim rule holds" overstates; Q085 opens with an uncited definition | ✅ Recount: 3 uncited factual openers (Q059, Q054, Q085) | Wording above corrected; draft 2 keeps the per-claim rule and adds "This includes definitions and background statements" |
+
+#### Step 4 (4.2), part 2b: draft 2 of the writer prompt (offline; for review before any paid run)
+Only `SYSTEM_PROMPT` changes, so the evidence, its SUFFICIENT / INSUFFICIENT labels and the user message stay exactly as in Run 1 and the comparability check still applies.
+
+| Draft 1 | Draft 2 |
+|---|---|
+| Job: answer "citing only the papers that support what you say" | Answer **every part** of the question, "citing each paper whose excerpt supports what you say" |
+| Marks described as "by an earlier evidence check" | The marks "come from a quick earlier check of a small sample of the excerpts, so treat them as preliminary: read the excerpts yourself for every sub-question, including those marked INSUFFICIENT" |
+| Rule 1: every factual claim cited | Kept, plus "This includes definitions and background statements" |
+| Rule 3: "… A few papers that clearly answer the question are better than many that touch on it." | "Do not cite a paper just because it was retrieved. If a paper's excerpts do not bear on the question, leave that paper out." (the "few papers" cue dropped) |
+| Rule 4: "Build the answer around the papers that most directly answer … Mention another paper only if …" | "Cite every paper whose excerpt supports something you say, including papers listed under a sub-question marked INSUFFICIENT." |
+| Rules 6–7: excerpts only; no stronger than the papers | Rule 6 new: "Answer every part of the question. For each part, check all the excerpts, under every sub-question, for findings that bear on it." Rule 7: old 6 and 7 merged, same content |
+| Rule 8: "If the excerpts do not cover part of the question, say so plainly … 'The retrieved papers do not address X.'" | "If the excerpts support only part of a sub-question, answer the supported part with citations, then name the specific missing link in one short sentence, e.g. 'The retrieved papers do not show how X is used for Y.' Say that a part is not covered only if no excerpt bears on it." Still uncited, no outside knowledge |
+| Rule 9: "clear, concise academic prose … do not summarize every excerpt" | "Write academic prose, not bullet points." |
+
+Unchanged: one ID per bracket, only IDs shown, nothing from memory, no numeric target, the JSON format.
+
+- **Test:** `test_the_writer_prompt_cites_only_supporting_papers_and_allows_gaps` also checks that draft 1's four cues are absent and each new rule is present. **Mutation check (in memory): 16 of 16 caught**: 11 rules removed one at a time, the four draft 1 cues re-added, "Cite EVERY paper" re-added.
+- **Suite:** 912 passed. Both files are CRLF with no BOM.
+- **Run plan (unchanged):** two paid runs (about $0.012–0.02 each), each separately approved, with the same command as run 1 (`--synth-reasoning none` pinned). Each must be comparable, pass `writer_gate.passed`, and reach inline precision ≥ 0.50 (citing answers) and recall ≥ 0.80 (all questions). If a gate is missed, nothing is kept and the next draft comes back for review.
+
+**Re-review (reviewer, 2026-12-20): ✅ draft 2 signed off for evaluation, no blockers.** One nitpick, checked first: the prompt comment said the cues and the critic marks "cut recall"; draft 1 changed both together, so the run shows the omissions but cannot isolate their causes (✅ true: one run, both changes). The comment now calls them "likely contributors … not isolated" (comment only; the prompt text sent to the model is unchanged). The diagnosis above already says "appears" and "push the same way"; read it the same way.
+
+#### Step 4 (4.2), part 2b: run 1 of draft 2 (approved; $0.0179): ❌ both gates missed, run 2 not made
+Same command as draft 1's run (`--synth-reasoning none` pinned). Report `agent_v2_dev10_20261220T231326Z_626087.json`; inline re-score `agent_v2_dev10_20261220T231326Z_626087_rescore_inline.json` (free, with an invalid API key as a safeguard).
+
+| Check | B1 (old prompt) | Draft 1 | **Draft 2** | Gate |
+|---|---|---|---|---|
+| Comparable with Run 1 | ✅ | ✅ | ✅ 10/10 in order, same writer evidence 10/10, 60/60 replayed calls hit | required |
+| Writer gate | ✅ | ✅ | ✅ 10/10 live `stop`, 0 reasoning tokens, max completion tokens 606, 0 failures / errors / degraded | required |
+| Inline precision (citing answers) | 0.339 | 0.733 | **0.417** | ≥ 0.50 ❌ |
+| Inline recall (all questions) | 0.933 | 0.533 | **0.750** | ≥ 0.80 ❌ |
+| Papers cited per answer (gold 2.6) | 8.4 | 2.3 | 6.0 | |
+| Gold matches cited (of 25 shown) | 24 | 14 | 20 | |
+| Answer length (words) | 254–466 | 70–185 | 122–341 | |
+
+Listed and inline citations agree (0 differences).
+
+- **Draft 2 fails** (both gates), so **run 2 was not made**; nothing is kept, as agreed.
+- **Diagnosis (free, same evidence in all three runs; corrected after review):** draft 2 kept all 23 of draft 1's citations and added 37: 6 gold and 31 non-gold. Gold hits improved on 5 questions (Q054, Q013, Q005, Q075, Q081); Q059 stayed at 2 of 3. **Q085**, the reviewer's example, is still 0 of 2: the writer cited three papers, 1409.0473, AttentionViz (2305.03210) and a human-values paper (2404.10636), and again said the papers "do not show how interpretable alignment is applied to control formality features", although the formality paper 2311.13475 is in its evidence. As the drafts cited more papers, recall rose and precision fell (2.3 papers per answer: 0.533 / 0.733; 6.0: 0.750 / 0.417; old prompt 8.4: 0.933 / 0.339); three runs show what happened, not a fixed precision–recall curve. Gap sentences: 8 answers (draft 1: 10, with the same wider pattern that now counts "do not show"). Uncited non-gap sentences: 16 of 91, a rough over-count (it includes gap sentences worded "do not identify" or "do not explicitly compare"); factual openers are still uncited in Q059, Q054, Q067, Q081 and Q085, despite "This includes definitions and background statements".
+- **Options put to the reviewer:** (a) one more draft aimed at relevance, not quantity (risk of fitting the 10 dev questions); (b) stop 2b, keep the committed prompt and move the relevance problem to Stage C; (c) revisit the gates.
+- **Cost:** $0.0179 (ledger, $0.017887). Phase 4 so far: about $0.255.
+
+**Review of draft 2's run (reviewer, 2026-12-20): ❌ draft 2 rejected; option (b) chosen; gates kept fixed.** Each claim checked first:
+
+| Finding (reviewer) | Checked | Resolution |
+|---|---|---|
+| Comparable, writer gate passed, $0.017887; inline precision 0.4167 and recall 0.7500, below both gates; skipping run 2 right | ✅ Report and inline re-score | Draft 2 rejected |
+| Diagnosis wrong: draft 2 kept all 23 draft 1 matches and added 37 in all (6 gold, 31 non-gold), not "37 more non-gold"; gold improved on 5 questions, Q059 stayed 2 of 3; Q085 cited three papers incl. 1409.0473 | ✅ Recount per question (scratchpad `d1_vs_d2.py`): 23 kept, 0 dropped, 37 added (6 gold, 31 non-gold); 5 questions improved; Q085 cites 1409.0473, 2305.03210, 2404.10636 | Diagnosis above corrected |
+| The runs show what happened as the drafts cited more, not a fixed precision–recall curve | ✅ Three runs on 10 questions | Wording above corrected (also in the plan row) |
+| Restore the experimental prompt and its test to the committed versions; archive the four reports with the corrected records | ✅ The two files differed from `7b66ac3` only by the experiment (patch copy kept in the scratchpad) | Restored with `git checkout HEAD --`; 911 tests pass (the experimental prompt test is gone). The four reports (draft 1 and 2, each with its inline re-score) are kept in `eval/results/` |
+| Use Q085 as an evidence-selection case for 4.5 and review citation support in 4.7 | ✅ | Added to the plan's 4.5 and 4.7 sections, with the verifier's one-ID-per-bracket claim picking ([verifier.py:99](src/agents/verifier.py#L99)) |
+
+- **4.2 part 2b closed as measured and rejected.** The committed writer prompt stays (the pre-4.2 prompt: it cites every retrieved paper; B1 / B2 inline 0.339 / 0.297 precision, 0.933 / 0.900 recall). Kept from 4.2: the inline scoring rule (part 1), grouped-citation reading and removal (part 2a) and the gaps shown to the user (`7b66ac3`).
+
 #### Open (Stage B)
-- **Step 4 (4.2), part 2b:** the new synthesizer prompt, offline first, then its paid runs approved separately. Gates on the inline re-score: precision on citing answers ≥ 0.50 and recall over all questions ≥ 0.80 in both runs, 0 failures.
-- Step 5: one fully fresh dev run (approval).
+- Step 5: one fully fresh Stage B dev run (paid; needs separate approval).
 
 ### Stage A: measure (4.0; 4.8 compile-once and docstring), ✅ signed off (2026-12-20); committed as `26171d0`
 
