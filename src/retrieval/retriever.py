@@ -17,7 +17,7 @@ from src.config import (
 )
 from src.ingestion.ids import make_abstract_id
 from src.retrieval.retriever_utils import tokenize
-from src.tracing import capture_content, get_tracer
+from src.tracing import capture_content, get_tracer, record_error
 
 DEVICE = get_device()
 logger = logging.getLogger(__name__)
@@ -42,11 +42,15 @@ ELAPSED_ATTRIBUTE = "retrieval.elapsed_ms"
 
 @contextmanager
 def _timed_span(tracer, name):
-    """A span whose precise duration (perf_counter) is recorded as ELAPSED_ATTRIBUTE."""
-    with tracer.start_as_current_span(name) as span:
+    """A span whose precise duration (perf_counter) is recorded as ELAPSED_ATTRIBUTE. An error is
+    recorded without its message unless content capture is on (review of Stage B, 4.1)."""
+    with tracer.start_as_current_span(name, record_exception=False, set_status_on_exception=False) as span:
         started = time.perf_counter()
         try:
             yield span
+        except BaseException as exc:
+            record_error(span, exc)
+            raise
         finally:
             if span.is_recording():
                 span.set_attribute(ELAPSED_ATTRIBUTE, (time.perf_counter() - started) * 1000)

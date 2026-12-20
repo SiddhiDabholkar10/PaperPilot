@@ -2,8 +2,8 @@ import time
 
 from langchain_core.messages import SystemMessage, HumanMessage
 
-from src.agents.llm_client import get_llm
-from src.agents.agent_utils import parse_json_robust
+from src.agents.llm_client import LLMUnavailable, get_llm
+from src.agents.agent_utils import mark_degraded, parse_json_robust
 from src.agents.schemas import CriticOutput, SubQuestionCriticResult
 from src.agents.state import AgentState
 
@@ -11,6 +11,7 @@ from src.agents.state import AgentState
 # Reduced from 3→2 and 800→500 to control prompt size
 TOP_CHUNKS_FULL_TEXT = 2
 MAX_CHUNK_CHARS = 500
+NOT_EVALUATED = "Sub-question not evaluated by critic"
 
 SYSTEM_PROMPT = """You are a retrieval quality critic for a scientific paper RAG system.
 
@@ -172,7 +173,7 @@ def _validate_critic_output(
             # Missing from LLM response — mark insufficient
             validated_results[sq] = SubQuestionCriticResult(
                 decision="insufficient",
-                reason="Sub-question not evaluated by critic",
+                reason=NOT_EVALUATED,
                 missing_evidence=["evaluation missing"]
             )
 
@@ -264,12 +265,20 @@ def run_critic(state: AgentState) -> AgentState:
             output = _validate_critic_output(parsed, sub_questions)
             break
 
+        except LLMUnavailable as e:
+            # The client already retried (plan 4.1): fall back now, without a second request
+            last_error = str(e)
+            print(f"  Critic: LLM unavailable [{type(e).__name__}]: {e}")
+            break
         except Exception as e:
+            # A malformed reply: one stricter retry
             last_error = f"{type(e).__name__}: {str(e)}"
             print(f"  Critic attempt {attempt + 1} failed [{type(e).__name__}]: {e}")
 
     # Fallback — all insufficient to force reformulation
+    degraded_reason = None
     if output is None:
+        degraded_reason = f"all sub-questions defaulted to insufficient: {last_error}"
         print(f"  Critic fallback — marking all insufficient")
         print(f"  Last error: {last_error}")
         fallback_results = {
@@ -315,6 +324,15 @@ def run_critic(state: AgentState) -> AgentState:
     updated_state["critic_results"] = critic_results_dict
     updated_state["critic_decision"] = output.overall_decision
     updated_state["reasoning_trace"] = state.get("reasoning_trace", []) + [trace_entry]
+    if degraded_reason:
+        mark_degraded(updated_state, state, "critic", degraded_reason)
+    else:
+        # Sub-questions the reply left out were defaulted to insufficient: a partial fallback
+        unjudged = [i for i, sq in enumerate(sub_questions) if output.results[sq].reason == NOT_EVALUATED]
+        if unjudged:
+            mark_degraded(updated_state, state, "critic",
+                          f"{len(unjudged)} of {len(sub_questions)} sub-questions not judged "
+                          f"(indexes {unjudged}), defaulted to insufficient", kind="partial")
 
     # Print summary
     print(f"\n  Critic decision: {output.overall_decision.upper()}")

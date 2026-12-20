@@ -1,29 +1,39 @@
 import re
-import time
 import json
 
+from opentelemetry import trace
+from opentelemetry.trace import Status, StatusCode
 
-def handle_rate_limit(error: Exception) -> int:
+from src import tracing
+
+
+def mark_degraded(updated_state: dict, state: dict, node: str, reason: str, kind: str = "fallback") -> dict:
     """
-    Handle rate limit errors from OpenRouter or Groq.
-    Extracts wait time if available, otherwise uses default backoff.
-    Returns seconds waited.
+    Record that `node` fell back instead of doing its job (plan 4.1): a `degraded` entry
+    {node, kind, reason} in the state (returned by run_agent), the same in the reasoning trace,
+    and an error event on the node's span (agent.<node>). Returns the entry.
+
+    The span event carries only the node and the kind; the reason, which can quote a query,
+    a sub-question or an error message, goes on the span only when content capture is on
+    (review of Stage B). The state and the result always keep the full reason.
+
+    kind: "fallback" (the node used its fallback), "partial" (part of the job was defaulted,
+    e.g. a sub-question the critic didn't judge), "retrieval_error", "empty_retrieval",
+    "blank_answer".
     """
-    message = str(error)
-
-    # Groq format: "try again in 13m12.287s"
-    match = re.search(r'try again in (\d+)m(\d+\.?\d*)', message)
-    if match:
-        minutes = int(match.group(1))
-        seconds = float(match.group(2))
-        wait = int(minutes * 60 + seconds) + 5
-    else:
-        # OpenRouter format: retry shortly — use exponential backoff
-        wait = 30
-
-    print(f"  Rate limit hit — waiting {wait}s before retry...")
-    time.sleep(wait)
-    return wait
+    entry = {"node": node, "kind": kind, "reason": str(reason)[:300]}
+    updated_state["degraded"] = list(state.get("degraded", [])) + [entry]
+    trace_so_far = updated_state.get("reasoning_trace", state.get("reasoning_trace", []))
+    updated_state["reasoning_trace"] = list(trace_so_far) + [{"step": "degraded", **entry}]
+    span = trace.get_current_span()
+    event = {"agent.degraded.node": node, "agent.degraded.kind": kind}
+    if tracing.capture_content():
+        event["agent.degraded.reason"] = entry["reason"]
+    span.add_event("degraded", event)
+    span.set_attribute("agent.degraded", True)
+    span.set_status(Status(StatusCode.ERROR, f"degraded: {kind}"))
+    print(f"  DEGRADED [{node}/{kind}]: {entry['reason'][:120]}")
+    return entry
 
 
 def parse_json_robust(raw: str) -> dict:

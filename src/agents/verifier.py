@@ -3,8 +3,8 @@ import time
 
 from langchain_core.messages import SystemMessage, HumanMessage
 
-from src.agents.llm_client import get_llm
-from src.agents.agent_utils import handle_rate_limit, parse_json_robust
+from src.agents.llm_client import LLMUnavailable, get_llm
+from src.agents.agent_utils import mark_degraded, parse_json_robust
 from src.agents.schemas import VerifierOutput
 from src.agents.state import AgentState
 from src.config import OPENROUTER_API_KEY
@@ -379,16 +379,22 @@ def run_verifier(state: AgentState) -> AgentState:
             output = _validate_verifier_output(parsed, draft_answer, retrieved_chunks)
             break
 
+        except LLMUnavailable as e:
+            # The client already retried (plan 4.1): fall back now, without a second request
+            last_error = str(e)
+            print(f"  Verifier: LLM unavailable [{type(e).__name__}]: {e}")
+            break
         except Exception as e:
+            # A malformed reply: one stricter retry
             last_error = f"{type(e).__name__}: {str(e)}"
             print(f"  Verifier attempt {attempt + 1} failed [{type(e).__name__}]: {e}")
-            if "rate_limit" in str(e).lower() or "429" in str(e):
-                handle_rate_limit(e)
-            elif attempt < 1:
+            if attempt < 1:
                 time.sleep(3)
 
     # Fallback
+    degraded_reason = None
     if output is None:
+        degraded_reason = f"draft passed through unverified (needs_revision): {last_error}"
         print(f"  Verifier fallback — passing draft answer unchanged")
         print(f"  Last error: {last_error}")
         output = VerifierOutput(
@@ -413,6 +419,8 @@ def run_verifier(state: AgentState) -> AgentState:
     updated_state["verification_status"] = output.verification_status
     updated_state["unsupported_claims"] = output.unsupported_claims
     updated_state["reasoning_trace"] = state.get("reasoning_trace", []) + [trace_entry]
+    if degraded_reason:
+        mark_degraded(updated_state, state, "verifier", degraded_reason)
 
     # Print summary
     status_icon = (

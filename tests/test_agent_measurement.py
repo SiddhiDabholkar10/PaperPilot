@@ -19,6 +19,7 @@ from src.agents import critic, decomposer, graph, llm_client, reformulator, retr
 from src.retrieval.retriever import RetrievedChunk
 
 ROOT = Path(__file__).resolve().parent.parent
+REAL_CHAT_MODEL = llm_client._chat_model        # before the fixture replaces it
 
 
 # ── Fakes ────────────────────────────────────────────────────────────────────
@@ -113,6 +114,8 @@ def _fakes(monkeypatch):
     for module in (synthesizer, critic, decomposer, reformulator, verifier):
         monkeypatch.setattr(module.time, "sleep", lambda s: None)
     monkeypatch.setattr(retriever_node, "_retriever_instance", FakeRetriever())
+    monkeypatch.setattr(llm_client, "_sleep", lambda seconds: None)     # plan 4.1 backoff: no real waits
+    monkeypatch.setattr(llm_client, "_jitter", lambda low, high: 1.0)
     llm_client.set_llm_cache(None)
     yield
     llm_client.set_llm_cache(None)
@@ -202,7 +205,7 @@ def test_provider_errors_are_not_cached(tmp_path, spans):
     llm_client.set_llm_cache(tmp_path / "c.sqlite")
     FakeChat.script["other"] = lambda m, n: (_ for _ in ()).throw(RuntimeError("Error code: 429 rate-limited"))
     with llm_client.track_usage() as calls:
-        with pytest.raises(RuntimeError):
+        with pytest.raises(llm_client.LLMUnavailable):      # no HTTP status: not retried (4.1)
             llm_client.get_llm("verifier").invoke(msgs())
     assert len(llm_client.get_llm_cache()) == 0
     assert "429" in calls[0]["error"] and calls[0]["cache"] == "miss"
@@ -611,7 +614,7 @@ def test_measuring_run_has_zero_cache_hits_and_fills_the_cache(tmp_path, monkeyp
     assert report["run"]["llm_cache"]["mode"] == "write-only"
     assert report["summary"]["llm"]["cache_hits"] == 0 and report["summary"]["llm"]["provider_calls"] == 8
     assert all(c["cache"] == "write" for q in report["questions"] for c in q["llm_calls"])
-    assert report["run"]["llm_sdk_max_retries"] == 2
+    assert report["run"]["llm_sdk_max_retries"] == 0          # plan 4.1: the client retries, visibly
     run2 = tmp_path / "run2.json"                                 # Run 2: cache off
     assert agent_eval.main(argv + ["--out", str(run2)], hooks=hooks()) == 0
     report2 = json.loads(run2.read_text(encoding="utf-8"))
@@ -635,10 +638,12 @@ def blank_after_cleanup(m, n):
 def test_an_answer_emptied_by_cleanup_is_a_failed_synthesis():
     FakeChat.script["synthesizer"] = blank_after_cleanup
     state = synthesizer.run_synthesizer(run_synth_state())
-    assert state["draft_answer"] == "" and state["citations"] == ["2401.00001"]   # flow unchanged
+    # Since 4.3 an emptied answer gets the one bigger-budget retry, then the fallback answer
+    assert state["draft_answer"].startswith("Unable to synthesize") and state["citations"] == []
     assert state["synthesis_status"] == "failed"
     assert state["synthesis_error"] == "ValueError: answer empty after citation cleanup"
-    assert len([c for c in FakeChat.calls if c[0] == "synthesizer"]) == 1         # no extra retry
+    calls = [c for c in FakeChat.calls if c[0] == "synthesizer"]
+    assert [c[2]["max_tokens"] for c in calls] == [4000, 8000]
 
 
 def test_a_blank_answer_earns_no_citation_credit(tmp_path, monkeypatch):
@@ -653,7 +658,7 @@ def test_a_blank_answer_earns_no_citation_credit(tmp_path, monkeypatch):
     assert agent_eval.main(argv, hooks=gold_hit) == 0
     report = json.loads(out.read_text(encoding="utf-8"))
     q = report["questions"][0]
-    assert q["outcome"] == "synthesis_failed" and q["returned_citations"] == ["2401.00001"]
+    assert q["outcome"] == "synthesis_failed" and q["returned_citations"] == []     # 4.3: the fallback cites nothing
     assert q["cited_papers"] == [] and q["citation_recall"] == 0.0 and q["citation_precision"] is None
     assert report["summary"]["citation_recall_all"] == 0.0 and report["summary"]["citing_answers"] == 0
 

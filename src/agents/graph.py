@@ -3,7 +3,6 @@ from dataclasses import asdict
 from typing import Literal, Optional
 
 from langgraph.graph import StateGraph, END
-from opentelemetry.trace import Status, StatusCode
 
 from src.agents.state import AgentState
 from src.agents.decomposer import run_decomposer
@@ -12,7 +11,7 @@ from src.agents.critic import run_critic
 from src.agents.reformulator import run_reformulator
 from src.agents.synthesizer import run_synthesizer
 from src.agents.verifier import run_verifier
-from src.tracing import capture_content, get_tracer
+from src.tracing import capture_content, get_tracer, record_error
 
 # Module-level default — overridden by state["max_iterations"] at runtime
 MAX_ITERATIONS = 2
@@ -33,15 +32,14 @@ def traced_node(name: str, fn):
     """Run a graph node inside its own span. The tracer is looked up per call, so tracing
     turned on after the graph was compiled still records."""
     def node(state: AgentState) -> AgentState:
-        with get_tracer(__name__).start_as_current_span(f"agent.{name}") as span:
+        with get_tracer(__name__).start_as_current_span(f"agent.{name}", record_exception=False, set_status_on_exception=False) as span:
             span.set_attribute("agent.node", name)
             span.set_attribute("agent.iteration", state.get("current_iteration", 0))
             span.set_attribute("agent.retrieval_iterations", state.get("retrieval_iterations", 0))
             try:
                 updated = fn(state)
             except Exception as exc:
-                span.record_exception(exc)
-                span.set_status(Status(StatusCode.ERROR, type(exc).__name__))
+                record_error(span, exc)      # the type always; the message only with content capture
                 raise
             if name == "synthesizer" and updated.get("synthesis_status"):
                 span.set_attribute("agent.synthesis_status", updated["synthesis_status"])
@@ -218,7 +216,7 @@ def run_agent(query: str, max_iterations: int = MAX_ITERATIONS, run_id: Optional
         "reasoning_trace": []
     }
 
-    with get_tracer(__name__).start_as_current_span("agent.run") as span:
+    with get_tracer(__name__).start_as_current_span("agent.run", record_exception=False, set_status_on_exception=False) as span:
         span.set_attribute("agent.max_iterations", max_iterations)
         if run_id:
             span.set_attribute("paperpilot.run_id", run_id)
@@ -228,8 +226,7 @@ def run_agent(query: str, max_iterations: int = MAX_ITERATIONS, run_id: Optional
             final_state = app.invoke(initial_state)
         except Exception as e:
             print(f"\n  Graph execution failed: {e}")
-            span.record_exception(e)
-            span.set_status(Status(StatusCode.ERROR, type(e).__name__))
+            record_error(span, e)
             return {
                 "query": query,
                 "answer": f"Agent execution failed: {str(e)}",
@@ -241,12 +238,15 @@ def run_agent(query: str, max_iterations: int = MAX_ITERATIONS, run_id: Optional
                 "synthesis_status": "not_run",
                 "synthesis_error": "",
                 "evidence": {"retrieved": {}, "synthesizer": []},
+                "evidence_gaps": "",
+                "degraded": [],
                 "run_id": run_id,
             }
         span.set_attribute("agent.iterations_used", final_state.get("current_iteration", 0))
         span.set_attribute("agent.synthesis_status", final_state.get("synthesis_status", "unknown"))
         span.set_attribute("agent.verification_status", final_state.get("verification_status", "unknown"))
         span.set_attribute("agent.citation_count", len(final_state.get("citations", [])))
+        span.set_attribute("agent.degraded_count", len(final_state.get("degraded", [])))
 
     # Build clean result dict for API layer
     result = {
@@ -266,6 +266,8 @@ def run_agent(query: str, max_iterations: int = MAX_ITERATIONS, run_id: Optional
             "retrieved": retrieved_evidence(final_state.get("retrieved_chunks", {})),
             "synthesizer": final_state.get("synthesis_evidence", []),
         },
+        "evidence_gaps": final_state.get("evidence_gaps", ""),   # plan 4.4: what the evidence didn't cover
+        "degraded": final_state.get("degraded", []),   # plan 4.1: every fallback, visible
         "run_id": run_id,
     }
 

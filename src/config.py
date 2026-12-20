@@ -257,6 +257,26 @@ LLM_MODELS = {
 }
 DEFAULT_LLM_MODEL = "deepseek/deepseek-v4-flash"
 
+# Plan 4.3: the synthesizer's output budget and reasoning. deepseek-v4-flash's hidden reasoning
+# counts against max_tokens (Experiment 2: 800 left empty or cut answers). OpenRouter lists the
+# efforts xhigh, high (its default) and none for this model, and no reasoning budget. "default"
+# sends no reasoning setting (variant A); "none" turns reasoning off (variant B, the 2026-12-20
+# probe: 0 reasoning tokens, finish_reason stop). PAPERPILOT_SYNTH_REASONING overrides it (the agent
+# eval's --synth-reasoning). A reply cut off (finish_reason length) or blank gets one retry with
+# SYNTHESIZER_RETRY_MAX_TOKENS.
+SYNTHESIZER_MAX_TOKENS = 4000
+SYNTHESIZER_RETRY_MAX_TOKENS = 8000
+SYNTHESIZER_REASONING_CHOICES = ("default", "none", "high", "xhigh")
+SYNTHESIZER_REASONING = "default"
+
+
+def synthesizer_reasoning() -> str:
+    """The synthesizer's reasoning effort: PAPERPILOT_SYNTH_REASONING, else SYNTHESIZER_REASONING."""
+    value = os.getenv("PAPERPILOT_SYNTH_REASONING", "").strip().lower() or SYNTHESIZER_REASONING
+    if value not in SYNTHESIZER_REASONING_CHOICES:
+        raise ValueError(f"PAPERPILOT_SYNTH_REASONING={value!r}; choose one of {SYNTHESIZER_REASONING_CHOICES}")
+    return value
+
 # Evaluation-only models
 EVAL_JUDGE_MODEL = "deepseek/deepseek-chat"          # RAGAS judge (eval/ragas_eval.py)
 GOLD_GENERATOR_MODEL = "deepseek/deepseek-v4-flash"  # eval/generate_gold_questions.py

@@ -2,8 +2,8 @@ import time
 
 from langchain_core.messages import SystemMessage, HumanMessage
 
-from src.agents.llm_client import get_llm
-from src.agents.agent_utils import parse_json_robust
+from src.agents.llm_client import LLMUnavailable, get_llm
+from src.agents.agent_utils import mark_degraded, parse_json_robust
 from src.agents.schemas import ReformulatorOutput
 from src.agents.state import AgentState
 from src.config import OPENROUTER_API_KEY
@@ -246,17 +246,22 @@ def run_reformulator(state: AgentState) -> AgentState:
             )
             break
 
+        except LLMUnavailable as e:
+            # The client already retried (plan 4.1): fall back now, without a second request
+            last_error = str(e)
+            print(f"  Reformulator: LLM unavailable [{type(e).__name__}]: {e}")
+            break
         except Exception as e:
+            # A malformed reply: one stricter retry
             last_error = f"{type(e).__name__}: {str(e)}"
             print(f"  Reformulator attempt {attempt + 1} failed [{type(e).__name__}]: {e}")
-            if "rate_limit" in str(e).lower() or "429" in str(e):
-                from src.agents.agent_utils import handle_rate_limit
-                handle_rate_limit(e)
-            elif attempt < 1:
+            if attempt < 1:
                 time.sleep(1)
 
     # Fallback - keyword expansion from missing evidence only
+    degraded_reason = None
     if output is None:
+        degraded_reason = f"keyword expansion instead of reformulation: {last_error}"
         print(f"  Reformulator fallback - using keyword expansion")
         print(f"  Last error: {last_error}")
         fallback = {}
@@ -276,7 +281,10 @@ def run_reformulator(state: AgentState) -> AgentState:
     # If no reformulations were generated - clear state and return
     if not output.reformulated_queries:
         print("  All reformulations skipped or exhausted - no new queries to try")
-        return _clear_reformulation_state(state, "no new queries could be generated")
+        cleared = _clear_reformulation_state(state, "no new queries could be generated")
+        if degraded_reason:
+            mark_degraded(cleared, state, "reformulator", degraded_reason)
+        return cleared
 
     # Update tried_queries
     for sq, new_query in output.reformulated_queries.items():
@@ -308,6 +316,8 @@ def run_reformulator(state: AgentState) -> AgentState:
     updated_state["current_iteration"] = current_iteration + 1
     updated_state["last_reformulation_iteration"] = current_iteration + 1
     updated_state["reasoning_trace"] = state.get("reasoning_trace", []) + [trace_entry]
+    if degraded_reason:
+        mark_degraded(updated_state, state, "reformulator", degraded_reason)
 
     print(f"  Reasoning: {output.reasoning[:100]}")
     for sq, new_query in output.reformulated_queries.items():

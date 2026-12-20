@@ -2,8 +2,8 @@ import time
 
 from langchain_core.messages import SystemMessage, HumanMessage
 
-from src.agents.llm_client import get_llm
-from src.agents.agent_utils import parse_json_robust
+from src.agents.llm_client import LLMUnavailable, get_llm
+from src.agents.agent_utils import mark_degraded, parse_json_robust
 from src.agents.schemas import DecomposerOutput
 from src.agents.state import AgentState
 
@@ -184,12 +184,20 @@ def run_decomposer(state: AgentState) -> AgentState:
             output = _validate_output(parsed)
             break  # success
 
+        except LLMUnavailable as e:
+            # The client already retried (plan 4.1): fall back now, without a second request
+            last_error = str(e)
+            print(f"  Decomposer: LLM unavailable [{type(e).__name__}]: {e}")
+            break
         except Exception as e:
+            # A malformed reply: one stricter retry
             last_error = f"{type(e).__name__}: {str(e)}"
             print(f"  Decomposer attempt {attempt + 1} failed [{type(e).__name__}]: {e}")
 
     # Graceful degradation if both attempts failed
+    degraded_reason = None
     if output is None:
+        degraded_reason = f"used the whole question as one sub-question: {last_error}"
         print(f"  Decomposer fallback — using original query as single sub-question")
         print(f"  Last error: {last_error}")
         output = DecomposerOutput(
@@ -211,6 +219,8 @@ def run_decomposer(state: AgentState) -> AgentState:
     updated_state["sub_questions"] = output.sub_questions
     updated_state["question_type"] = output.question_type
     updated_state["reasoning_trace"] = state.get("reasoning_trace", []) + [trace_entry]
+    if degraded_reason:
+        mark_degraded(updated_state, state, "decomposer", degraded_reason)
 
     print(f"  [{output.question_type}] Decomposed into {len(output.sub_questions)} sub-question(s):")
     for i, sq in enumerate(output.sub_questions):

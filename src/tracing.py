@@ -154,6 +154,23 @@ def capture_content() -> bool:
     return TRACE_CAPTURE_CONTENT
 
 
+def record_error(span, exc: BaseException) -> None:
+    """
+    Mark a span as failed with a content-free error event: the exception's type always; its
+    message and stack trace only when capture_content() is on, because a message can carry
+    query, sub-question or model text (review of Stage B, 4.1). Use instead of span.record_exception.
+    """
+    import traceback
+
+    attributes = {"exception.type": type(exc).__qualname__}
+    if capture_content():
+        attributes["exception.message"] = str(exc)
+        attributes["exception.stacktrace"] = "".join(traceback.format_exception(exc))
+    span.add_event("exception", attributes)
+    from opentelemetry.trace import Status, StatusCode
+    span.set_status(Status(StatusCode.ERROR, type(exc).__qualname__))
+
+
 def flush() -> dict:
     """
     Push buffered spans out now and report delivery.

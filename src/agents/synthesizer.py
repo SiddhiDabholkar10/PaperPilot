@@ -2,11 +2,13 @@ import time
 
 from langchain_core.messages import SystemMessage, HumanMessage
 
-from src.agents.llm_client import get_llm
-from src.agents.agent_utils import handle_rate_limit, parse_json_robust
+from src.agents.llm_client import LLMUnavailable, get_llm
+from src.agents.agent_utils import mark_degraded, parse_json_robust
 from src.agents.schemas import SynthesizerOutput
 from src.agents.state import AgentState
-from src.config import OPENROUTER_API_KEY
+from src.config import (
+    OPENROUTER_API_KEY, SYNTHESIZER_MAX_TOKENS, SYNTHESIZER_RETRY_MAX_TOKENS, synthesizer_reasoning,
+)
 
 # Max chars per chunk passed to synthesizer
 MAX_CHUNK_CHARS = 800
@@ -145,6 +147,51 @@ def _format_chunks_for_synthesis(
         _select_synthesis_evidence(sub_questions, retrieved_chunks, critic_results, max_chunks, max_chars)
     )
 
+class EmptyAnswer(ValueError):
+    """The reply's answer field is empty (a blank answer: plan 4.3 retries it with a bigger budget)."""
+
+
+# Plan 4.3: what was wrong with a reply, and which single retry it gets
+TRUNCATED = "truncated"                    # finish_reason length: cut off, even if what came back parses
+BLANK = "blank"                            # no text, or an empty answer field
+BLANK_AFTER_CLEANUP = "blank_after_cleanup"   # citation cleanup left nothing
+MALFORMED = "malformed"                    # complete, but not valid JSON or not a valid answer
+UNAVAILABLE = "unavailable"                # the client gave up (plan 4.1): no retry here
+BIGGER_BUDGET = {TRUNCATED, BLANK, BLANK_AFTER_CLEANUP}   # retried with SYNTHESIZER_RETRY_MAX_TOKENS
+DEGRADED_KIND = {TRUNCATED: "truncated", BLANK: "blank_answer", BLANK_AFTER_CLEANUP: "blank_answer",
+                 MALFORMED: "malformed", UNAVAILABLE: "fallback"}
+
+
+def _reasoning_body():
+    """The request's reasoning setting (plan 4.3): none for "default" (the model's own), else the effort."""
+    effort = synthesizer_reasoning()
+    return None if effort == "default" else {"reasoning": {"effort": effort}}
+
+
+def _check_reply(response, retrieved_chunks: dict):
+    """
+    (output, problem, error) for one reply. finish_reason is checked before anything is accepted:
+    a reply cut off at the budget can still hold parseable JSON (parse_json_robust trims to the
+    last brace), so it is never accepted (review of Stage B).
+    """
+    finish = (getattr(response, "response_metadata", None) or {}).get("finish_reason")
+    raw = response.content.strip() if isinstance(response.content, str) else ""
+    if finish == "length":
+        return None, TRUNCATED, f"finish_reason=length ({len(raw)} chars came back)"
+    if not raw:
+        return None, BLANK, "empty reply"
+    try:
+        output = _validate_synthesizer_output(_parse_synthesizer_response(raw), retrieved_chunks)
+    except EmptyAnswer as exc:
+        return None, BLANK, f"{type(exc).__name__}: {exc}"
+    except Exception as exc:
+        return None, MALFORMED, f"{type(exc).__name__}: {exc}"
+    if not output.answer.strip():
+        # non-empty before citation cleanup, empty after it (e.g. "[7]", or only papers not retrieved)
+        return None, BLANK_AFTER_CLEANUP, "ValueError: answer empty after citation cleanup"
+    return output, None, ""
+
+
 def _parse_synthesizer_response(raw: str) -> dict:
     """Parse LLM response to JSON with robust fallback strategies."""
     return parse_json_robust(raw)
@@ -165,25 +212,16 @@ def _validate_synthesizer_output(
 
     answer = parsed.get("answer", "").strip()
     if not answer:
-        raise ValueError("Synthesizer returned empty answer")
-
-    # Debug: show raw answer before any processing
-    print(f"  RAW answer sample: {repr(answer[:500])}")
+        raise EmptyAnswer("Synthesizer returned empty answer")
 
     # Step 1: Remove non-arxiv numeric citations like [7], [17], [1, 2]
     answer = re.sub(r'\[(\d{1,3}(?:,\s*\d{1,3})*)\]', '', answer)
 
     # Step 1b: Fix malformed arxiv citations
-    answer_before = answer
     # Case A: space inside brackets e.g. [2503.11108 ] → [2503.11108]
     answer = re.sub(r'\[(\d{4}\.\d{4,5})\s+\]', r'[\1]', answer)
     # Case B: missing closing bracket e.g. [2503.11108 . → [2503.11108].
     answer = re.sub(r'\[(\d{4}\.\d{4,5})\s+(?=[^\]])', r'[\1] ', answer)
-    if answer != answer_before:
-        print(f"  Step 1b fixed citations")
-    
-    print(f"  POST-1b sample: {repr(answer[:300])}")
-    
 
     answer = re.sub(r'\s+', ' ', answer).strip()
 
@@ -214,11 +252,19 @@ def _validate_synthesizer_output(
         for inv in invalid:
             answer = re.sub(r'\[\s*' + re.escape(inv) + r'\s*\]', '', answer)
         answer = re.sub(r'\s+', ' ', answer).strip()
-    print(f"  FINAL answer sample: {repr(answer[:300])}")
     return SynthesizerOutput(
         answer=answer,
         citations=verified_citations
     )
+
+def _evidence_gaps(sub_questions: list[str], critic_results: dict) -> str:
+    """
+    The sub-questions the critic judged insufficient, as one sentence ("" when there are none).
+    Plan 4.4: stored in state as `evidence_gaps` (now declared) and returned by run_agent; it is
+    not added to the answer.
+    """
+    return _ensure_gaps_acknowledged("", sub_questions, critic_results)[1]
+
 
 def _ensure_gaps_acknowledged(
     answer: str,
@@ -281,9 +327,16 @@ def run_synthesizer(state: AgentState) -> AgentState:
         updated["synthesis_evidence"] = []
         updated["synthesis_status"] = SYNTHESIS_NO_EVIDENCE
         updated["synthesis_error"] = ""
+        updated["evidence_gaps"] = _evidence_gaps(sub_questions, critic_results)
+        updated["reasoning_trace"] = state.get("reasoning_trace", []) + [{
+            "step": "synthesize", "iteration": retrieval_iterations, "answer_length": len(updated["draft_answer"]),
+            "citation_count": 0, "citations": [], "synthesis_status": SYNTHESIS_NO_EVIDENCE,
+            "evidence_gaps": updated["evidence_gaps"],
+        }]
         return updated
 
-    llm = get_llm("synthesizer", temperature=0.1, max_tokens=800)
+    # Plan 4.3: a budget well above answer + reasoning, and the reasoning setting from config
+    llm = get_llm("synthesizer", temperature=0.1, max_tokens=SYNTHESIZER_MAX_TOKENS, extra_body=_reasoning_body())
     # Build evidence text (and keep exactly what is sent, plan 4.0)
     evidence_groups = _select_synthesis_evidence(sub_questions, retrieved_chunks, critic_results)
     evidence_text = _render_synthesis_evidence(evidence_groups)
@@ -302,53 +355,53 @@ def run_synthesizer(state: AgentState) -> AgentState:
         f"Retrieved evidence:\n{evidence_text}"
     )
 
+    first_messages = [
+        SystemMessage(content=SYSTEM_PROMPT),
+        HumanMessage(content=f"Synthesize an answer:\n\n{prompt_context}"),
+    ]
+    stricter_messages = [
+        SystemMessage(content=SYSTEM_PROMPT),
+        HumanMessage(content=(
+            f"Synthesize answer. Return ONLY valid JSON with "
+            f"answer and citations fields. No markdown.\n\n{prompt_context}"
+        )),
+    ]
+
+    # Plan 4.3: at most one retry. A reply cut off (finish_reason length) or blank (also blank
+    # after citation cleanup) is re-sent unchanged with the bigger budget; a complete but malformed
+    # reply gets the stricter instructions; an unavailable provider falls back at once (4.1).
     output = None
     last_error = None
-
-    for attempt in range(2):
+    problem = None
+    attempts = []
+    for attempt in (1, 2):
+        if attempt == 1:
+            client, messages = llm, first_messages
+        elif problem in BIGGER_BUDGET:
+            print(f"  Retrying synthesizer with {SYNTHESIZER_RETRY_MAX_TOKENS} tokens ({problem})...")
+            client, messages = llm.with_max_tokens(SYNTHESIZER_RETRY_MAX_TOKENS), first_messages
+        else:
+            print(f"  Retrying synthesizer with stricter instructions ({problem})...")
+            time.sleep(1)
+            client, messages = llm, stricter_messages
         try:
-            if attempt == 0:
-                messages = [
-                    SystemMessage(content=SYSTEM_PROMPT),
-                    HumanMessage(
-                        content=f"Synthesize an answer:\n\n{prompt_context}"
-                    )
-                ]
-            else:
-                print(f"  Retrying synthesizer (attempt 2)...")
-                time.sleep(1)
-                messages = [
-                    SystemMessage(content=SYSTEM_PROMPT),
-                    HumanMessage(content=(
-                        f"Synthesize answer. Return ONLY valid JSON with "
-                        f"answer and citations fields. No markdown.\n\n{prompt_context}"
-                    ))
-                ]
-
-            response = llm.invoke(messages)
-            raw = response.content.strip()
-            parsed = _parse_synthesizer_response(raw)
-            output = _validate_synthesizer_output(parsed, retrieved_chunks)
-            clean_answer, gap_text = _ensure_gaps_acknowledged(output.answer, sub_questions, critic_results)
-            print(f"  POST-GAP answer sample: {repr(clean_answer[:300])}")
-            output = SynthesizerOutput(answer=clean_answer, citations=output.citations)
+            response = client.invoke(messages)
+        except LLMUnavailable as e:
+            # The client already retried (plan 4.1): fall back now, without a second request
+            problem, last_error = UNAVAILABLE, str(e)
+            attempts.append({"attempt": attempt, "max_tokens": client.settings["max_tokens"], "problem": UNAVAILABLE})
+            print(f"  Synthesizer: LLM unavailable [{type(e).__name__}]: {e}")
             break
-
-        except Exception as e:
-            last_error = f"{type(e).__name__}: {str(e)}"
-            print(f"  Synthesizer attempt {attempt + 1} failed [{type(e).__name__}]: {e}")
-            if "rate_limit" in str(e).lower() or "429" in str(e):
-                handle_rate_limit(e)
-            elif attempt < 1:
-                time.sleep(1)
+        output, problem, error = _check_reply(response, retrieved_chunks)
+        attempts.append({"attempt": attempt, "max_tokens": client.settings["max_tokens"],
+                         "finish_reason": (response.response_metadata or {}).get("finish_reason"),
+                         "problem": problem})
+        if output is not None:
+            break
+        last_error = error
+        print(f"  Synthesizer attempt {attempt} failed ({problem}): {error}")
 
     synthesis_status = SYNTHESIS_OK if output is not None else SYNTHESIS_FAILED
-    if output is not None and not output.answer.strip():
-        # The answer was non-empty before citation cleanup and empty after it (e.g. "[7]", or only
-        # citations outside the retrieved papers). Labelled a failure for measurement (review of
-        # Stage A); the flow is unchanged, so the baseline measures today's agent (4.3 changes retries).
-        synthesis_status = SYNTHESIS_FAILED
-        last_error = "ValueError: answer empty after citation cleanup"
 
     # Fallback
     if output is None:
@@ -364,6 +417,8 @@ def run_synthesizer(state: AgentState) -> AgentState:
             citations=[]
         )
 
+    gap_text = _evidence_gaps(sub_questions, critic_results)
+
     # Build trace entry
     trace_entry = {
         "step": "synthesize",
@@ -371,17 +426,26 @@ def run_synthesizer(state: AgentState) -> AgentState:
         "answer_length": len(output.answer),
         "citation_count": len(output.citations),
         "citations": output.citations,
-        "coverage": f"{sufficient_count}/{total_count}"
+        "coverage": f"{sufficient_count}/{total_count}",
+        "synthesis_status": synthesis_status,
+        "evidence_gaps": gap_text,
+        "attempts": attempts,          # plan 4.3: budget, finish_reason and problem per attempt
     }
 
     # Update state
     updated_state = dict(state)
     updated_state["draft_answer"] = output.answer
     updated_state["citations"] = output.citations
-    updated_state["evidence_gaps"] = gap_text if 'gap_text' in dir() else ""
+    updated_state["evidence_gaps"] = gap_text
+    # Plan 4.4: the trace entry was built but never appended
+    updated_state["reasoning_trace"] = state.get("reasoning_trace", []) + [trace_entry]
     updated_state["synthesis_evidence"] = evidence_groups
     updated_state["synthesis_status"] = synthesis_status
     updated_state["synthesis_error"] = last_error if synthesis_status == SYNTHESIS_FAILED else ""
+    if synthesis_status == SYNTHESIS_FAILED:
+        mark_degraded(updated_state, state, "synthesizer",
+                      f"fallback answer ('Unable to synthesize') after {len(attempts)} attempt(s): {last_error}",
+                      kind=DEGRADED_KIND.get(problem, "fallback"))
 
     print(f"\n  Answer ({len(output.answer)} chars, {len(output.citations)} citations):")
     print(f"  {output.answer[:300]}...")

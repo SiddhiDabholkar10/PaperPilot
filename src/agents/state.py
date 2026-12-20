@@ -53,6 +53,9 @@ class AgentState(TypedDict, total=False):
     # excerpts sent, with chunk IDs), and whether it produced an answer ("ok", "failed",
     # "no_evidence") with the last error when it failed. Declared here, or LangGraph drops them.
     synthesis_evidence: list[dict]
+    # Plan 4.4: the sub-questions the critic judged insufficient, as one sentence ("" if none).
+    # Was written by the synthesizer but undeclared, so LangGraph dropped it.
+    evidence_gaps: str
     synthesis_status: Literal["ok", "failed", "no_evidence"]
     synthesis_error: str
 
@@ -63,3 +66,6 @@ class AgentState(TypedDict, total=False):
 
     # --- Reasoning trace ---
     reasoning_trace: list[dict]
+
+    # --- Fallbacks (plan 4.1): one {node, kind, reason} per node that fell back ---
+    degraded: list[dict]

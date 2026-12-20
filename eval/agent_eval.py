@@ -6,6 +6,12 @@ Agent eval (plan 4.0): citation quality of the full agent on a gold set.
     python -m eval.agent_eval --index v2 --gold dev10 --paid --llm-cache data/cache/llm_cache.sqlite
     python -m eval.agent_eval --index v2 --gold dev10 --paid --llm-cache-write data/cache/llm_cache.sqlite
                                                                       # measure, and save replies for later
+    python -m eval.agent_eval --index v2 --gold dev10 --paid --llm-cache data/cache/llm_cache.sqlite \
+        --llm-cache-read decomposer,critic,reformulator               # replay those; synthesizer, verifier fresh
+    python -m eval.agent_eval --index v2 --gold dev10 --llm-cache-replay data/cache/llm_cache.sqlite
+                                                                      # free: every call must be a cache hit
+    python -m eval.agent_eval --compare NEW.json OLD.json            # free: same evidence, answers, outcomes?
+    python -m eval.agent_eval ... --synth-reasoning none            # plan 4.3 variant B (default: config)
     python -m eval.agent_eval --index v2 --gold expanded100 --paid --trace none    # a checkpoint run
     python -m eval.agent_eval --rescore eval/baseline_v1/agent_eval_results.json   # free: new metrics, old file
 
@@ -24,8 +30,20 @@ What it measures, per question and averaged:
 - **cost and calls** from the LLM client's usage ledger: provider calls, cache hits (cost 0),
   surfaced errors and surfaced 429s (the OpenAI SDK first retries by itself, unseen; the report
   records how often, llm_sdk_max_retries), tokens (incl. reasoning), finish_reason per node.
-- **cache**: --llm-cache answers repeated requests from the cache (development runs);
+- **cache**: --llm-cache answers repeated requests from the cache (development runs), and
+  --llm-cache-read limits that to the named nodes (the others are paid and saved); a change
+  upstream alters the prompts after it, so a node whose code didn't change can still miss.
   --llm-cache-write only saves replies, so a measuring run is never answered from the cache.
+  --llm-cache-replay needs no --paid: every call must be a cache hit, and the first miss stops
+  the run before any paid call (exit 6). The cache holds LLM replies only: retrieval still runs
+  live, so a replay is checked against the original report with --compare (the synthesizer's
+  ordered evidence, answers, citations, outcomes, verdicts, LLM calls per node).
+- **writer gate** (plan 4.3): synthesis failures, and the live synthesizer attempts (not cache
+  hits) that did not end with finish_reason "stop"; the synthesizer's budget, retry budget and
+  reasoning setting are in the report's run block.
+- **degraded**: every fallback a node took (plan 4.1), per question and counted per node.
+  A provider error that retrying can't fix and that ends a run's usefulness (401, 402, 403:
+  a bad key or the credit cap) stops the eval after that question (exit 7).
 - A question that isn't answered (a failed or blank synthesis, no evidence, an agent error)
   earns no citation credit, whatever citation list came back (`returned_citations`).
 - **evidence**: exactly what the synthesizer was shown (per sub-question, chunk IDs and the
@@ -41,7 +59,10 @@ Gold sets: original20, reviewed20, expanded100, and dev10, the fixed 10-question
 set (eval/dev_set_phase4.json, built by build_dev_set from the 100 and the frozen v1 run).
 
 Exit codes: 0 done; 2 a gold set refused; 3 spans wrong for some question (with --trace);
-4 the report path appeared during the run (kept under a new name); 5 a dry run (no --paid).
+4 the report path appeared during the run (kept under a new name); 5 a dry run (no --paid);
+6 a replay found a call missing from the cache (nothing paid); 7 stopped on a fatal provider
+error (401/402/403); 8 --compare found differences; 9 --expect-evidence: the run is not
+comparable (different synthesizer evidence, or a replayed node's call missed the cache).
 """
 import argparse
 import json
@@ -60,7 +81,10 @@ from opentelemetry.sdk.trace import SpanProcessor
 from eval.retrieval_eval import (
     FROZEN_DIR, GOLD_SETS, RESULTS_DIR, GoldSetError, _rel, check_output, load_gold, publish,
 )
-from src.config import EVAL_DIR, INDEX_LAYOUTS, LLM_MODELS, TRACING_EXPORTER, agent_retrieval
+from src.config import (
+    EVAL_DIR, INDEX_LAYOUTS, LLM_MODELS, SYNTHESIZER_MAX_TOKENS, SYNTHESIZER_REASONING_CHOICES,
+    SYNTHESIZER_RETRY_MAX_TOKENS, TRACING_EXPORTER, agent_retrieval, synthesizer_reasoning,
+)
 
 FROZEN_AGENT_RESULTS = FROZEN_DIR / "agent_eval_results.json"   # the June 4 v1 agent baseline
 DEV_SET_FILE = EVAL_DIR / "dev_set_phase4.json"
@@ -193,6 +217,8 @@ def summarize_calls(calls: list[dict]) -> dict:
         # Errors that reached the client; the SDK's own retries are not seen (llm_client.sdk_max_retries)
         "surfaced_errors": sum(1 for c in calls if c.get("error")),
         "surfaced_429": sum(1 for c in calls if c.get("error") and ("429" in c["error"] or "RateLimit" in c["error"])),
+        "fatal_errors": sum(1 for c in calls if c.get("fatal")),
+        "retry_wait_s": round(sum(c.get("retry_wait_s") or 0.0 for c in calls), 3),
         "cost_usd": round(sum(c.get("cost") or 0.0 for c in provider), 6),
         "cost_saved_usd": round(sum(c.get("cost_saved") or 0.0 for c in calls), 6),
         "calls_without_cost": sum(1 for c in provider if c.get("cost") is None and not c.get("error")),
@@ -235,6 +261,10 @@ def summarize(records: list[dict]) -> dict:
         "verification_answered": dict(Counter(r.get("verification_status", "unknown") for r in answered)),
         "verification_unanswered": dict(Counter(r.get("verification_status", "unknown") for r in unanswered)),
         "iterations_used": {str(k): v for k, v in sorted(Counter(r.get("iterations_used", 0) for r in records).items())},
+        # Plan 4.1: fallbacks are visible; a run with any is "degraded"
+        "degraded_runs": sum(1 for r in records if r.get("degraded")),
+        "degraded_by_node": dict(sorted(Counter(f"{d['node']}/{d['kind']}" for r in records
+                                                for d in r.get("degraded", [])).items())),
         "by_type": {
             t: {"questions": len(rs),
                 "citation_recall_all": _mean(r["citation_recall"] for r in rs),
@@ -245,7 +275,92 @@ def summarize(records: list[dict]) -> dict:
     }
     if any("llm" in r for r in records):
         summary["llm"] = summarize_calls([c for r in records for c in r.get("llm_calls", [])])
+        summary["writer_gate"] = writer_gate(records)
     return summary
+
+
+def _live_synthesis_ok(record: dict) -> bool:
+    """Answered, and the reply accepted (the last synthesizer call) came live from the provider with "stop"."""
+    calls = [c for c in record.get("llm_calls", []) if c["node"] == "synthesizer"]
+    if record["outcome"] != "answered" or not calls:
+        return False
+    last = calls[-1]
+    return last.get("cache") != "hit" and not last.get("error") and last.get("finish_reason") == "stop"
+
+
+def writer_gate(records: list[dict]) -> dict:
+    """
+    Plan 4.3's gate. It passes only if every question has a successful live synthesis (answered,
+    accepted from a live "stop" reply) and no live synthesizer try ended any other way: a
+    transport error counts as not "stop" even when the client's retry recovered, and a question
+    that never reached the writer, or got its reply from the cache, fails it (review of the 4.3 build).
+    """
+    tries = [c for r in records for c in r.get("llm_calls", []) if c["node"] == "synthesizer"]
+    live = [c for c in tries if c.get("cache") != "hit"]
+    replies = [c for c in tries if not c.get("error")]
+    live_ok = sum(1 for r in records if _live_synthesis_ok(r))
+    not_stop = sum(1 for c in live if c.get("error") or c.get("finish_reason") != "stop")
+    failures = sum(1 for r in records if r["outcome"] == "synthesis_failed")
+    return {
+        "passed": bool(records) and live_ok == len(records) and not_stop == 0 and failures == 0,
+        "questions": len(records),
+        "questions_with_live_synthesis": live_ok,
+        "synthesis_failures": failures,
+        "outcomes_not_answered": sum(1 for r in records if r["outcome"] != "answered"),
+        "writer_tries": len(tries),
+        "live_writer_tries": len(live),
+        "live_tries_not_stop": not_stop,             # errors included
+        "live_errors": sum(1 for c in live if c.get("error")),
+        "cached_writer_replies": sum(1 for c in tries if c.get("cache") == "hit"),
+        "bigger_budget_attempts": sum(1 for c in replies if (c.get("max_tokens") or 0) > SYNTHESIZER_MAX_TOKENS),
+        "reasoning_tokens_live": sum(c.get("reasoning_tokens") or 0 for c in live),
+        "max_completion_tokens_live": max((c.get("completion_tokens") or 0 for c in live), default=0),
+    }
+
+
+def reference_ids(reference: dict) -> list[str]:
+    return [q["id"] for q in reference["questions"]]
+
+
+def evidence_check(records: list[dict], reference: dict, read_nodes) -> dict:
+    """
+    Whether a run is comparable with the run it replays (review of the 4.3 build). All of:
+    - it completed exactly the reference's questions, in its order (a partial run never counts);
+    - every question gives the synthesizer the same ordered excerpts (chunk IDs and text). The
+      critic sees only 2 chunks x 500 chars, so its cache hits alone can't show that the
+      synthesizer's 6 x 800-char excerpts are unchanged;
+    - every call of a replayed node is a cache hit, and there are as many of them as the
+      reference made (Run 1: 60 for the decomposer, critic and reformulator).
+    """
+    ref = {q["id"]: q for q in reference["questions"]}
+    expected_ids, done_ids = reference_ids(reference), [r["id"] for r in records]
+    mismatched = [r["id"] for r in records if r["id"] not in ref or _synth_view(r) != _synth_view(ref[r["id"]])]
+    not_replayed = {}
+    hits = 0
+    for r in records:
+        for c in r.get("llm_calls", []):
+            if read_nodes and c["node"] in read_nodes:
+                if c.get("cache") == "hit":
+                    hits += 1
+                else:
+                    not_replayed[c["node"]] = not_replayed.get(c["node"], 0) + 1
+    expected_upstream = sum(1 for q in reference["questions"] for c in q.get("llm_calls", [])
+                            if read_nodes and c["node"] in read_nodes)
+    same_questions = done_ids == expected_ids
+    return {"against_run_id": (reference.get("run") or {}).get("run_id"),
+            "questions_expected": len(expected_ids),
+            "questions_completed": len(done_ids),
+            "missing_questions": [i for i in expected_ids if i not in done_ids],
+            "extra_questions": [i for i in done_ids if i not in ref],
+            "same_questions_in_order": same_questions,
+            "questions_same_evidence": len(records) - len(mismatched),
+            "evidence_mismatches": mismatched,
+            "replayed_nodes": sorted(read_nodes) if read_nodes else None,
+            "replayed_calls_expected": expected_upstream,
+            "replayed_calls_hit": hits,
+            "replayed_calls_not_hit": not_replayed,
+            "comparable": (same_questions and not mismatched and not not_replayed
+                           and bool(read_nodes) and hits == expected_upstream)}
 
 
 def rescore(path: Path) -> dict:
@@ -343,6 +458,8 @@ def evaluate_question(item: dict, run_agent, track_usage, corpus_ids: set, run_i
         **score_citations(cited, gold, gold_in_corpus),
         "answer": result.get("answer", ""),
         "unsupported_claims": result.get("unsupported_claims", []),
+        "degraded": result.get("degraded", []),
+        "evidence_gaps": result.get("evidence_gaps", ""),
         "iterations_used": result.get("iterations_used", 0),
         "sub_questions": result.get("sub_questions", []),
         "predicted_type": result.get("question_type", ""),
@@ -352,6 +469,40 @@ def evaluate_question(item: dict, run_agent, track_usage, corpus_ids: set, run_i
         "seconds": round(time.perf_counter() - started, 1),
     }
     return record
+
+
+def _synth_view(record: dict) -> list:
+    return [(g["sub_question"], g["status"], [(c["chunk_id"], c["text"]) for c in g["chunks"]])
+            for g in (record.get("evidence") or {}).get("synthesizer", [])]
+
+
+def _calls_per_node(record: dict) -> dict:
+    return dict(Counter(c["node"] for c in record.get("llm_calls", [])))
+
+
+COMPARED = ("outcome", "synthesis_status", "verification_status", "answer", "returned_citations",
+            "cited_papers", "sub_questions", "iterations_used")
+
+
+def compare_reports(new: dict, old: dict) -> list[str]:
+    """
+    Differences between two agent reports on the same questions: the synthesizer's evidence
+    (in order, with the excerpt text), the answer, citations, outcome, verdict, sub-questions,
+    iterations and the LLM calls per node. Fields added later (degraded, trace) are not compared.
+    """
+    a = {q["id"]: q for q in new["questions"]}
+    b = {q["id"]: q for q in old["questions"]}
+    diffs = [f"{i}: only in the new report" for i in a if i not in b]
+    diffs += [f"{i}: only in the old report" for i in b if i not in a]
+    for i in [i for i in b if i in a]:
+        if _synth_view(a[i]) != _synth_view(b[i]):
+            diffs.append(f"{i}: synthesizer evidence differs")
+        for field in COMPARED:
+            if a[i].get(field) != b[i].get(field):
+                diffs.append(f"{i}: {field} differs")
+        if _calls_per_node(a[i]) != _calls_per_node(b[i]):
+            diffs.append(f"{i}: LLM calls per node {_calls_per_node(a[i])} vs {_calls_per_node(b[i])}")
+    return diffs
 
 
 def corpus_ids_of(db_path) -> set:
@@ -377,6 +528,15 @@ def parse_args(argv=None):
                             help="response cache for development runs: answer from it, save new replies (off by default)")
     cache_opts.add_argument("--llm-cache-write", metavar="PATH",
                             help="save every reply to this cache but never answer from it (a measuring run)")
+    cache_opts.add_argument("--llm-cache-replay", metavar="PATH",
+                            help="free replay: every call must be a cache hit; the first miss stops the run (exit 6)")
+    p.add_argument("--llm-cache-read", metavar="NODES",
+                   help="with --llm-cache: only these nodes (comma-separated) answer from the cache")
+    p.add_argument("--expect-evidence", type=Path, metavar="REPORT",
+                   help="the run only counts if the synthesizer sees the same ordered excerpts as in REPORT "
+                        "for every question, and every replayed node hits the cache (exit 9 otherwise)")
+    p.add_argument("--synth-reasoning", choices=SYNTHESIZER_REASONING_CHOICES,
+                   help="the synthesizer's reasoning effort for this run (plan 4.3; default: config)")
     p.add_argument("--limit", type=int, help="only the first N questions")
     p.add_argument("--max-iterations", type=int, default=None, help="agent loop budget (default: the agent's)")
     p.add_argument("--pause", type=float, default=3.0, help="seconds between questions (default 3)")
@@ -384,11 +544,22 @@ def parse_args(argv=None):
                    help="turn tracing on with this exporter, and check every question's spans")
     p.add_argument("--out", type=Path, help="report path (default: a new file in eval/results/)")
     p.add_argument("--rescore", type=Path, metavar="RESULTS", help="score an existing results file and exit")
+    p.add_argument("--compare", type=Path, nargs=2, metavar=("NEW", "OLD"),
+                   help="compare two agent reports question by question and exit (8 if they differ)")
     args = p.parse_args(argv)
-    if args.rescore is None and args.index is None:
+    if args.rescore is None and args.compare is None and args.index is None:
         p.error("--index is required")
+    if args.llm_cache_read is not None:
+        if not args.llm_cache:
+            p.error("--llm-cache-read needs --llm-cache")
+        args.llm_cache_read = [n.strip() for n in args.llm_cache_read.split(",") if n.strip()]
+        unknown = set(args.llm_cache_read) - set(LLM_MODELS)
+        if unknown or not args.llm_cache_read:
+            p.error(f"--llm-cache-read: unknown nodes {sorted(unknown)}; choose from {sorted(LLM_MODELS)}")
     if args.limit is not None and args.limit < 1:
         p.error("--limit must be at least 1")
+    if args.expect_evidence is not None and args.llm_cache_read is None:
+        p.error("--expect-evidence needs --llm-cache with --llm-cache-read (the replayed nodes)")
     return args
 
 
@@ -403,6 +574,9 @@ def _print_summary(s: dict) -> None:
           f"(gold per question {s['gold_papers_per_question']})")
     print(f"Verifier, answered: {s['verification_answered']}  unanswered: {s['verification_unanswered']}")
     print(f"Iterations used: {s['iterations_used']}")
+    print(f"Degraded runs: {s['degraded_runs']}  by node: {s['degraded_by_node']}")
+    if "writer_gate" in s:
+        print(f"Writer gate: {s['writer_gate']}")
     if "llm" in s:
         l = s["llm"]
         print(f"LLM: {l['calls']} calls ({l['provider_calls']} to OpenRouter, {l['cache_hits']} cache hits, "
@@ -415,6 +589,16 @@ def main(argv=None, hooks=None) -> int:
     """`hooks` replaces the agent, the corpus and the run description in tests."""
     args = parse_args(argv)
     hooks = hooks or {}
+
+    if args.compare is not None:
+        new, old = (json.loads(Path(f).read_text(encoding="utf-8")) for f in args.compare)
+        diffs = compare_reports(new, old)
+        for name, rep in (("new", new), ("old", old)):
+            l = rep["summary"].get("llm", {})
+            print(f"{name}: {len(rep['questions'])} questions, {l.get('calls')} LLM calls, "
+                  f"{l.get('cache_hits')} cache hits, {l.get('provider_calls')} to OpenRouter")
+        print(f"{len(diffs)} difference(s)" + "".join(f"\n  {d}" for d in diffs))
+        return 8 if diffs else 0
 
     if args.rescore is not None:
         scored = rescore(args.rescore)
@@ -434,7 +618,18 @@ def main(argv=None, hooks=None) -> int:
         questions = questions[:args.limit]
         gold_meta["ids"] = [q["id"] for q in questions]
 
+    # A comparable run must cover the reference's questions: checked before anything is paid for
+    reference = None
+    if args.expect_evidence is not None:
+        reference = json.loads(Path(args.expect_evidence).read_text(encoding="utf-8"))
+        if [q["id"] for q in questions] != reference_ids(reference):
+            print(f"--expect-evidence: the selected questions {[q['id'] for q in questions]} are not the "
+                  f"reference's {reference_ids(reference)}; nothing run", file=sys.stderr)
+            return 9
+
     os.environ["PAPERPILOT_INDEX"] = args.index        # the agent's retriever reads this (once)
+    if args.synth_reasoning:
+        os.environ["PAPERPILOT_SYNTH_REASONING"] = args.synth_reasoning   # read on every synthesizer call
     from src.agents import retriever_node
 
     now = datetime.now(timezone.utc)
@@ -444,7 +639,7 @@ def main(argv=None, hooks=None) -> int:
     print(f"Index {args.index}: {len(corpus_ids)} papers in {_rel(db_path)}")
     print(f"Gold {args.gold}: {len(questions)} questions")
 
-    if not args.paid:
+    if not args.paid and not args.llm_cache_replay:
         print(f"Dry run: nothing called. A paid run makes about {len(questions)} agent runs, "
               f"roughly ${len(questions) * EST_COST_PER_QUESTION:.2f} uncached "
               f"(at ${EST_COST_PER_QUESTION}/question, the November probe). Add --paid to run.")
@@ -462,8 +657,12 @@ def main(argv=None, hooks=None) -> int:
         collector = SpanCollector()
         tracing.add_span_processor(collector)
 
-    cache_path = args.llm_cache or args.llm_cache_write
-    cache = llm_client.set_llm_cache(cache_path, write_only=bool(args.llm_cache_write))   # None: off
+    cache_path = args.llm_cache or args.llm_cache_write or args.llm_cache_replay
+    if args.llm_cache_replay and not Path(args.llm_cache_replay).exists():
+        print(f"replay: no cache file at {args.llm_cache_replay}", file=sys.stderr)
+        return 6
+    cache = llm_client.set_llm_cache(cache_path, write_only=bool(args.llm_cache_write),   # None: off
+                                     read_nodes=args.llm_cache_read, replay=bool(args.llm_cache_replay))
     run_agent = hooks.get("run_agent")
     if run_agent is None:
         from src.agents.graph import run_agent as real_run_agent
@@ -489,20 +688,32 @@ def main(argv=None, hooks=None) -> int:
         "retriever_call_defaults_not_used_by_agent": unused,
         "agent_retrieval": agent_retrieval(args.index),   # the budgets the agent uses (first pass, retry)
         "llm_models": dict(LLM_MODELS),
-        "llm_cache": ({"path": _rel(cache_path), "mode": "write-only" if cache.write_only else "read-write",
+        "synthesizer": {"max_tokens": SYNTHESIZER_MAX_TOKENS, "retry_max_tokens": SYNTHESIZER_RETRY_MAX_TOKENS,
+                        "reasoning": synthesizer_reasoning()},
+        "llm_cache": ({"path": _rel(cache_path), "mode": cache.mode,
+                       "read_nodes": sorted(cache.read_nodes) if cache.read_nodes is not None else None,
                        "entries_at_start": len(cache)} if cache is not None else None),
-        "llm_sdk_max_retries": llm_client.sdk_max_retries(),   # hidden SDK retries; errors counted are surfaced ones
+        "llm_sdk_max_retries": llm_client.sdk_max_retries(),   # 0 since 4.1: every try is in the ledger
+        "llm_retry_policy": {"tries": llm_client.RETRY_TRIES, "base_wait_s": llm_client.RETRY_BASE_WAIT,
+                             "max_wait_s": llm_client.RETRY_MAX_WAIT},
         "max_iterations": args.max_iterations,
         "tracing": args.trace or (TRACING_EXPORTER if collector else None),
     }
 
     partial = out.with_name(out.name + ".partial.jsonl")
     records, span_problems = [], {}
-    mode = "" if cache is None else " (cache write-only)" if cache.write_only else " (cache read-write)"
+    mode = "" if cache is None else f" (cache {cache.mode})"
     print(f"Run {run_id}: {len(questions)} questions{mode}")
+    stopped = None
     for i, item in enumerate(questions):
         print(f"\n[{i + 1}/{len(questions)}] {item['id']}: {item['question'][:70]}")
-        record = evaluate_question(item, run_agent, llm_client.track_usage, corpus_ids, run_id)
+        try:
+            record = evaluate_question(item, run_agent, llm_client.track_usage, corpus_ids, run_id)
+        except llm_client.CacheMissInReplay as miss:
+            print(f"\nReplay stopped at {item['id']}, before any paid call: {miss}", file=sys.stderr)
+            print(f"{len(records)} question(s) replayed before it; no report written.", file=sys.stderr)
+            partial.unlink(missing_ok=True)
+            return 6
         if collector is not None:
             problems = check_question_spans(collector.take(), record["llm"]["calls"])
             record["span_problems"] = problems
@@ -515,20 +726,37 @@ def main(argv=None, hooks=None) -> int:
         print(f"  {record['outcome']} | verifier {record['verification_status']} | recall {record['citation_recall']:.2f}"
               f" | precision {'-' if p is None else f'{p:.2f}'} | ${record['llm']['cost_usd']:.4f}"
               f" ({record['llm']['cache_hits']} cache hits)")
+        fatal = [c for c in record["llm_calls"] if c.get("fatal")]
+        if fatal:
+            stopped = f"fatal provider error at {item['id']}: {fatal[0]['error']}"
+            print(f"\nStopping: {stopped}", file=sys.stderr)
+            break
         if args.pause and i + 1 < len(questions):
             time.sleep(args.pause)
 
     summary = summarize(records)
+    comparability = None
+    if reference is not None:
+        comparability = evidence_check(records, reference, cache.read_nodes if cache is not None else None)
+        comparability["reference"] = _rel(args.expect_evidence)
     report = {"kind": "agent_eval", "gold": gold_meta, "run": run, "summary": summary,
-              "span_problems": span_problems, "questions": records}
+              "span_problems": span_problems, "stopped": stopped, "comparability": comparability,
+              "questions": records}
     where, taken = publish(out, json.dumps(report, indent=2))
     partial.unlink(missing_ok=True)
     print()
     _print_summary(summary)
     print(f"\nReport: {where}")
+    if stopped:
+        return 7
     if span_problems:
         print(f"Span problems on {len(span_problems)} question(s): {span_problems}", file=sys.stderr)
         return 3
+    if comparability is not None:
+        print(f"Comparability with {comparability['reference']}: {comparability}")
+        if not comparability["comparable"]:
+            print("NOT COMPARABLE: this run does not count", file=sys.stderr)
+            return 9
     return 4 if taken else 0
 
 

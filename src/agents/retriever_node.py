@@ -1,4 +1,5 @@
 from src.retrieval.retriever import HybridRetriever, database_path
+from src.agents.agent_utils import mark_degraded
 from src.agents.state import AgentState
 from src.config import AGENT_INCLUDE_ABSTRACTS as INCLUDE_ABSTRACTS, agent_retrieval, index_layout
 
@@ -106,6 +107,7 @@ def run_retriever_node(state: AgentState) -> AgentState:
     # Start from existing retrieved_chunks if re-retrieving
     retrieved_chunks = dict(state.get("retrieved_chunks", {}))
     trace_entries = []
+    degradations = []   # (kind, reason): recorded once the state is built (plan 4.1)
 
     
     print(f"  Sub-questions to retrieve: {len(sub_questions)}")
@@ -134,6 +136,7 @@ def run_retriever_node(state: AgentState) -> AgentState:
             # Fall back to previous if new retrieval returns nothing
             if not chunks and previous_chunks:
                 print(f"    WARNING: empty retrieval, keeping previous {len(previous_chunks)} chunks")
+                degradations.append(("empty_retrieval", f"empty retrieval for {query[:80]!r}; kept the previous {len(previous_chunks)} chunks"))
                 chunks = previous_chunks
             elif is_reformulated and previous_chunks:
                 n_previous, n_new = len(previous_chunks), len(chunks)
@@ -164,6 +167,7 @@ def run_retriever_node(state: AgentState) -> AgentState:
 
         except Exception as e:
             print(f"  ERROR retrieving for sub-question: {e}")
+            degradations.append(("retrieval_error", f"{type(e).__name__}: {e} (sub-question {sq[:80]!r}; kept {len(retrieved_chunks.get(sq, []))} earlier chunks)"))
             retrieved_chunks[sq] = retrieved_chunks.get(sq, [])  # keep previous on error
             trace_entries.append({
                 "step": "retrieve",
@@ -237,6 +241,8 @@ def run_retriever_node(state: AgentState) -> AgentState:
     updated_state["retrieved_chunks"] = retrieved_chunks
     updated_state["retrieval_iterations"] = retrieval_iterations + 1
     updated_state["reasoning_trace"] = state.get("reasoning_trace", []) + trace_entries
+    for kind, reason in degradations:
+        mark_degraded(updated_state, updated_state, "retriever", reason, kind=kind)
 
     this_iteration_chunks = sum(
         len(retrieved_chunks.get(sq, []))
