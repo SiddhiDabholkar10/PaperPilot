@@ -825,3 +825,20 @@ def test_missing_bracket_repair_at_the_end_of_the_answer():
     out = synthesizer._validate_synthesizer_output({"answer": f"Shown [{A}] and cut off [{C} .",
                                                     "citations": []}, EVIDENCE)
     assert out.answer.endswith(f"[{C}] .") and sorted(out.citations) == [A, C]
+
+
+# ── Plan 4.2: the evidence gaps shown to the user ────────────────────────────
+
+def test_the_api_done_event_shows_the_evidence_gaps(monkeypatch):
+    import asyncio
+    import sys
+    from types import SimpleNamespace
+    import app as api
+    gaps = "Evidence was insufficient for the following aspects: X."
+    monkeypatch.setitem(sys.modules, "src.agents.graph", SimpleNamespace(
+        run_agent=lambda query, max_iterations: {"answer": "x", "citations": [], "evidence_gaps": gaps}))
+
+    async def events():
+        return [e async for e in api.run_agent_streaming("q", 1)]
+    done = [json.loads(e.split("data: ", 1)[1]) for e in asyncio.run(events()) if e.startswith("event: done")]
+    assert done[0]["evidence_gaps"] == gaps

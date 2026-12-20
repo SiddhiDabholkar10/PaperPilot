@@ -331,6 +331,15 @@ export default function PaperPilot() {
                   {isStreaming && (
                     <span style={{ display: "inline-block", width: 7, height: 15, background: "rgba(99,102,241,0.8)", borderRadius: 2, marginLeft: 2, animation: "blink 0.8s ease infinite", verticalAlign: "middle" }} />
                   )}
+                  {/* Plan 4.2: what the retrieved papers didn't cover, shown under the answer */}
+                  {!isStreaming && doneData?.evidence_gaps?.trim() && (
+                    <div data-testid="evidence-gaps" style={{ marginTop: 16, paddingTop: 12, borderTop: "1px solid rgba(255,255,255,0.07)", display: "flex", gap: 8, alignItems: "flex-start" }}>
+                      <span style={{ color: "rgba(251,191,36,0.7)", fontSize: 12, flexShrink: 0, marginTop: 1 }}>⚠</span>
+                      <span style={{ color: "rgba(255,255,255,0.45)", fontSize: 12, fontFamily: "'DM Sans', sans-serif", lineHeight: 1.6 }}>
+                        {doneData.evidence_gaps}
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

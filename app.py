@@ -162,6 +162,7 @@ async def run_agent_streaming(query: str, max_iterations: int) -> AsyncGenerator
         sub_questions = result.get("sub_questions", [])
         iterations_used = result.get("iterations_used", 0)
         question_type = result.get("question_type", "")
+        evidence_gaps = result.get("evidence_gaps", "")    # plan 4.2/4.4: what the papers didn't cover
 
         yield sse("status", {"message": "Streaming answer...", "step": "stream"})
         await asyncio.sleep(0.05)
@@ -197,6 +198,7 @@ async def run_agent_streaming(query: str, max_iterations: int) -> AsyncGenerator
             "iterations_used": iterations_used,
             "question_type": question_type,
             "sub_questions": sub_questions,
+            "evidence_gaps": evidence_gaps,
         })
 
     except Exception as e:
