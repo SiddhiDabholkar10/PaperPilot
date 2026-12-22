@@ -53,6 +53,9 @@ class SynthesizerOutput(BaseModel):
     citations: list[str] = Field(
         description="List of arxiv_ids cited in the answer"
     )
+    # Plan 4.7, record only: IDs the reply cited that were not retrieved, removed by the cleanup
+    # (run 1's Q067 cited a mistyped "2501.22719")
+    removed_unretrieved: list[str] = Field(default_factory=list)
 
 
 class VerifierOutput(BaseModel):

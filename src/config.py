@@ -280,6 +280,21 @@ def synthesizer_reasoning() -> str:
         raise ValueError(f"PAPERPILOT_SYNTH_REASONING={value!r}; choose one of {SYNTHESIZER_REASONING_CHOICES}")
     return value
 
+
+# Plan 4.7 step 2c: whether the verifier also removes citations it judges irrelevant to the
+# question ("support+relevance") or only unsupported ones ("support"). Off until measured and reviewed.
+VERIFIER_DROP_IRRELEVANT = False
+VERIFIER_POLICIES = ("support", "support+relevance")
+
+
+def verifier_policy() -> str:
+    """The verifier's edit policy: PAPERPILOT_VERIFIER_DROP_IRRELEVANT (1/0), else VERIFIER_DROP_IRRELEVANT."""
+    raw = os.getenv("PAPERPILOT_VERIFIER_DROP_IRRELEVANT", "").strip().lower()
+    if raw and raw not in {"1", "0", "true", "false", "yes", "no", "on", "off"}:
+        raise ValueError(f"PAPERPILOT_VERIFIER_DROP_IRRELEVANT={raw!r}; use 1 or 0")
+    on = raw in {"1", "true", "yes", "on"} if raw else VERIFIER_DROP_IRRELEVANT
+    return VERIFIER_POLICIES[1] if on else VERIFIER_POLICIES[0]
+
 # Evaluation-only models
 EVAL_JUDGE_MODEL = "deepseek/deepseek-chat"          # RAGAS judge (eval/ragas_eval.py)
 GOLD_GENERATOR_MODEL = "deepseek/deepseek-v4-flash"  # eval/generate_gold_questions.py

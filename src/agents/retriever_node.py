@@ -76,8 +76,10 @@ def run_retriever_node(state: AgentState) -> AgentState:
 
     Strategy:
     - Run hybrid retrieval per sub-question independently
-    - Use reformulated queries if available (after critic loop)
-    - top_k=10 with abstracts for broader coverage
+    - First round: every sub-question. A repeat round (plan 4.6): only the reformulated
+      sub-questions, merged with their earlier chunks; every other sub-question keeps its chunks
+      untouched (it is not searched again, so good evidence can't be replaced)
+    - Budgets per index and pass (pass_budgets: the first pass's, then the retry's), with abstracts
     - Track retrieval iteration count for budget control
 
     Updates state with:
@@ -109,10 +111,14 @@ def run_retriever_node(state: AgentState) -> AgentState:
     trace_entries = []
     degradations = []   # (kind, reason): recorded once the state is built (plan 4.1)
 
-    
-    print(f"  Sub-questions to retrieve: {len(sub_questions)}")
-
+    # Plan 4.6: a repeat round searches only what the reformulator rewrote
+    to_search = sub_questions if retrieval_iterations == 0 else [sq for sq in sub_questions if sq in reformulated_queries]
+    print(f"  Sub-questions to retrieve: {len(to_search)} of {len(sub_questions)}")
     for sq in sub_questions:
+        if sq not in to_search:
+            print(f"  [kept]         {sq[:70]} ({len(retrieved_chunks.get(sq, []))} chunks)")
+
+    for sq in to_search:
         # Use reformulated query if available for this sub-question
         query = reformulated_queries.get(sq, sq)
         is_reformulated = sq in reformulated_queries

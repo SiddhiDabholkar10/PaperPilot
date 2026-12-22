@@ -41,6 +41,12 @@ class AgentState(TypedDict, total=False):
     # --- Critic output ---
     critic_results: dict[str, SubQuestionCriticResultDict]
     critic_decision: Literal["sufficient", "insufficient"]
+    # Plan 4.5: per sub-question, the fingerprint of the writer slice its verdict is based on (a
+    # sufficient verdict carries over only while it is unchanged); whether every sub-question sent
+    # got an explicit, valid verdict; and how many went from insufficient to sufficient this round
+    critic_evidence_keys: dict[str, str]
+    critic_complete: bool
+    critic_upgrades: int
 
     # --- Reformulator output ---
     reformulated_queries: dict[str, str]
@@ -62,7 +68,10 @@ class AgentState(TypedDict, total=False):
     # --- Verifier output ---
     verified_answer: str
     verification_status: Literal["passed", "needs_revision", "failed"]
-    unsupported_claims: list[str]  # contains both unsupported and weak claims
+    unsupported_claims: list[str]  # plan 4.7: the sentences dropped or marked
+    # Plan 4.7: the verifier's record: the draft, per claim the verdicts and what was done, the
+    # batches with their request keys, counts, and whether the answer was withdrawn
+    verification: dict
 
     # --- Reasoning trace ---
     reasoning_trace: list[dict]

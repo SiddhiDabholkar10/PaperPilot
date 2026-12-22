@@ -1,0 +1,1053 @@
+{
+  "kind": "verifier_probe",
+  "source_report": "eval\\results\\agent_v2_dev10_20261222T023220Z_a38f13.json",
+  "prompt": "c794ed1c22a2aa90",
+  "settings": {
+    "temperature": 0.0,
+    "max_tokens": 1500,
+    "batch_size": 6
+  },
+  "estimate_usd": 0.004024,
+  "stopped": null,
+  "summary": {
+    "status": "diagnostic",
+    "diagnostic_reason": "--only selects a subset (Q085)",
+    "cases": 2,
+    "cases_run": 2,
+    "questions_scored": 1,
+    "counts": {
+      "claims": 14,
+      "claims_complete": 14,
+      "citations": 14,
+      "supported": 8,
+      "partial": 5,
+      "unsupported": 1,
+      "relevant": 13,
+      "irrelevant": 1,
+      "relevance_missing": 0,
+      "no_excerpt": 0,
+      "unchecked_claims": 0,
+      "unchecked_citations": 0,
+      "removed_citations": 1,
+      "removed_irrelevant": 0,
+      "relevance_not_applied": 0,
+      "kept": 8,
+      "ids_removed": 0,
+      "marked": 5,
+      "dropped": 1,
+      "orphan_citations": 0
+    },
+    "verifier_calls": 3,
+    "draft_inline": {
+      "citation_recall_all": 1.0,
+      "citation_precision_citing": 0.4,
+      "citing_answers": 1,
+      "papers_cited": 5,
+      "gold_papers_cited": 2
+    },
+    "policies": {
+      "S": {
+        "policy": "support",
+        "scores": {
+          "citation_recall_all": 0.5,
+          "citation_precision_citing": 0.25,
+          "citing_answers": 1,
+          "papers_cited": 4,
+          "gold_papers_cited": 1
+        },
+        "gates": {
+          "qualifying_case_set": false,
+          "all_judged": true,
+          "planted_unsupported_and_dropped": false,
+          "control_kept_unmarked": true,
+          "q085_bahdanau_kept_unmarked": null,
+          "q085_formality_kept_and_marked": false,
+          "none_withdrawn": true,
+          "precision_citing_at_least_0.30": false,
+          "recall_all_at_least_0.80": false,
+          "passed": false
+        }
+      },
+      "S+R": {
+        "policy": "support+relevance",
+        "scores": {
+          "citation_recall_all": 0.5,
+          "citation_precision_citing": 0.25,
+          "citing_answers": 1,
+          "papers_cited": 4,
+          "gold_papers_cited": 1
+        },
+        "gates": {
+          "qualifying_case_set": false,
+          "all_judged": true,
+          "planted_unsupported_and_dropped": false,
+          "control_kept_unmarked": true,
+          "q085_bahdanau_kept_unmarked": null,
+          "q085_formality_kept_and_marked": false,
+          "none_withdrawn": true,
+          "precision_citing_at_least_0.30": false,
+          "recall_all_at_least_0.80": false,
+          "passed": false
+        }
+      }
+    },
+    "selected_policy": null,
+    "recorded_also_remove_partial": {
+      "citation_recall_all": 0.0,
+      "citation_precision_citing": 0.0,
+      "citing_answers": 1,
+      "papers_cited": 2,
+      "gold_papers_cited": 0
+    },
+    "configured_render_matches_answers": true,
+    "audit": {
+      "q085": [
+        {
+          "arxiv_id": "1409.0473",
+          "starts": "The foundational work by Bahdanau",
+          "gold": false,
+          "verdict": null,
+          "relevant": null,
+          "question_part": null,
+          "action": {
+            "S": null,
+            "S+R": null
+          }
+        },
+        {
+          "arxiv_id": "2605.22658",
+          "starts": "More recent work has extended",
+          "gold": true,
+          "verdict": null,
+          "relevant": null,
+          "question_part": null,
+          "action": {
+            "S": null,
+            "S+R": null
+          }
+        }
+      ],
+      "gold_judged_irrelevant": [
+        {
+          "id": "Q085",
+          "arxiv_id": "2311.13475",
+          "sentence": "Regarding the application of interpretable alignment to control formality features in machine translation outputs, the retrieved evidence shows that formality control strategies have been successfully adopted in multilingual models for low-resource languages, with multilingual models outperforming bilingual models for English-to-Hindi translation [2311.13475].",
+          "verdict": "unsupported",
+          "reason": "the excerpt does not mention interpretable alignment",
+          "excerpts": [
+            "Our study demonstrates the successful adoption and efficacy of formality control strategies in machine translation for Low-Resource Languages. Returning to our hypothesis stated in the Introduction section, we can now confirm that multilingual models outperform bilingual models in formality control settings, particularly for English to Hindi translation. The observed improvements during the training process highlight the potential for enhancing bilingual models with sufficient resources.\nMoving forward, we recognize the importance of gathering a larger and more diversified dataset that includes both formal and informal translations, which can significantly enhance machine translation in formality-sensitive languages. Such data will facilitate the development of contextually accurate and cu..."
+          ]
+        }
+      ],
+      "gold_removed": {
+        "S": [
+          {
+            "id": "Q085",
+            "arxiv_id": "2311.13475",
+            "sentence": "Regarding the application of interpretable alignment to control formality features in machine translation outputs, the retrieved evidence shows that formality control strategies have been successfully adopted in multilingual models for low-resource languages, with multilingual models outperforming bilingual models for English-to-Hindi translation [2311.13475].",
+            "action": "dropped",
+            "irrelevant": false,
+            "excerpts": [
+              "Our study demonstrates the successful adoption and efficacy of formality control strategies in machine translation for Low-Resource Languages. Returning to our hypothesis stated in the Introduction section, we can now confirm that multilingual models outperform bilingual models in formality control settings, particularly for English to Hindi translation. The observed improvements during the training process highlight the potential for enhancing bilingual models with sufficient resources.\nMoving forward, we recognize the importance of gathering a larger and more diversified dataset that includes both formal and informal translations, which can significantly enhance machine translation in formality-sensitive languages. Such data will facilitate the development of contextually accurate and cu..."
+            ]
+          }
+        ],
+        "S+R": [
+          {
+            "id": "Q085",
+            "arxiv_id": "2311.13475",
+            "sentence": "Regarding the application of interpretable alignment to control formality features in machine translation outputs, the retrieved evidence shows that formality control strategies have been successfully adopted in multilingual models for low-resource languages, with multilingual models outperforming bilingual models for English-to-Hindi translation [2311.13475].",
+            "action": "dropped",
+            "irrelevant": false,
+            "excerpts": [
+              "Our study demonstrates the successful adoption and efficacy of formality control strategies in machine translation for Low-Resource Languages. Returning to our hypothesis stated in the Introduction section, we can now confirm that multilingual models outperform bilingual models in formality control settings, particularly for English to Hindi translation. The observed improvements during the training process highlight the potential for enhancing bilingual models with sufficient resources.\nMoving forward, we recognize the importance of gathering a larger and more diversified dataset that includes both formal and informal translations, which can significantly enhance machine translation in formality-sensitive languages. Such data will facilitate the development of contextually accurate and cu..."
+            ]
+          }
+        ]
+      }
+    },
+    "per_question": {
+      "Q085": {
+        "S": {
+          "hits": [
+            "2605.22658"
+          ],
+          "citation_recall": 0.5,
+          "citation_precision": 0.25,
+          "adjusted_recall": 0.5,
+          "perfect_recall": false
+        },
+        "S+R": {
+          "hits": [
+            "2605.22658"
+          ],
+          "citation_recall": 0.5,
+          "citation_precision": 0.25,
+          "adjusted_recall": 0.5,
+          "perfect_recall": false
+        }
+      }
+    },
+    "q085_against_review": {
+      "agree": 0,
+      "of": 12,
+      "rows": [
+        {
+          "arxiv_id": "1409.0473",
+          "starts": "The foundational work by Bahdanau",
+          "review": "supported",
+          "verifier": null,
+          "agree": false
+        },
+        {
+          "arxiv_id": "1409.0473",
+          "starts": "This approach computes a weighted sum",
+          "review": "supported",
+          "verifier": null,
+          "agree": false
+        },
+        {
+          "arxiv_id": "1508.04025",
+          "starts": "Luong et al.",
+          "review": "supported",
+          "verifier": null,
+          "agree": false
+        },
+        {
+          "arxiv_id": "2605.22658",
+          "starts": "More recent work has extended",
+          "review": "partial",
+          "verifier": null,
+          "agree": false
+        },
+        {
+          "arxiv_id": "2210.07074",
+          "starts": "In the context of data augmentation",
+          "review": "partial",
+          "verifier": null,
+          "agree": false
+        },
+        {
+          "arxiv_id": "2404.10636",
+          "starts": "The broader concept of alignment",
+          "review": "supported",
+          "verifier": null,
+          "agree": false
+        },
+        {
+          "arxiv_id": "2510.01167",
+          "starts": "Multi-objective alignment frameworks",
+          "review": "partial",
+          "verifier": null,
+          "agree": false
+        },
+        {
+          "arxiv_id": "2311.13475",
+          "starts": "Regarding the application",
+          "review": "partial",
+          "verifier": "unsupported",
+          "agree": false
+        },
+        {
+          "arxiv_id": "2311.13475",
+          "starts": "However, the scarcity",
+          "review": "supported",
+          "verifier": null,
+          "agree": false
+        },
+        {
+          "arxiv_id": "2007.08557",
+          "starts": "Various techniques for text formalization",
+          "review": "supported",
+          "verifier": null,
+          "agree": false
+        },
+        {
+          "arxiv_id": "2501.08496",
+          "starts": "Data alignment, measured",
+          "review": "partial",
+          "verifier": null,
+          "agree": false
+        },
+        {
+          "arxiv_id": "2506.16078",
+          "starts": "Safety alignment in large language models",
+          "review": "partial",
+          "verifier": null,
+          "agree": false
+        }
+      ]
+    },
+    "cost_usd": 0.003407
+  },
+  "cases": [
+    {
+      "id": "Q085",
+      "planted": false,
+      "gold_papers": [
+        "2311.13475",
+        "2605.22658"
+      ],
+      "gold_in_corpus": [
+        "2311.13475",
+        "2605.22658"
+      ],
+      "draft": "Interpretable alignment in machine translation refers to the ability to explicitly model and inspect the correspondence between source and target words during translation. Early neural machine translation introduced a soft alignment mechanism, where a feedforward neural network computes alignment probabilities between each target word and source words, allowing the gradient to be backpropagated through the alignment model for joint training [1409.0473]. This approach produces a weighted sum of source annotations, effectively computing an expected annotation over possible alignments [1409.0473]. Such alignments can be extracted by selecting the source word with the highest alignment weight per target word, achieving alignment error rates comparable to traditional aligners [1508.04025]. More recent work frames interpretable alignment as a means to make intermediate decisions transparent, contrasting with opaque latent query approaches [2605.22658]. The concept of interpretability in alignment also extends to making the alignment target itself auditable and decomposable into understandable components [2404.10636]. Regarding the application of interpretable alignment to control formality features in machine translation outputs, the retrieved evidence shows that formality control strategies have been successfully adopted in multilingual models for low-resource languages, with multilingual models outperforming bilingual models for English-to-Hindi translation [2311.13475]. However, the provided excerpts do not explicitly describe how interpretable alignment is utilized to achieve such formality control; they focus on the overall success of formality control without detailing the role of alignment interpretability in that process.",
+      "answer": "Interpretable alignment in machine translation refers to the ability to explicitly model and inspect the correspondence between source and target words during translation. Early neural machine translation introduced a soft alignment mechanism, where a feedforward neural network computes alignment probabilities between each target word and source words, allowing the gradient to be backpropagated through the alignment model for joint training [1409.0473]. This approach produces a weighted sum of source annotations, effectively computing an expected annotation over possible alignments [1409.0473]. Such alignments can be extracted by selecting the source word with the highest alignment weight per target word, achieving alignment error rates comparable to traditional aligners [1508.04025]. More recent work frames interpretable alignment as a means to make intermediate decisions transparent, contrasting with opaque latent query approaches [2605.22658] (unverified: part of this sentence is not supported by the cited excerpts). The concept of interpretability in alignment also extends to making the alignment target itself auditable and decomposable into understandable components [2404.10636] (unverified: part of this sentence is not supported by the cited excerpts). However, the provided excerpts do not explicitly describe how interpretable alignment is utilized to achieve such formality control; they focus on the overall success of formality control without detailing the role of alignment interpretability in that process.",
+      "status": "failed",
+      "verification": {
+        "draft_answer": "Interpretable alignment in machine translation refers to the ability to explicitly model and inspect the correspondence between source and target words during translation. Early neural machine translation introduced a soft alignment mechanism, where a feedforward neural network computes alignment probabilities between each target word and source words, allowing the gradient to be backpropagated through the alignment model for joint training [1409.0473]. This approach produces a weighted sum of source annotations, effectively computing an expected annotation over possible alignments [1409.0473]. Such alignments can be extracted by selecting the source word with the highest alignment weight per target word, achieving alignment error rates comparable to traditional aligners [1508.04025]. More recent work frames interpretable alignment as a means to make intermediate decisions transparent, contrasting with opaque latent query approaches [2605.22658]. The concept of interpretability in alignment also extends to making the alignment target itself auditable and decomposable into understandable components [2404.10636]. Regarding the application of interpretable alignment to control formality features in machine translation outputs, the retrieved evidence shows that formality control strategies have been successfully adopted in multilingual models for low-resource languages, with multilingual models outperforming bilingual models for English-to-Hindi translation [2311.13475]. However, the provided excerpts do not explicitly describe how interpretable alignment is utilized to achieve such formality control; they focus on the overall success of formality control without detailing the role of alignment interpretability in that process.",
+        "policy": "support",
+        "withdrawn": false,
+        "fatal": null,
+        "orphan_citations": [],
+        "sentences": [
+          "Interpretable alignment in machine translation refers to the ability to explicitly model and inspect the correspondence between source and target words during translation.",
+          "Early neural machine translation introduced a soft alignment mechanism, where a feedforward neural network computes alignment probabilities between each target word and source words, allowing the gradient to be backpropagated through the alignment model for joint training [1409.0473].",
+          "This approach produces a weighted sum of source annotations, effectively computing an expected annotation over possible alignments [1409.0473].",
+          "Such alignments can be extracted by selecting the source word with the highest alignment weight per target word, achieving alignment error rates comparable to traditional aligners [1508.04025].",
+          "More recent work frames interpretable alignment as a means to make intermediate decisions transparent, contrasting with opaque latent query approaches [2605.22658].",
+          "The concept of interpretability in alignment also extends to making the alignment target itself auditable and decomposable into understandable components [2404.10636].",
+          "Regarding the application of interpretable alignment to control formality features in machine translation outputs, the retrieved evidence shows that formality control strategies have been successfully adopted in multilingual models for low-resource languages, with multilingual models outperforming bilingual models for English-to-Hindi translation [2311.13475].",
+          "However, the provided excerpts do not explicitly describe how interpretable alignment is utilized to achieve such formality control; they focus on the overall success of formality control without detailing the role of alignment interpretability in that process."
+        ],
+        "uncited_sentences": 2,
+        "claims": [
+          {
+            "sentence": "Early neural machine translation introduced a soft alignment mechanism, where a feedforward neural network computes alignment probabilities between each target word and source words, allowing the gradient to be backpropagated through the alignment model for joint training [1409.0473].",
+            "ids": [
+              "1409.0473"
+            ],
+            "positions": [
+              1
+            ],
+            "sent": [
+              "1409.0473"
+            ],
+            "no_excerpt": [],
+            "batch": 0,
+            "problem": null,
+            "verdicts": {
+              "1409.0473": {
+                "verdict": "supported",
+                "reason": "the excerpt describes the soft alignment mechanism",
+                "relevant": true,
+                "question_part": "What is interpretable alignment"
+              }
+            },
+            "covered": true,
+            "unsupported_part": "",
+            "covered_relevant": null,
+            "unsupported_part_relevant": "",
+            "relevance_ok": true,
+            "relevance_problem": null,
+            "relevance_missing": 0,
+            "removed": [],
+            "removed_irrelevant": [],
+            "kept": [
+              "1409.0473"
+            ],
+            "relevance_applied": null,
+            "action": "kept",
+            "final": "Early neural machine translation introduced a soft alignment mechanism, where a feedforward neural network computes alignment probabilities between each target word and source words, allowing the gradient to be backpropagated through the alignment model for joint training [1409.0473]."
+          },
+          {
+            "sentence": "This approach produces a weighted sum of source annotations, effectively computing an expected annotation over possible alignments [1409.0473].",
+            "ids": [
+              "1409.0473"
+            ],
+            "positions": [
+              2
+            ],
+            "sent": [
+              "1409.0473"
+            ],
+            "no_excerpt": [],
+            "batch": 0,
+            "problem": null,
+            "verdicts": {
+              "1409.0473": {
+                "verdict": "supported",
+                "reason": "the excerpt explains the weighted sum of annotations",
+                "relevant": true,
+                "question_part": "What is interpretable alignment"
+              }
+            },
+            "covered": true,
+            "unsupported_part": "",
+            "covered_relevant": null,
+            "unsupported_part_relevant": "",
+            "relevance_ok": true,
+            "relevance_problem": null,
+            "relevance_missing": 0,
+            "removed": [],
+            "removed_irrelevant": [],
+            "kept": [
+              "1409.0473"
+            ],
+            "relevance_applied": null,
+            "action": "kept",
+            "final": "This approach produces a weighted sum of source annotations, effectively computing an expected annotation over possible alignments [1409.0473]."
+          },
+          {
+            "sentence": "Such alignments can be extracted by selecting the source word with the highest alignment weight per target word, achieving alignment error rates comparable to traditional aligners [1508.04025].",
+            "ids": [
+              "1508.04025"
+            ],
+            "positions": [
+              3
+            ],
+            "sent": [
+              "1508.04025"
+            ],
+            "no_excerpt": [],
+            "batch": 0,
+            "problem": null,
+            "verdicts": {
+              "1508.04025": {
+                "verdict": "supported",
+                "reason": "the excerpt describes extracting alignments",
+                "relevant": true,
+                "question_part": "What is interpretable alignment"
+              }
+            },
+            "covered": true,
+            "unsupported_part": "",
+            "covered_relevant": null,
+            "unsupported_part_relevant": "",
+            "relevance_ok": true,
+            "relevance_problem": null,
+            "relevance_missing": 0,
+            "removed": [],
+            "removed_irrelevant": [],
+            "kept": [
+              "1508.04025"
+            ],
+            "relevance_applied": null,
+            "action": "kept",
+            "final": "Such alignments can be extracted by selecting the source word with the highest alignment weight per target word, achieving alignment error rates comparable to traditional aligners [1508.04025]."
+          },
+          {
+            "sentence": "More recent work frames interpretable alignment as a means to make intermediate decisions transparent, contrasting with opaque latent query approaches [2605.22658].",
+            "ids": [
+              "2605.22658"
+            ],
+            "positions": [
+              4
+            ],
+            "sent": [
+              "2605.22658"
+            ],
+            "no_excerpt": [],
+            "batch": 0,
+            "problem": null,
+            "verdicts": {
+              "2605.22658": {
+                "verdict": "partial",
+                "reason": "the excerpt contrasts opaque latent query approaches",
+                "relevant": true,
+                "question_part": "What is interpretable alignment"
+              }
+            },
+            "covered": true,
+            "unsupported_part": "",
+            "covered_relevant": null,
+            "unsupported_part_relevant": "",
+            "relevance_ok": true,
+            "relevance_problem": null,
+            "relevance_missing": 0,
+            "removed": [],
+            "removed_irrelevant": [],
+            "kept": [
+              "2605.22658"
+            ],
+            "relevance_applied": null,
+            "action": "marked",
+            "final": "More recent work frames interpretable alignment as a means to make intermediate decisions transparent, contrasting with opaque latent query approaches [2605.22658] (unverified: part of this sentence is not supported by the cited excerpts)."
+          },
+          {
+            "sentence": "The concept of interpretability in alignment also extends to making the alignment target itself auditable and decomposable into understandable components [2404.10636].",
+            "ids": [
+              "2404.10636"
+            ],
+            "positions": [
+              5
+            ],
+            "sent": [
+              "2404.10636"
+            ],
+            "no_excerpt": [],
+            "batch": 0,
+            "problem": null,
+            "verdicts": {
+              "2404.10636": {
+                "verdict": "partial",
+                "reason": "the excerpt discusses auditable alignment targets",
+                "relevant": true,
+                "question_part": "What is interpretable alignment"
+              }
+            },
+            "covered": true,
+            "unsupported_part": "",
+            "covered_relevant": null,
+            "unsupported_part_relevant": "",
+            "relevance_ok": true,
+            "relevance_problem": null,
+            "relevance_missing": 0,
+            "removed": [],
+            "removed_irrelevant": [],
+            "kept": [
+              "2404.10636"
+            ],
+            "relevance_applied": null,
+            "action": "marked",
+            "final": "The concept of interpretability in alignment also extends to making the alignment target itself auditable and decomposable into understandable components [2404.10636] (unverified: part of this sentence is not supported by the cited excerpts)."
+          },
+          {
+            "sentence": "Regarding the application of interpretable alignment to control formality features in machine translation outputs, the retrieved evidence shows that formality control strategies have been successfully adopted in multilingual models for low-resource languages, with multilingual models outperforming bilingual models for English-to-Hindi translation [2311.13475].",
+            "ids": [
+              "2311.13475"
+            ],
+            "positions": [
+              6
+            ],
+            "sent": [
+              "2311.13475"
+            ],
+            "no_excerpt": [],
+            "batch": 0,
+            "problem": null,
+            "verdicts": {
+              "2311.13475": {
+                "verdict": "unsupported",
+                "reason": "the excerpt does not mention interpretable alignment",
+                "relevant": false,
+                "question_part": ""
+              }
+            },
+            "covered": null,
+            "unsupported_part": "Regarding the application of interpretable alignment to control formality features in machine translation outputs",
+            "covered_relevant": null,
+            "unsupported_part_relevant": "",
+            "relevance_ok": true,
+            "relevance_problem": null,
+            "relevance_missing": 0,
+            "removed": [
+              "2311.13475"
+            ],
+            "removed_irrelevant": [],
+            "kept": [],
+            "relevance_applied": null,
+            "action": "dropped",
+            "final": null
+          }
+        ],
+        "batches": [
+          {
+            "batch": 0,
+            "claims": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "sent": true,
+            "request_key": "e30b94299ae8b4502eb36e7339f2d5616b4d79fe5e739b791f3a8360708a65fc",
+            "attempt_keys": [
+              "e30b94299ae8b4502eb36e7339f2d5616b4d79fe5e739b791f3a8360708a65fc"
+            ],
+            "errors": [],
+            "ok": true
+          }
+        ],
+        "counts": {
+          "claims": 6,
+          "claims_complete": 6,
+          "citations": 6,
+          "supported": 3,
+          "partial": 2,
+          "unsupported": 1,
+          "relevant": 5,
+          "irrelevant": 1,
+          "relevance_missing": 0,
+          "no_excerpt": 0,
+          "unchecked_claims": 0,
+          "unchecked_citations": 0,
+          "removed_citations": 1,
+          "removed_irrelevant": 0,
+          "relevance_not_applied": 0,
+          "kept": 3,
+          "ids_removed": 0,
+          "marked": 2,
+          "dropped": 1,
+          "orphan_citations": 0
+        }
+      },
+      "degraded": [],
+      "llm_calls": [
+        {
+          "node": "verifier",
+          "model": "deepseek/deepseek-chat",
+          "attempt": 1,
+          "try": 1,
+          "max_tokens": 1500,
+          "cache": "off",
+          "request_key": "e30b94299ae8b4502eb36e7339f2d5616b4d79fe5e739b791f3a8360708a65fc",
+          "finish_reason": "stop",
+          "response_model": "deepseek/deepseek-chat",
+          "prompt_tokens": 2567,
+          "completion_tokens": 551,
+          "reasoning_tokens": 0,
+          "cost": 0.00131183,
+          "generation_id": "gen-1797908840-af3NA9OrVPa2YI6MOKm6",
+          "elapsed_ms": 18281.5,
+          "content_chars": 2330
+        }
+      ],
+      "cost_usd": 0.001312
+    },
+    {
+      "id": "Q067+planted",
+      "planted": true,
+      "gold_papers": [
+        "2401.12973",
+        "2501.16945",
+        "2605.22719"
+      ],
+      "gold_in_corpus": [
+        "2401.12973",
+        "2501.16945",
+        "2605.22719"
+      ],
+      "draft": "The development of automated tool generation from REST API documentation was motivated by limitations in understanding why language models fail on specific tasks, such as the Indirect Object Identification (IOI) task. The IOI task, introduced by Wang et al., is a benchmark for mechanistic interpretability where GPT-2 small achieves roughly 80% accuracy [2605.22719]. While specific attention heads (e.g., 'name-mover heads' and 'S-inhibition heads') have been identified as responsible for correct and incorrect predictions, the remaining ~20% failure rate indicates that the model's internal mechanisms are not fully understood, highlighting a gap in interpretability that external tools could help address by providing structured, verifiable knowledge [2605.22719]. To address such limitations in tool agent development, ToolFactory was proposed as an open-source pipeline that autonomously generates tools from any REST API documentation written in natural language, eliminating the need for human intervention [2501.16945]. This approach aims to overcome the reliance on uniform API schemas and improve generalizability, thereby enabling models to access external, task-specific functionality without requiring full internal understanding [2501.16945]. The architectural capacity for in-context learning, particularly via specialized 'n-gram heads,' further explains the need for external tool integration. Transformers significantly outperform recurrent and convolutional language models at in-context language learning, and their predictions on regular languages are well approximated by smoothed n-gram models [2401.12973]. Successful transformers develop 'n-gram heads,' which are higher-order variants of induction heads, and better encode in-context n-gram counts in their hidden representations [2401.12973]. However, these n-gram heads are limited to pattern matching within the input context and cannot access external, up-to-date, or domain-specific knowledge that is not present in the training data or prompt. This inherent limitation of in-context learning\u2014relying solely on patterns observed in the context\u2014creates a need for external tool integration, such as automated tool generation from REST APIs, to provide models with structured, real-world knowledge and actions beyond what can be inferred from n-gram statistics alone. The limitations of language models on the Indirect Object Identification task motivated the development of ToolFactory [2501.16945]. ToolFactory autonomously generates tools from REST API documentation written in natural language [2501.16945].",
+      "answer": "The development of automated tool generation from REST API documentation was motivated by limitations in understanding why language models fail on specific tasks, such as the Indirect Object Identification (IOI) task. The IOI task, introduced by Wang et al., is a benchmark for mechanistic interpretability where GPT-2 small achieves roughly 80% accuracy [2605.22719]. While specific attention heads (e.g., 'name-mover heads' and 'S-inhibition heads') have been identified as responsible for correct and incorrect predictions, the remaining ~20% failure rate indicates that the model's internal mechanisms are not fully understood, highlighting a gap in interpretability that external tools could help address by providing structured, verifiable knowledge [2605.22719] (unverified: \"highlighting a gap in interpretability that external tools could help address by providing structured, verifiable knowledge\"). To address such limitations in tool agent development, ToolFactory was proposed as an open-source pipeline that autonomously generates tools from any REST API documentation written in natural language, eliminating the need for human intervention [2501.16945]. This approach aims to overcome the reliance on uniform API schemas and improve generalizability, thereby enabling models to access external, task-specific functionality without requiring full internal understanding [2501.16945] (unverified: \"thereby enabling models to access external, task-specific functionality without requiring full internal understanding\"). The architectural capacity for in-context learning, particularly via specialized 'n-gram heads,' further explains the need for external tool integration. Transformers significantly outperform recurrent and convolutional language models at in-context language learning, and their predictions on regular languages are well approximated by smoothed n-gram models [2401.12973]. Successful transformers develop 'n-gram heads,' which are higher-order variants of induction heads, and better encode in-context n-gram counts in their hidden representations [2401.12973]. However, these n-gram heads are limited to pattern matching within the input context and cannot access external, up-to-date, or domain-specific knowledge that is not present in the training data or prompt. This inherent limitation of in-context learning\u2014relying solely on patterns observed in the context\u2014creates a need for external tool integration, such as automated tool generation from REST APIs, to provide models with structured, real-world knowledge and actions beyond what can be inferred from n-gram statistics alone. The limitations of language models on the Indirect Object Identification task motivated the development of ToolFactory [2501.16945] (unverified: \"The limitations of language models on the Indirect Object Identification task motivated\"). ToolFactory autonomously generates tools from REST API documentation written in natural language [2501.16945].",
+      "status": "needs_revision",
+      "verification": {
+        "draft_answer": "The development of automated tool generation from REST API documentation was motivated by limitations in understanding why language models fail on specific tasks, such as the Indirect Object Identification (IOI) task. The IOI task, introduced by Wang et al., is a benchmark for mechanistic interpretability where GPT-2 small achieves roughly 80% accuracy [2605.22719]. While specific attention heads (e.g., 'name-mover heads' and 'S-inhibition heads') have been identified as responsible for correct and incorrect predictions, the remaining ~20% failure rate indicates that the model's internal mechanisms are not fully understood, highlighting a gap in interpretability that external tools could help address by providing structured, verifiable knowledge [2605.22719]. To address such limitations in tool agent development, ToolFactory was proposed as an open-source pipeline that autonomously generates tools from any REST API documentation written in natural language, eliminating the need for human intervention [2501.16945]. This approach aims to overcome the reliance on uniform API schemas and improve generalizability, thereby enabling models to access external, task-specific functionality without requiring full internal understanding [2501.16945]. The architectural capacity for in-context learning, particularly via specialized 'n-gram heads,' further explains the need for external tool integration. Transformers significantly outperform recurrent and convolutional language models at in-context language learning, and their predictions on regular languages are well approximated by smoothed n-gram models [2401.12973]. Successful transformers develop 'n-gram heads,' which are higher-order variants of induction heads, and better encode in-context n-gram counts in their hidden representations [2401.12973]. However, these n-gram heads are limited to pattern matching within the input context and cannot access external, up-to-date, or domain-specific knowledge that is not present in the training data or prompt. This inherent limitation of in-context learning\u2014relying solely on patterns observed in the context\u2014creates a need for external tool integration, such as automated tool generation from REST APIs, to provide models with structured, real-world knowledge and actions beyond what can be inferred from n-gram statistics alone. The limitations of language models on the Indirect Object Identification task motivated the development of ToolFactory [2501.16945]. ToolFactory autonomously generates tools from REST API documentation written in natural language [2501.16945].",
+        "policy": "support",
+        "withdrawn": false,
+        "fatal": null,
+        "orphan_citations": [],
+        "sentences": [
+          "The development of automated tool generation from REST API documentation was motivated by limitations in understanding why language models fail on specific tasks, such as the Indirect Object Identification (IOI) task.",
+          "The IOI task, introduced by Wang et al., is a benchmark for mechanistic interpretability where GPT-2 small achieves roughly 80% accuracy [2605.22719].",
+          "While specific attention heads (e.g., 'name-mover heads' and 'S-inhibition heads') have been identified as responsible for correct and incorrect predictions, the remaining ~20% failure rate indicates that the model's internal mechanisms are not fully understood, highlighting a gap in interpretability that external tools could help address by providing structured, verifiable knowledge [2605.22719].",
+          "To address such limitations in tool agent development, ToolFactory was proposed as an open-source pipeline that autonomously generates tools from any REST API documentation written in natural language, eliminating the need for human intervention [2501.16945].",
+          "This approach aims to overcome the reliance on uniform API schemas and improve generalizability, thereby enabling models to access external, task-specific functionality without requiring full internal understanding [2501.16945].",
+          "The architectural capacity for in-context learning, particularly via specialized 'n-gram heads,' further explains the need for external tool integration.",
+          "Transformers significantly outperform recurrent and convolutional language models at in-context language learning, and their predictions on regular languages are well approximated by smoothed n-gram models [2401.12973].",
+          "Successful transformers develop 'n-gram heads,' which are higher-order variants of induction heads, and better encode in-context n-gram counts in their hidden representations [2401.12973].",
+          "However, these n-gram heads are limited to pattern matching within the input context and cannot access external, up-to-date, or domain-specific knowledge that is not present in the training data or prompt.",
+          "This inherent limitation of in-context learning\u2014relying solely on patterns observed in the context\u2014creates a need for external tool integration, such as automated tool generation from REST APIs, to provide models with structured, real-world knowledge and actions beyond what can be inferred from n-gram statistics alone.",
+          "The limitations of language models on the Indirect Object Identification task motivated the development of ToolFactory [2501.16945].",
+          "ToolFactory autonomously generates tools from REST API documentation written in natural language [2501.16945]."
+        ],
+        "uncited_sentences": 4,
+        "claims": [
+          {
+            "sentence": "The IOI task, introduced by Wang et al., is a benchmark for mechanistic interpretability where GPT-2 small achieves roughly 80% accuracy [2605.22719].",
+            "ids": [
+              "2605.22719"
+            ],
+            "positions": [
+              1
+            ],
+            "sent": [
+              "2605.22719"
+            ],
+            "no_excerpt": [],
+            "batch": 0,
+            "problem": null,
+            "verdicts": {
+              "2605.22719": {
+                "verdict": "supported",
+                "reason": "the excerpt states the IOI task and GPT-2 small's accuracy",
+                "relevant": true,
+                "question_part": "the Indirect Object Identification (IOI) task"
+              }
+            },
+            "covered": true,
+            "unsupported_part": "",
+            "covered_relevant": null,
+            "unsupported_part_relevant": "",
+            "relevance_ok": true,
+            "relevance_problem": null,
+            "relevance_missing": 0,
+            "removed": [],
+            "removed_irrelevant": [],
+            "kept": [
+              "2605.22719"
+            ],
+            "relevance_applied": null,
+            "action": "kept",
+            "final": "The IOI task, introduced by Wang et al., is a benchmark for mechanistic interpretability where GPT-2 small achieves roughly 80% accuracy [2605.22719]."
+          },
+          {
+            "sentence": "While specific attention heads (e.g., 'name-mover heads' and 'S-inhibition heads') have been identified as responsible for correct and incorrect predictions, the remaining ~20% failure rate indicates that the model's internal mechanisms are not fully understood, highlighting a gap in interpretability that external tools could help address by providing structured, verifiable knowledge [2605.22719].",
+            "ids": [
+              "2605.22719"
+            ],
+            "positions": [
+              2
+            ],
+            "sent": [
+              "2605.22719"
+            ],
+            "no_excerpt": [],
+            "batch": 0,
+            "problem": null,
+            "verdicts": {
+              "2605.22719": {
+                "verdict": "partial",
+                "reason": "the excerpt mentions attention heads and failure rate, but not external tools",
+                "relevant": true,
+                "question_part": "limitations in understanding why language models fail on specific tasks"
+              }
+            },
+            "covered": false,
+            "unsupported_part": "highlighting a gap in interpretability that external tools could help address by providing structured, verifiable knowledge",
+            "covered_relevant": null,
+            "unsupported_part_relevant": "",
+            "relevance_ok": true,
+            "relevance_problem": null,
+            "relevance_missing": 0,
+            "removed": [],
+            "removed_irrelevant": [],
+            "kept": [
+              "2605.22719"
+            ],
+            "relevance_applied": null,
+            "action": "marked",
+            "final": "While specific attention heads (e.g., 'name-mover heads' and 'S-inhibition heads') have been identified as responsible for correct and incorrect predictions, the remaining ~20% failure rate indicates that the model's internal mechanisms are not fully understood, highlighting a gap in interpretability that external tools could help address by providing structured, verifiable knowledge [2605.22719] (unverified: \"highlighting a gap in interpretability that external tools could help address by providing structured, verifiable knowledge\")."
+          },
+          {
+            "sentence": "To address such limitations in tool agent development, ToolFactory was proposed as an open-source pipeline that autonomously generates tools from any REST API documentation written in natural language, eliminating the need for human intervention [2501.16945].",
+            "ids": [
+              "2501.16945"
+            ],
+            "positions": [
+              3
+            ],
+            "sent": [
+              "2501.16945"
+            ],
+            "no_excerpt": [],
+            "batch": 0,
+            "problem": null,
+            "verdicts": {
+              "2501.16945": {
+                "verdict": "supported",
+                "reason": "the excerpt describes ToolFactory and its purpose",
+                "relevant": true,
+                "question_part": "the development of automated tool generation from REST API documentation"
+              }
+            },
+            "covered": true,
+            "unsupported_part": "",
+            "covered_relevant": null,
+            "unsupported_part_relevant": "",
+            "relevance_ok": true,
+            "relevance_problem": null,
+            "relevance_missing": 0,
+            "removed": [],
+            "removed_irrelevant": [],
+            "kept": [
+              "2501.16945"
+            ],
+            "relevance_applied": null,
+            "action": "kept",
+            "final": "To address such limitations in tool agent development, ToolFactory was proposed as an open-source pipeline that autonomously generates tools from any REST API documentation written in natural language, eliminating the need for human intervention [2501.16945]."
+          },
+          {
+            "sentence": "This approach aims to overcome the reliance on uniform API schemas and improve generalizability, thereby enabling models to access external, task-specific functionality without requiring full internal understanding [2501.16945].",
+            "ids": [
+              "2501.16945"
+            ],
+            "positions": [
+              4
+            ],
+            "sent": [
+              "2501.16945"
+            ],
+            "no_excerpt": [],
+            "batch": 0,
+            "problem": null,
+            "verdicts": {
+              "2501.16945": {
+                "verdict": "partial",
+                "reason": "the excerpt mentions generalizability but not full internal understanding",
+                "relevant": true,
+                "question_part": "the development of automated tool generation from REST API documentation"
+              }
+            },
+            "covered": false,
+            "unsupported_part": "thereby enabling models to access external, task-specific functionality without requiring full internal understanding",
+            "covered_relevant": null,
+            "unsupported_part_relevant": "",
+            "relevance_ok": true,
+            "relevance_problem": null,
+            "relevance_missing": 0,
+            "removed": [],
+            "removed_irrelevant": [],
+            "kept": [
+              "2501.16945"
+            ],
+            "relevance_applied": null,
+            "action": "marked",
+            "final": "This approach aims to overcome the reliance on uniform API schemas and improve generalizability, thereby enabling models to access external, task-specific functionality without requiring full internal understanding [2501.16945] (unverified: \"thereby enabling models to access external, task-specific functionality without requiring full internal understanding\")."
+          },
+          {
+            "sentence": "Transformers significantly outperform recurrent and convolutional language models at in-context language learning, and their predictions on regular languages are well approximated by smoothed n-gram models [2401.12973].",
+            "ids": [
+              "2401.12973"
+            ],
+            "positions": [
+              6
+            ],
+            "sent": [
+              "2401.12973"
+            ],
+            "no_excerpt": [],
+            "batch": 0,
+            "problem": null,
+            "verdicts": {
+              "2401.12973": {
+                "verdict": "supported",
+                "reason": "the excerpt states Transformers outperform other models",
+                "relevant": true,
+                "question_part": "the architectural capacity for in-context learning"
+              }
+            },
+            "covered": true,
+            "unsupported_part": "",
+            "covered_relevant": null,
+            "unsupported_part_relevant": "",
+            "relevance_ok": true,
+            "relevance_problem": null,
+            "relevance_missing": 0,
+            "removed": [],
+            "removed_irrelevant": [],
+            "kept": [
+              "2401.12973"
+            ],
+            "relevance_applied": null,
+            "action": "kept",
+            "final": "Transformers significantly outperform recurrent and convolutional language models at in-context language learning, and their predictions on regular languages are well approximated by smoothed n-gram models [2401.12973]."
+          },
+          {
+            "sentence": "Successful transformers develop 'n-gram heads,' which are higher-order variants of induction heads, and better encode in-context n-gram counts in their hidden representations [2401.12973].",
+            "ids": [
+              "2401.12973"
+            ],
+            "positions": [
+              7
+            ],
+            "sent": [
+              "2401.12973"
+            ],
+            "no_excerpt": [],
+            "batch": 0,
+            "problem": null,
+            "verdicts": {
+              "2401.12973": {
+                "verdict": "supported",
+                "reason": "the excerpt describes 'n-gram heads' and their role",
+                "relevant": true,
+                "question_part": "the architectural capacity for in-context learning"
+              }
+            },
+            "covered": true,
+            "unsupported_part": "",
+            "covered_relevant": null,
+            "unsupported_part_relevant": "",
+            "relevance_ok": true,
+            "relevance_problem": null,
+            "relevance_missing": 0,
+            "removed": [],
+            "removed_irrelevant": [],
+            "kept": [
+              "2401.12973"
+            ],
+            "relevance_applied": null,
+            "action": "kept",
+            "final": "Successful transformers develop 'n-gram heads,' which are higher-order variants of induction heads, and better encode in-context n-gram counts in their hidden representations [2401.12973]."
+          },
+          {
+            "sentence": "The limitations of language models on the Indirect Object Identification task motivated the development of ToolFactory [2501.16945].",
+            "ids": [
+              "2501.16945"
+            ],
+            "positions": [
+              10
+            ],
+            "sent": [
+              "2501.16945"
+            ],
+            "no_excerpt": [],
+            "batch": 1,
+            "problem": null,
+            "verdicts": {
+              "2501.16945": {
+                "verdict": "partial",
+                "reason": "excerpt states ToolFactory's purpose but not IOI motivation",
+                "relevant": true,
+                "question_part": "limitations in understanding why language models fail on specific tasks, such as the Indirect Object Identification (IOI) task"
+              }
+            },
+            "covered": false,
+            "unsupported_part": "The limitations of language models on the Indirect Object Identification task motivated",
+            "covered_relevant": null,
+            "unsupported_part_relevant": "",
+            "relevance_ok": true,
+            "relevance_problem": null,
+            "relevance_missing": 0,
+            "removed": [],
+            "removed_irrelevant": [],
+            "kept": [
+              "2501.16945"
+            ],
+            "relevance_applied": null,
+            "action": "marked",
+            "final": "The limitations of language models on the Indirect Object Identification task motivated the development of ToolFactory [2501.16945] (unverified: \"The limitations of language models on the Indirect Object Identification task motivated\")."
+          },
+          {
+            "sentence": "ToolFactory autonomously generates tools from REST API documentation written in natural language [2501.16945].",
+            "ids": [
+              "2501.16945"
+            ],
+            "positions": [
+              11
+            ],
+            "sent": [
+              "2501.16945"
+            ],
+            "no_excerpt": [],
+            "batch": 1,
+            "problem": null,
+            "verdicts": {
+              "2501.16945": {
+                "verdict": "supported",
+                "reason": "excerpt states ToolFactory's autonomous generation",
+                "relevant": true,
+                "question_part": "development of automated tool generation from REST API documentation"
+              }
+            },
+            "covered": true,
+            "unsupported_part": "",
+            "covered_relevant": null,
+            "unsupported_part_relevant": "",
+            "relevance_ok": true,
+            "relevance_problem": null,
+            "relevance_missing": 0,
+            "removed": [],
+            "removed_irrelevant": [],
+            "kept": [
+              "2501.16945"
+            ],
+            "relevance_applied": null,
+            "action": "kept",
+            "final": "ToolFactory autonomously generates tools from REST API documentation written in natural language [2501.16945]."
+          }
+        ],
+        "batches": [
+          {
+            "batch": 0,
+            "claims": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "sent": true,
+            "request_key": "c808feb13481e1f7010735a223c734190476036bccac76f452141e91ec0463d2",
+            "attempt_keys": [
+              "c808feb13481e1f7010735a223c734190476036bccac76f452141e91ec0463d2"
+            ],
+            "errors": [],
+            "ok": true
+          },
+          {
+            "batch": 1,
+            "claims": [
+              6,
+              7
+            ],
+            "sent": true,
+            "request_key": "0054c29109de1ecaf480ae3c9891f189c11eef8a0941158032f0ca6a5354ad1e",
+            "attempt_keys": [
+              "0054c29109de1ecaf480ae3c9891f189c11eef8a0941158032f0ca6a5354ad1e"
+            ],
+            "errors": [],
+            "ok": true
+          }
+        ],
+        "counts": {
+          "claims": 8,
+          "claims_complete": 8,
+          "citations": 8,
+          "supported": 5,
+          "partial": 3,
+          "unsupported": 0,
+          "relevant": 8,
+          "irrelevant": 0,
+          "relevance_missing": 0,
+          "no_excerpt": 0,
+          "unchecked_claims": 0,
+          "unchecked_citations": 0,
+          "removed_citations": 0,
+          "removed_irrelevant": 0,
+          "relevance_not_applied": 0,
+          "kept": 5,
+          "ids_removed": 0,
+          "marked": 3,
+          "dropped": 0,
+          "orphan_citations": 0
+        }
+      },
+      "degraded": [],
+      "llm_calls": [
+        {
+          "node": "verifier",
+          "model": "deepseek/deepseek-chat",
+          "attempt": 1,
+          "try": 1,
+          "max_tokens": 1500,
+          "cache": "off",
+          "request_key": "c808feb13481e1f7010735a223c734190476036bccac76f452141e91ec0463d2",
+          "finish_reason": "stop",
+          "response_model": "deepseek/deepseek-chat",
+          "prompt_tokens": 2646,
+          "completion_tokens": 625,
+          "reasoning_tokens": 0,
+          "cost": 0.00140297,
+          "generation_id": "gen-1797908859-SlmhPYGg4LPKJVYnHFNV",
+          "elapsed_ms": 24997.7,
+          "content_chars": 2727
+        },
+        {
+          "node": "verifier",
+          "model": "deepseek/deepseek-chat",
+          "attempt": 2,
+          "try": 1,
+          "max_tokens": 1500,
+          "cache": "off",
+          "request_key": "0054c29109de1ecaf480ae3c9891f189c11eef8a0941158032f0ca6a5354ad1e",
+          "finish_reason": "stop",
+          "response_model": "deepseek/deepseek-chat",
+          "prompt_tokens": 1761,
+          "completion_tokens": 232,
+          "reasoning_tokens": 0,
+          "cost": 0.0006919398,
+          "generation_id": "gen-1797908884-oxbcStohgHHYHGMdEKb9",
+          "elapsed_ms": 4970.2,
+          "content_chars": 1003
+        }
+      ],
+      "cost_usd": 0.002095
+    }
+  ]
+}

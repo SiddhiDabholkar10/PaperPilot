@@ -27,23 +27,16 @@ You will receive:
 
 Rules:
 1. Every factual claim MUST be cited inline as [arxiv_id] immediately after the claim
-2. Cite EVERY paper that appears in the retrieved chunks — you MUST cite every arxiv_id shown in the evidence, even if briefly
-3. If a paper appears in the retrieved chunks, write at least one sentence about what it says and cite it
-4. For each retrieved paper, write what it says — describe its findings positively and confidently
-5. Write in clear academic prose — not bullet points
-6. Citations go inline immediately after the claim they support: "X was shown [1706.03762]"
-7. Return ONLY valid JSON, no preamble, no markdown
-8. Do NOT mention any technique or finding not explicitly in the provided chunks
-9. If chunks only name a technique without details, cite the paper and state only what the chunk says
-
-FORBIDDEN — never write these phrases:
-- "the retrieved evidence does not..."
-- "evidence was insufficient..."
-- "the available chunks do not..."
-- "no evidence was found..."
-- "this sub-question cannot be answered"
-- "remains unsupported by the evidence"
-- "the provided chunks do not..."
+2. Cite a paper only for a sentence that its excerpt supports and that helps answer the user's question. This test applies to every citation. You do not need to mention every paper shown: a paper whose excerpts are about a different topic is left out (a shared word is not relevance)
+3. Read every sub-question's excerpts, including those marked INSUFFICIENT: the marks are preliminary, and such a group can still hold evidence for part of the question
+4. Address every part of the question
+5. When a part of the question asks how two things connect, or assumes that one thing motivated, caused or explains another, and no excerpt states that connection: do not state the connection as fact anywhere in the answer, cited or uncited, including the opening sentence. State what the excerpts do show, with citations, and say in one uncited sentence that the papers do not state the connection
+6. A cited sentence states only what its excerpt shows: do not open it with, or add to it, a framing, motivation or connection that the excerpt does not state (for example, do not write "Regarding the use of X for Y, ..." when the excerpt is only about Y). Put an unstated connection in the separate uncited sentence of rule 5
+7. Write in clear academic prose — not bullet points
+8. Citations go inline immediately after the claim they support: "X was shown [1706.03762]"
+9. Return ONLY valid JSON, no preamble, no markdown
+10. Do NOT mention any technique or finding not explicitly in the provided chunks
+11. If an excerpt only names a technique without details, cite it only for a sentence that states just that, and only if that sentence helps answer the question
 
 Return this exact structure:
 {
@@ -115,6 +108,28 @@ def _select_synthesis_evidence(
     return groups
 
 
+def render_excerpt(chunk: dict) -> str:
+    """One selected excerpt as prompt text. The critic shows its excerpts the same way (plan 4.5)."""
+    return (
+        f"\n[{chunk['arxiv_id']}] {chunk['title']} ({chunk['year']})"
+        f"\nSection: {chunk['section']}"
+        f"\nText: {chunk['text']}"
+    )
+
+
+def writer_slices(sub_questions: list[str], retrieved_chunks: dict) -> dict:
+    """
+    Per sub-question, the excerpts the writer would be shown now (plan 4.5): the writer's own
+    selection over all sub-questions, in order, with the 20-excerpt cap applied first. A
+    sub-question the cap leaves out gets []. So an earlier sub-question gaining chunks can shrink
+    a later one's slice even when the later one's chunks are untouched.
+    """
+    slices = {sq: [] for sq in sub_questions}
+    for group in _select_synthesis_evidence(sub_questions, retrieved_chunks, {}):
+        slices[group["sub_question"]] = group["chunks"]
+    return slices
+
+
 def _render_synthesis_evidence(groups: list[dict]) -> str:
     """The prompt text for the selected evidence groups."""
     lines = []
@@ -124,11 +139,7 @@ def _render_synthesis_evidence(groups: list[dict]) -> str:
             lines.append("No chunks retrieved for this sub-question.")
             continue
         for chunk in group["chunks"]:
-            lines.append(
-                f"\n[{chunk['arxiv_id']}] {chunk['title']} ({chunk['year']})"
-                f"\nSection: {chunk['section']}"
-                f"\nText: {chunk['text']}"
-            )
+            lines.append(render_excerpt(chunk))
     return "\n".join(lines)
 
 
@@ -257,7 +268,8 @@ def _validate_synthesizer_output(
         answer = re.sub(r'\s+', ' ', answer).strip()
     return SynthesizerOutput(
         answer=answer,
-        citations=verified_citations
+        citations=verified_citations,
+        removed_unretrieved=sorted(invalid),
     )
 
 def _evidence_gaps(sub_questions: list[str], critic_results: dict) -> str:
@@ -293,6 +305,62 @@ def _ensure_gaps_acknowledged(
     )
 
     return answer, gap_text
+
+FIRST_ASK = "Synthesize an answer:\n\n"
+STRICT_ASK = "Synthesize answer. Return ONLY valid JSON with answer and citations fields. No markdown.\n\n"
+
+
+def writer_messages(prompt_context: str) -> tuple[list, list]:
+    """The writer's first-try and stricter-retry messages for one prompt context."""
+    return ([SystemMessage(content=SYSTEM_PROMPT), HumanMessage(content=FIRST_ASK + prompt_context)],
+            [SystemMessage(content=SYSTEM_PROMPT), HumanMessage(content=STRICT_ASK + prompt_context)])
+
+
+def write_with_retries(llm, first_messages: list, stricter_messages: list, retrieved_chunks: dict):
+    """
+    Plan 4.3: at most one retry. A reply cut off (finish_reason length) or blank (also blank after
+    citation cleanup) is re-sent unchanged with the bigger budget; a complete but malformed reply
+    gets the stricter instructions; an unavailable provider falls back at once (4.1). Shared by
+    run_synthesizer and eval/writer_probe.py (plan 4.7 step 2d), so the probe writes as the agent does.
+    Returns (output or None, problem, last_error, attempts).
+    """
+    output = None
+    last_error = None
+    problem = None
+    attempts = []
+    for attempt in (1, 2):
+        if attempt == 1:
+            client, messages = llm, first_messages
+        elif problem in BIGGER_BUDGET:
+            print(f"  Retrying synthesizer with {SYNTHESIZER_RETRY_MAX_TOKENS} tokens ({problem})...")
+            client, messages = llm.with_max_tokens(SYNTHESIZER_RETRY_MAX_TOKENS), first_messages
+        else:
+            print(f"  Retrying synthesizer with stricter instructions ({problem})...")
+            time.sleep(1)
+            client, messages = llm, stricter_messages
+        try:
+            response = client.invoke(messages)
+        except LLMUnavailable as e:
+            # The client already retried (plan 4.1): fall back now, without a second request
+            problem, last_error = UNAVAILABLE, str(e)
+            attempts.append({"attempt": attempt, "max_tokens": client.settings["max_tokens"], "problem": UNAVAILABLE})
+            print(f"  Synthesizer: LLM unavailable [{type(e).__name__}]: {e}")
+            break
+        output, problem, error = _check_reply(response, retrieved_chunks)
+        attempts.append({"attempt": attempt, "max_tokens": client.settings["max_tokens"],
+                         "finish_reason": (response.response_metadata or {}).get("finish_reason"),
+                         "problem": problem})
+        if output is not None:
+            break
+        last_error = error
+        print(f"  Synthesizer attempt {attempt} failed ({problem}): {error}")
+    return output, problem, last_error, attempts
+
+
+def writer_llm():
+    """The writer's client with its settings (plan 4.3); the writer probe checks stored requests against it."""
+    return get_llm("synthesizer", temperature=0.1, max_tokens=SYNTHESIZER_MAX_TOKENS, extra_body=_reasoning_body())
+
 
 def run_synthesizer(state: AgentState) -> AgentState:
    
@@ -339,7 +407,7 @@ def run_synthesizer(state: AgentState) -> AgentState:
         return updated
 
     # Plan 4.3: a budget well above answer + reasoning, and the reasoning setting from config
-    llm = get_llm("synthesizer", temperature=0.1, max_tokens=SYNTHESIZER_MAX_TOKENS, extra_body=_reasoning_body())
+    llm = writer_llm()
     # Build evidence text (and keep exactly what is sent, plan 4.0)
     evidence_groups = _select_synthesis_evidence(sub_questions, retrieved_chunks, critic_results)
     evidence_text = _render_synthesis_evidence(evidence_groups)
@@ -358,51 +426,8 @@ def run_synthesizer(state: AgentState) -> AgentState:
         f"Retrieved evidence:\n{evidence_text}"
     )
 
-    first_messages = [
-        SystemMessage(content=SYSTEM_PROMPT),
-        HumanMessage(content=f"Synthesize an answer:\n\n{prompt_context}"),
-    ]
-    stricter_messages = [
-        SystemMessage(content=SYSTEM_PROMPT),
-        HumanMessage(content=(
-            f"Synthesize answer. Return ONLY valid JSON with "
-            f"answer and citations fields. No markdown.\n\n{prompt_context}"
-        )),
-    ]
-
-    # Plan 4.3: at most one retry. A reply cut off (finish_reason length) or blank (also blank
-    # after citation cleanup) is re-sent unchanged with the bigger budget; a complete but malformed
-    # reply gets the stricter instructions; an unavailable provider falls back at once (4.1).
-    output = None
-    last_error = None
-    problem = None
-    attempts = []
-    for attempt in (1, 2):
-        if attempt == 1:
-            client, messages = llm, first_messages
-        elif problem in BIGGER_BUDGET:
-            print(f"  Retrying synthesizer with {SYNTHESIZER_RETRY_MAX_TOKENS} tokens ({problem})...")
-            client, messages = llm.with_max_tokens(SYNTHESIZER_RETRY_MAX_TOKENS), first_messages
-        else:
-            print(f"  Retrying synthesizer with stricter instructions ({problem})...")
-            time.sleep(1)
-            client, messages = llm, stricter_messages
-        try:
-            response = client.invoke(messages)
-        except LLMUnavailable as e:
-            # The client already retried (plan 4.1): fall back now, without a second request
-            problem, last_error = UNAVAILABLE, str(e)
-            attempts.append({"attempt": attempt, "max_tokens": client.settings["max_tokens"], "problem": UNAVAILABLE})
-            print(f"  Synthesizer: LLM unavailable [{type(e).__name__}]: {e}")
-            break
-        output, problem, error = _check_reply(response, retrieved_chunks)
-        attempts.append({"attempt": attempt, "max_tokens": client.settings["max_tokens"],
-                         "finish_reason": (response.response_metadata or {}).get("finish_reason"),
-                         "problem": problem})
-        if output is not None:
-            break
-        last_error = error
-        print(f"  Synthesizer attempt {attempt} failed ({problem}): {error}")
+    first_messages, stricter_messages = writer_messages(prompt_context)
+    output, problem, last_error, attempts = write_with_retries(llm, first_messages, stricter_messages, retrieved_chunks)
 
     synthesis_status = SYNTHESIS_OK if output is not None else SYNTHESIS_FAILED
 
@@ -433,6 +458,7 @@ def run_synthesizer(state: AgentState) -> AgentState:
         "synthesis_status": synthesis_status,
         "evidence_gaps": gap_text,
         "attempts": attempts,          # plan 4.3: budget, finish_reason and problem per attempt
+        "unretrieved_ids_removed": output.removed_unretrieved,   # plan 4.7, record only
     }
 
     # Update state

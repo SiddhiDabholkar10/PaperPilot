@@ -10,6 +10,9 @@ Agent eval (plan 4.0): citation quality of the full agent on a gold set.
         --llm-cache-read decomposer,critic,reformulator               # replay those; synthesizer, verifier fresh
     python -m eval.agent_eval --index v2 --gold dev10 --llm-cache-replay data/cache/llm_cache.sqlite
                                                                       # free: every call must be a cache hit
+    python -m eval.agent_eval --index v2 --gold dev10 --paid --llm-cache COPY.sqlite \
+        --llm-cache-read decomposer --llm-cache-require-hits --expect-decomposition STEP5.json
+                                                                      # plan 4.5: step 5's sub-questions, rest live
     python -m eval.agent_eval --compare NEW.json OLD.json            # free: same evidence, answers, outcomes?
     python -m eval.agent_eval ... --synth-reasoning none            # plan 4.3 variant B (default: config)
     python -m eval.agent_eval --index v2 --gold expanded100 --paid --trace none    # a checkpoint run
@@ -20,9 +23,14 @@ Nothing calls an LLM without --paid. Importing this module does nothing (the old
 paid calls on import).
 
 What it measures, per question and averaged:
-- **outcome**: answered / synthesis_failed / no_evidence / agent_error. A synthesis failure
-  ("Unable to synthesize") is not a verifier verdict: it is reported as an outcome, and the
-  verifier's verdicts are counted separately for answered and unanswered questions.
+- **outcome**: answered / withdrawn / synthesis_failed / no_evidence / agent_error. A synthesis
+  failure ("Unable to synthesize") is not a verifier verdict: it is reported as an outcome, and the
+  verifier's verdicts are counted separately for answered and unanswered questions. "withdrawn"
+  (plan 4.7): the verifier found no supported cited sentence, so the answer was withdrawn; it is
+  not answered and earns no citation credit.
+- **verifier** (plan 4.7): `summary.verifier` counts the verdicts and what was done to each cited
+  sentence, and scores each draft (inline) next to its final answer: the verifier on vs off on
+  the same answers. Each record keeps the verifier's record (`verification`, with the draft).
 - **citation recall** = |cited ∩ gold| / |gold|; **citation precision** = |cited ∩ gold| / |cited|.
   The "_all" averages are over every question, with a question that cites nothing (a failed
   synthesis, an agent error) counted as 0, so failures can't raise an average by dropping out.
@@ -36,7 +44,10 @@ What it measures, per question and averaged:
   upstream alters the prompts after it, so a node whose code didn't change can still miss.
   --llm-cache-write only saves replies, so a measuring run is never answered from the cache.
   --llm-cache-replay needs no --paid: every call must be a cache hit, and the first miss stops
-  the run before any paid call (exit 6). The cache holds LLM replies only: retrieval still runs
+  the run before any paid call (exit 6). --llm-cache-require-hits makes a miss on a node named
+  in --llm-cache-read stop the run before that request is paid for (exit 6) instead of calling
+  the provider; earlier questions of the run may already have been paid for, so their records
+  are kept in the .partial.jsonl. The cache holds LLM replies only: retrieval still runs
   live, so a replay is checked against the original report with --compare (the synthesizer's
   ordered evidence, answers, citations, outcomes, verdicts, LLM calls per node).
 - **writer gate** (plan 4.3): synthesis failures, and the live synthesizer attempts (not cache
@@ -63,7 +74,10 @@ Exit codes: 0 done; 2 a gold set refused; 3 spans wrong for some question (with 
 4 the report path appeared during the run (kept under a new name); 5 a dry run (no --paid);
 6 a replay found a call missing from the cache (nothing paid); 7 stopped on a fatal provider
 error (401/402/403); 8 --compare found differences; 9 --expect-evidence: the run is not
-comparable (different synthesizer evidence, or a replayed node's call missed the cache).
+comparable (different synthesizer evidence, or a replayed node's call missed the cache), or
+--expect-decomposition: the run does not count (other questions or sub-questions than the
+reference, a decomposer call that was not one cache hit, or a cache hit outside the decomposer);
+6 also: a read node missed with --llm-cache-require-hits.
 """
 import argparse
 import json
@@ -85,7 +99,7 @@ from eval.retrieval_eval import (
 from src.agents.citations import cited_ids
 from src.config import (
     EVAL_DIR, INDEX_LAYOUTS, LLM_MODELS, SYNTHESIZER_MAX_TOKENS, SYNTHESIZER_REASONING_CHOICES,
-    SYNTHESIZER_RETRY_MAX_TOKENS, TRACING_EXPORTER, agent_retrieval, synthesizer_reasoning,
+    SYNTHESIZER_RETRY_MAX_TOKENS, TRACING_EXPORTER, agent_retrieval, synthesizer_reasoning, verifier_policy,
 )
 
 FROZEN_AGENT_RESULTS = FROZEN_DIR / "agent_eval_results.json"   # the June 4 v1 agent baseline
@@ -97,7 +111,7 @@ EST_COST_PER_QUESTION = 0.007   # USD, the 2026-11-28 probe (plan, Budget); repl
 SYNTHESIS_FAILED_PREFIX = "Unable to synthesize"
 AGENT_FAILED_PREFIX = "Agent execution failed"
 
-OUTCOMES = ("answered", "synthesis_failed", "no_evidence", "agent_error")
+OUTCOMES = ("answered", "withdrawn", "synthesis_failed", "no_evidence", "agent_error")
 GOLD_CHOICES = (*GOLD_SETS, "dev10")
 
 
@@ -173,6 +187,10 @@ def classify(result: dict) -> str:
         return "agent_error"
     if status == "no_evidence":
         return "no_evidence"
+    if (result.get("verification") or {}).get("withdrawn"):
+        # Plan 4.7: the verifier found no supported cited sentence; not answered (no credit), and
+        # not a synthesis failure either: the writer did answer
+        return "withdrawn"
     answer = result.get("answer") or ""
     if not answer.strip() or status == "failed":
         return "synthesis_failed"
@@ -296,16 +314,78 @@ def summarize(records: list[dict]) -> dict:
             for t, rs in sorted(by_type.items())
         },
     }
+    with_rounds = [r for r in records if r.get("critic_rounds")]
+    if with_rounds:
+        # Plan 4.5's recorded diagnostics: the first round's verdicts, rounds, repeat rounds
+        first = [r["critic_rounds"][0]["per_question_results"] for r in with_rounds]
+        summary["critic"] = {
+            "questions": len(with_rounds),
+            "round1_sufficient": sum(1 for f in first for v in f.values() if v.get("decision") == "sufficient"),
+            "round1_sub_questions": sum(len(f) for f in first),
+            "rounds_per_question": {str(k): v for k, v in sorted(Counter(len(r["critic_rounds"]) for r in with_rounds).items())},
+            "questions_with_at_most_1_repeat_round": sum(1 for r in with_rounds if r.get("iterations_used", 0) <= 1),
+            "incomplete_rounds": sum(1 for r in with_rounds for c in r["critic_rounds"] if c.get("complete") is False),
+        }
+    verifier = verifier_summary(records)
+    if verifier:
+        summary["verifier"] = verifier
     if any("llm" in r for r in records):
         summary["llm"] = summarize_calls([c for r in records for c in r.get("llm_calls", [])])
         summary["writer_gate"] = writer_gate(records)
     return summary
 
 
+def _inline_scores(rows) -> dict:
+    """Inline citation scores for (outcome, answer, record) rows, averaged as in summarize."""
+    scored = []
+    for outcome, answer, r in rows:
+        cited = credited_citations(outcome, [], answer, "inline")
+        scored.append((cited, score_citations(cited, r["gold_papers"], r.get("gold_in_corpus"))))
+    return {"citation_recall_all": _mean(s["citation_recall"] for _, s in scored),
+            "citation_precision_citing": _mean(s["citation_precision"] for c, s in scored if c),
+            "citing_answers": sum(1 for c, _ in scored if c),
+            "papers_cited": sum(len(c) for c, _ in scored),
+            "gold_papers_cited": sum(len(s["hits"]) for _, s in scored)}
+
+
+def verifier_summary(records: list[dict]):
+    """
+    Plan 4.7: the verifier's counts over the run, and the draft's inline scores next to the final
+    answer's (verifier on vs off on the same answers). An answered or withdrawn question's draft is
+    scored as an answer; the final answer by its own outcome (a withdrawn one earns nothing).
+    None when no record carries a verification.
+    """
+    with_v = [r for r in records if (r.get("verification") or {}).get("draft_answer")]
+    if not with_v:
+        return None
+    counts = Counter()
+    for r in with_v:
+        counts.update(r["verification"].get("counts") or {})
+    draft_rows, final_rows = [], []
+    removed_gold = removed_other = 0
+    for r in records:
+        v = r.get("verification") or {}
+        draft_outcome = "answered" if r["outcome"] in ("answered", "withdrawn") else r["outcome"]
+        draft = v.get("draft_answer") or r.get("answer", "")
+        draft_rows.append((draft_outcome, draft, r))
+        final_rows.append((r["outcome"], r.get("answer", ""), r))
+        lost = (set(credited_citations(draft_outcome, [], draft, "inline"))
+                - set(credited_citations(r["outcome"], [], r.get("answer", ""), "inline")))
+        removed_gold += len(lost & set(r["gold_papers"]))
+        removed_other += len(lost - set(r["gold_papers"]))
+    return {"questions": len(with_v), **dict(counts),
+            "withdrawn": sum(1 for r in with_v if r["verification"].get("withdrawn")),
+            "uncited_sentences": sum(r["verification"].get("uncited_sentences") or 0 for r in with_v),
+            "papers_removed_gold": removed_gold, "papers_removed_not_gold": removed_other,
+            "writer_unretrieved_ids_removed": sum(len(r.get("synthesis_unretrieved_ids") or []) for r in records),
+            "draft_inline": _inline_scores(draft_rows), "final_inline": _inline_scores(final_rows)}
+
+
 def _live_synthesis_ok(record: dict) -> bool:
     """Answered, and the reply accepted (the last synthesizer call) came live from the provider with "stop"."""
     calls = [c for c in record.get("llm_calls", []) if c["node"] == "synthesizer"]
-    if record["outcome"] != "answered" or not calls:
+    # a withdrawn answer was written (the verifier withdrew it): the writer's reply still counts here
+    if record["outcome"] not in ("answered", "withdrawn") or not calls:
         return False
     last = calls[-1]
     return last.get("cache") != "hit" and not last.get("error") and last.get("finish_reason") == "stop"
@@ -349,9 +429,10 @@ def evidence_check(records: list[dict], reference: dict, read_nodes) -> dict:
     """
     Whether a run is comparable with the run it replays (review of the 4.3 build). All of:
     - it completed exactly the reference's questions, in its order (a partial run never counts);
-    - every question gives the synthesizer the same ordered excerpts (chunk IDs and text). The
-      critic sees only 2 chunks x 500 chars, so its cache hits alone can't show that the
-      synthesizer's 6 x 800-char excerpts are unchanged;
+    - every question gives the synthesizer the same ordered excerpts (chunk IDs and text). Before
+      plan 4.5 the critic saw only 2 chunks x 500 chars, so its cache hits couldn't show that the
+      synthesizer's 6 x 800-char excerpts were unchanged; the writer's evidence is still compared
+      directly, so the check doesn't depend on what the critic is shown;
     - every call of a replayed node is a cache hit, and there are as many of them as the
       reference made (Run 1: 60 for the decomposer, critic and reformulator).
     """
@@ -386,6 +467,39 @@ def evidence_check(records: list[dict], reference: dict, read_nodes) -> dict:
                            and bool(read_nodes) and hits == expected_upstream)}
 
 
+def decomposition_check(records: list[dict], reference: dict) -> dict:
+    """
+    Whether a run starts from the reference run's decomposition (plan 4.5, Stage C step 2): it
+    counts only if all of these hold:
+    - it completed exactly the reference's questions, in its order;
+    - every question has the reference's sub-questions, in the same order;
+    - every question made exactly one decomposer call, and it was a cache hit;
+    - no other call was a cache hit (everything after the decomposer ran live).
+    """
+    ref = {q["id"]: q for q in reference["questions"]}
+    expected_ids, done_ids = reference_ids(reference), [r["id"] for r in records]
+    different = [r["id"] for r in records
+                 if r["id"] not in ref or r.get("sub_questions") != ref[r["id"]].get("sub_questions")]
+    decomposer_not_one_hit = [r["id"] for r in records
+                              if [c.get("cache") for c in r.get("llm_calls", []) if c["node"] == "decomposer"] != ["hit"]]
+    hits_elsewhere = {}
+    for r in records:
+        for c in r.get("llm_calls", []):
+            if c["node"] != "decomposer" and c.get("cache") == "hit":
+                hits_elsewhere[c["node"]] = hits_elsewhere.get(c["node"], 0) + 1
+    same_questions = done_ids == expected_ids
+    return {"against_run_id": (reference.get("run") or {}).get("run_id"),
+            "questions_expected": len(expected_ids),
+            "questions_completed": len(done_ids),
+            "missing_questions": [i for i in expected_ids if i not in done_ids],
+            "same_questions_in_order": same_questions,
+            "questions_same_sub_questions": len(records) - len(different),
+            "sub_question_mismatches": different,
+            "decomposer_not_one_hit": decomposer_not_one_hit,
+            "cache_hits_outside_decomposer": hits_elsewhere,
+            "counts": same_questions and not different and not decomposer_not_one_hit and not hits_elsewhere}
+
+
 def rescore(path: Path, rule: str = "listed") -> dict:
     """
     The new metrics on an existing results file. Free: no LLM. Reads v1's results list (e.g. the
@@ -411,7 +525,14 @@ def rescore(path: Path, rule: str = "listed") -> dict:
                   "cited_papers": cited, "gold_papers": sorted(r["gold_papers"]),
                   # the source's fallbacks (plan 4.1), so the summary's degraded counts survive a
                   # re-score (review of 4.2 part 1); v1 files have none
-                  "degraded": r.get("degraded", [])}
+                  "degraded": r.get("degraded", []),
+                  # the critic's rounds (plan 4.5), so the summary's critic diagnostics survive too
+                  "critic_rounds": r.get("critic_rounds", []),
+                  # plan 4.7: the answer, the verifier's record (with the draft) and the writer's
+                  # removed unretrieved IDs, so the outcome and summary.verifier survive too
+                  "answer": r.get("answer", ""),
+                  "verification": r.get("verification", {}),
+                  "synthesis_unretrieved_ids": r.get("synthesis_unretrieved_ids", [])}
         record.update(score_citations(cited, r["gold_papers"], r.get("gold_in_corpus")))
         records.append(record)
     summary = summarize(records)
@@ -472,6 +593,18 @@ def evidence_for_report(evidence: dict) -> dict:
     }
 
 
+def critic_rounds_for_report(trace: list) -> list[dict]:
+    """
+    The critic's rounds from the agent's reasoning trace (plan 4.5, review of Stage C step 1): per
+    round, the verdicts actually used (carried or judged), what each sub-question was judged on
+    (chunk IDs and evidence key), whether the round was complete, the upgrades, and the request
+    key of the reply that gave the verdicts (it matches a critic call's request_key in llm_calls).
+    The report keeps these because the cache keeps only the first reply to a repeated request.
+    """
+    rounds = [t for t in trace or [] if t.get("step") == "critic"]
+    return [{"round": i + 1, **{k: v for k, v in t.items() if k != "step"}} for i, t in enumerate(rounds)]
+
+
 def evaluate_question(item: dict, run_agent, track_usage, corpus_ids: set, run_id: str) -> dict:
     gold = item["required_papers"]
     gold_in_corpus = sorted(set(gold) & corpus_ids)
@@ -502,6 +635,9 @@ def evaluate_question(item: dict, run_agent, track_usage, corpus_ids: set, run_i
         "degraded": result.get("degraded", []),
         "evidence_gaps": result.get("evidence_gaps", ""),
         "iterations_used": result.get("iterations_used", 0),
+        "critic_rounds": critic_rounds_for_report(result.get("reasoning_trace")),
+        "verification": result.get("verification", {}),                       # plan 4.7
+        "synthesis_unretrieved_ids": result.get("synthesis_unretrieved_ids", []),
         "sub_questions": result.get("sub_questions", []),
         "predicted_type": result.get("question_type", ""),
         "evidence": evidence_for_report(result.get("evidence") or {}),
@@ -573,6 +709,12 @@ def parse_args(argv=None):
                             help="free replay: every call must be a cache hit; the first miss stops the run (exit 6)")
     p.add_argument("--llm-cache-read", metavar="NODES",
                    help="with --llm-cache: only these nodes (comma-separated) answer from the cache")
+    p.add_argument("--llm-cache-require-hits", action="store_true",
+                   help="with --llm-cache-read: a miss on a read node stops the run before that request is "
+                        "paid for (exit 6), instead of calling the provider")
+    p.add_argument("--expect-decomposition", type=Path, metavar="REPORT",
+                   help="the run only counts if every question has REPORT's sub-questions, with one decomposer "
+                        "cache hit per question and every other call live (exit 9 otherwise)")
     p.add_argument("--expect-evidence", type=Path, metavar="REPORT",
                    help="the run only counts if the synthesizer sees the same ordered excerpts as in REPORT "
                         "for every question, and every replayed node hits the cache (exit 9 otherwise)")
@@ -604,15 +746,23 @@ def parse_args(argv=None):
         p.error("--limit must be at least 1")
     if args.expect_evidence is not None and args.llm_cache_read is None:
         p.error("--expect-evidence needs --llm-cache with --llm-cache-read (the replayed nodes)")
+    if args.llm_cache_require_hits and args.llm_cache_read is None:
+        p.error("--llm-cache-require-hits needs --llm-cache with --llm-cache-read (the nodes that must hit)")
+    if args.expect_decomposition is not None and "decomposer" not in (args.llm_cache_read or []):
+        p.error("--expect-decomposition needs --llm-cache with --llm-cache-read including decomposer")
     if args.citation_rule != "listed" and args.rescore is None:
         p.error("--citation-rule applies to --rescore only (live runs score the listed citations)")
+    try:
+        verifier_policy()          # plan 4.7 step 2c: an invalid setting stops here, before any call or dry run
+    except ValueError as exc:
+        p.error(str(exc))
     return args
 
 
 def _print_summary(s: dict) -> None:
     o = s["outcomes"]
-    print(f"Questions: {s['questions']}  answered {o['answered']}  synthesis failed {o['synthesis_failed']}"
-          f"  no evidence {o['no_evidence']}  agent errors {o['agent_error']}")
+    print(f"Questions: {s['questions']}  answered {o['answered']}  withdrawn {o.get('withdrawn', 0)}"
+          f"  synthesis failed {o['synthesis_failed']}  no evidence {o['no_evidence']}  agent errors {o['agent_error']}")
     print(f"Citation recall (all):     {s['citation_recall_all']}")
     print(f"Citation precision (all):  {s['citation_precision_all']}")
     print(f"Citation precision (citing answers, n={s['citing_answers']}): {s['citation_precision_citing']}")
@@ -623,7 +773,19 @@ def _print_summary(s: dict) -> None:
               f"  in the text but not listed: {s['inline_not_listed']}")
     print(f"Verifier, answered: {s['verification_answered']}  unanswered: {s['verification_unanswered']}")
     print(f"Iterations used: {s['iterations_used']}")
+    if "critic" in s:
+        c = s["critic"]
+        print(f"Critic: round 1 sufficient {c['round1_sufficient']} of {c['round1_sub_questions']} sub-questions; "
+              f"rounds per question {c['rounds_per_question']}; at most 1 repeat round: "
+              f"{c['questions_with_at_most_1_repeat_round']} of {c['questions']}; incomplete rounds {c['incomplete_rounds']}")
     print(f"Degraded runs: {s['degraded_runs']}  by node: {s['degraded_by_node']}")
+    if "verifier" in s:
+        v = s["verifier"]
+        print(f"Verifier: claims {v.get('claims', 0)} (complete {v.get('claims_complete', 0)}, unchecked citations "
+              f"{v.get('unchecked_citations', 0)}); kept {v.get('kept', 0)}, IDs removed {v.get('ids_removed', 0)}, "
+              f"marked {v.get('marked', 0)}, dropped {v.get('dropped', 0)}, withdrawn {v['withdrawn']}; papers removed "
+              f"gold {v['papers_removed_gold']} / other {v['papers_removed_not_gold']}")
+        print(f"  inline draft {v['draft_inline']}\n  inline final {v['final_inline']}")
     if "writer_gate" in s:
         print(f"Writer gate: {s['writer_gate']}")
     if "llm" in s:
@@ -675,6 +837,13 @@ def main(argv=None, hooks=None) -> int:
             print(f"--expect-evidence: the selected questions {[q['id'] for q in questions]} are not the "
                   f"reference's {reference_ids(reference)}; nothing run", file=sys.stderr)
             return 9
+    decomposition_reference = None
+    if args.expect_decomposition is not None:
+        decomposition_reference = json.loads(Path(args.expect_decomposition).read_text(encoding="utf-8"))
+        if [q["id"] for q in questions] != reference_ids(decomposition_reference):
+            print(f"--expect-decomposition: the selected questions {[q['id'] for q in questions]} are not the "
+                  f"reference's {reference_ids(decomposition_reference)}; nothing run", file=sys.stderr)
+            return 9
 
     os.environ["PAPERPILOT_INDEX"] = args.index        # the agent's retriever reads this (once)
     if args.synth_reasoning:
@@ -711,7 +880,8 @@ def main(argv=None, hooks=None) -> int:
         print(f"replay: no cache file at {args.llm_cache_replay}", file=sys.stderr)
         return 6
     cache = llm_client.set_llm_cache(cache_path, write_only=bool(args.llm_cache_write),   # None: off
-                                     read_nodes=args.llm_cache_read, replay=bool(args.llm_cache_replay))
+                                     read_nodes=args.llm_cache_read, replay=bool(args.llm_cache_replay),
+                                     require_hits=args.llm_cache_require_hits)
     run_agent = hooks.get("run_agent")
     if run_agent is None:
         from src.agents.graph import run_agent as real_run_agent
@@ -739,6 +909,7 @@ def main(argv=None, hooks=None) -> int:
         "llm_models": dict(LLM_MODELS),
         "synthesizer": {"max_tokens": SYNTHESIZER_MAX_TOKENS, "retry_max_tokens": SYNTHESIZER_RETRY_MAX_TOKENS,
                         "reasoning": synthesizer_reasoning()},
+        "verifier": {"policy": verifier_policy()},          # plan 4.7 step 2c: the edit policy used
         "llm_cache": ({"path": _rel(cache_path), "mode": cache.mode,
                        "read_nodes": sorted(cache.read_nodes) if cache.read_nodes is not None else None,
                        "entries_at_start": len(cache)} if cache is not None else None),
@@ -759,9 +930,15 @@ def main(argv=None, hooks=None) -> int:
         try:
             record = evaluate_question(item, run_agent, llm_client.track_usage, corpus_ids, run_id)
         except llm_client.CacheMissInReplay as miss:
-            print(f"\nReplay stopped at {item['id']}, before any paid call: {miss}", file=sys.stderr)
-            print(f"{len(records)} question(s) replayed before it; no report written.", file=sys.stderr)
-            partial.unlink(missing_ok=True)
+            if args.llm_cache_replay:
+                print(f"\nReplay stopped at {item['id']}, before any paid call: {miss}", file=sys.stderr)
+                print(f"{len(records)} question(s) replayed before it; no report written.", file=sys.stderr)
+                partial.unlink(missing_ok=True)
+            else:
+                # Required hits: this request was not paid for, but earlier questions' calls may have been
+                print(f"\nStopped at {item['id']} before paying for that request: {miss}", file=sys.stderr)
+                print(f"{len(records)} question(s) ran before it (their live calls were paid); no report written; "
+                      f"their records are kept in {_rel(partial)}.", file=sys.stderr)
             return 6
         if collector is not None:
             problems = check_question_spans(collector.take(), record["llm"]["calls"])
@@ -788,9 +965,13 @@ def main(argv=None, hooks=None) -> int:
     if reference is not None:
         comparability = evidence_check(records, reference, cache.read_nodes if cache is not None else None)
         comparability["reference"] = _rel(args.expect_evidence)
+    decomposition = None
+    if decomposition_reference is not None:
+        decomposition = decomposition_check(records, decomposition_reference)
+        decomposition["reference"] = _rel(args.expect_decomposition)
     report = {"kind": "agent_eval", "gold": gold_meta, "run": run, "summary": summary,
               "span_problems": span_problems, "stopped": stopped, "comparability": comparability,
-              "questions": records}
+              "decomposition": decomposition, "questions": records}
     where, taken = publish(out, json.dumps(report, indent=2))
     partial.unlink(missing_ok=True)
     print()
@@ -805,6 +986,11 @@ def main(argv=None, hooks=None) -> int:
         print(f"Comparability with {comparability['reference']}: {comparability}")
         if not comparability["comparable"]:
             print("NOT COMPARABLE: this run does not count", file=sys.stderr)
+            return 9
+    if decomposition is not None:
+        print(f"Decomposition check against {decomposition['reference']}: {decomposition}")
+        if not decomposition["counts"]:
+            print("DECOMPOSITION DIFFERS: this run does not count", file=sys.stderr)
             return 9
     return 4 if taken else 0
 

@@ -59,6 +59,9 @@ def route_after_critic(state: AgentState) -> Literal["reformulator", "synthesize
     Rules:
     - If budget exhausted → synthesizer (forced)
     - If all sub-questions sufficient → synthesizer
+    - If a repeat round (after a reformulation) was judged completely and turned no sub-question
+      sufficient → synthesizer (plan 4.5: no progress). An incomplete judgement (a critic
+      fallback, or a reply missing a verdict) never counts as no progress.
     - Otherwise → reformulator
 
     Uses state["max_iterations"] for budget, falls back to module constant.
@@ -75,6 +78,11 @@ def route_after_critic(state: AgentState) -> Literal["reformulator", "synthesize
     # All sufficient — proceed to synthesis
     if critic_decision == "sufficient":
         print(f"\n  All sub-questions sufficient — proceeding to synthesis")
+        return "synthesizer"
+
+    # A complete repeat round with no upgrade: another round is unlikely to help (plan 4.5)
+    if current_iteration > 0 and state.get("critic_complete") is True and state.get("critic_upgrades", 0) == 0:
+        print(f"\n  No sub-question became sufficient this round (iteration {current_iteration}) — proceeding to synthesis")
         return "synthesizer"
 
     # Insufficient and budget remaining — reformulate
@@ -240,6 +248,8 @@ def run_agent(query: str, max_iterations: int = MAX_ITERATIONS, run_id: Optional
                 "evidence": {"retrieved": {}, "synthesizer": []},
                 "evidence_gaps": "",
                 "degraded": [],
+                "verification": {},
+                "synthesis_unretrieved_ids": [],
                 "run_id": run_id,
             }
         span.set_attribute("agent.iterations_used", final_state.get("current_iteration", 0))
@@ -248,10 +258,15 @@ def run_agent(query: str, max_iterations: int = MAX_ITERATIONS, run_id: Optional
         span.set_attribute("agent.citation_count", len(final_state.get("citations", [])))
         span.set_attribute("agent.degraded_count", len(final_state.get("degraded", [])))
 
-    # Build clean result dict for API layer
+    # Build clean result dict for API layer. Plan 4.7 (review of its plan): the verified answer is
+    # used whenever the verifier set it, even when empty or withdrawn; only a missing one falls
+    # back to the draft, so rejected claims can never come back.
+    answer = (final_state["verified_answer"] if "verified_answer" in final_state
+              else final_state.get("draft_answer", ""))
+    synth = [t for t in final_state.get("reasoning_trace", []) if t.get("step") == "synthesize"]
     result = {
         "query": query,
-        "answer": final_state.get("verified_answer") or final_state.get("draft_answer", ""),
+        "answer": answer,
         "citations": final_state.get("citations", []),
         "verification_status": final_state.get("verification_status", "unknown"),
         "reasoning_trace": final_state.get("reasoning_trace", []),
@@ -268,6 +283,9 @@ def run_agent(query: str, max_iterations: int = MAX_ITERATIONS, run_id: Optional
         },
         "evidence_gaps": final_state.get("evidence_gaps", ""),   # plan 4.4: what the evidence didn't cover
         "degraded": final_state.get("degraded", []),   # plan 4.1: every fallback, visible
+        "verification": final_state.get("verification", {}),   # plan 4.7: the verifier's record
+        # plan 4.7: unretrieved IDs the writer's citation cleanup removed (e.g. a mistyped ID)
+        "synthesis_unretrieved_ids": synth[-1].get("unretrieved_ids_removed", []) if synth else [],
         "run_id": run_id,
     }
 

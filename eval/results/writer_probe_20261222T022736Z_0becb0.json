@@ -1,0 +1,1034 @@
+{
+  "kind": "writer_probe",
+  "label": "pass2",
+  "source_report": "eval\\results\\agent_v2_dev10_20261221T024613Z_75efe8.json",
+  "cache": "data\\cache\\llm_cache_stagec_run1.sqlite",
+  "prompt_old": [
+    "e9aee17d9c4e4d28"
+  ],
+  "prompt_new": "ad74cdee0ff73898",
+  "stopped": null,
+  "summary": {
+    "status": "qualifying",
+    "diagnostic_reason": "",
+    "questions": 10,
+    "questions_run": 10,
+    "stopped": null,
+    "writer_gate": {
+      "passed": true,
+      "questions": 10,
+      "questions_with_live_synthesis": 10,
+      "synthesis_failures": 0,
+      "outcomes_not_answered": 0,
+      "writer_tries": 10,
+      "live_writer_tries": 10,
+      "live_tries_not_stop": 0,
+      "live_errors": 0,
+      "cached_writer_replies": 0,
+      "bigger_budget_attempts": 0,
+      "reasoning_tokens_live": 0,
+      "max_completion_tokens_live": 526
+    },
+    "inline": {
+      "citation_recall_all": 0.85,
+      "citation_precision_citing": 0.5125,
+      "citing_answers": 10,
+      "papers_cited": 49,
+      "gold_papers_cited": 22
+    },
+    "run_inline_same_questions": {
+      "citation_recall_all": 0.8833,
+      "citation_precision_citing": 0.2506,
+      "citing_answers": 10,
+      "papers_cited": 107,
+      "gold_papers_cited": 23
+    },
+    "gates": {
+      "qualifying_case_set": true,
+      "writer_gate": true,
+      "precision_citing_at_least_0.30": true,
+      "recall_all_at_least_0.80": true,
+      "q085_cites_2311_13475": true,
+      "passed_automatic": true
+    },
+    "q085_for_reading": {
+      "formality_sentences": [
+        "In the context of formality control in machine translation, research has demonstrated the successful adoption of formality control strategies, confirming that multilingual models outperform bilingual models for English-to-Hindi translation in formality control settings [2311.13475]."
+      ],
+      "uncited_sentences": [
+        "Interpretable alignment in machine translation refers to the ability to explicitly model and inspect the correspondence between source and target words during translation.",
+        "However, the provided excerpts do not explicitly describe how interpretable alignment techniques are utilized to control formality features in machine translation outputs."
+      ],
+      "missing_link_named": "check by reading (not automatic)"
+    },
+    "per_question": [
+      {
+        "id": "Q059",
+        "papers_cited": 6,
+        "gold_shown": 3,
+        "gold_cited": 1,
+        "papers_shown": 18,
+        "citation_precision": 0.16666666666666666,
+        "citation_recall": 0.3333333333333333,
+        "uncited_sentences": 3,
+        "attempts": 1
+      },
+      {
+        "id": "Q054",
+        "papers_cited": 8,
+        "gold_shown": 3,
+        "gold_cited": 3,
+        "papers_shown": 18,
+        "citation_precision": 0.375,
+        "citation_recall": 1.0,
+        "uncited_sentences": 1,
+        "attempts": 1
+      },
+      {
+        "id": "Q013",
+        "papers_cited": 3,
+        "gold_shown": 3,
+        "gold_cited": 3,
+        "papers_shown": 14,
+        "citation_precision": 1.0,
+        "citation_recall": 1.0,
+        "uncited_sentences": 3,
+        "attempts": 1
+      },
+      {
+        "id": "Q005",
+        "papers_cited": 5,
+        "gold_shown": 3,
+        "gold_cited": 3,
+        "papers_shown": 19,
+        "citation_precision": 0.6,
+        "citation_recall": 1.0,
+        "uncited_sentences": 1,
+        "attempts": 1
+      },
+      {
+        "id": "Q067",
+        "papers_cited": 4,
+        "gold_shown": 3,
+        "gold_cited": 3,
+        "papers_shown": 15,
+        "citation_precision": 0.75,
+        "citation_recall": 1.0,
+        "uncited_sentences": 4,
+        "attempts": 1
+      },
+      {
+        "id": "Q075",
+        "papers_cited": 3,
+        "gold_shown": 2,
+        "gold_cited": 2,
+        "papers_shown": 16,
+        "citation_precision": 0.6666666666666666,
+        "citation_recall": 0.6666666666666666,
+        "uncited_sentences": 4,
+        "attempts": 1
+      },
+      {
+        "id": "Q039",
+        "papers_cited": 3,
+        "gold_shown": 2,
+        "gold_cited": 2,
+        "papers_shown": 14,
+        "citation_precision": 0.6666666666666666,
+        "citation_recall": 1.0,
+        "uncited_sentences": 4,
+        "attempts": 1
+      },
+      {
+        "id": "Q030",
+        "papers_cited": 6,
+        "gold_shown": 1,
+        "gold_cited": 1,
+        "papers_shown": 12,
+        "citation_precision": 0.16666666666666666,
+        "citation_recall": 0.5,
+        "uncited_sentences": 2,
+        "attempts": 1
+      },
+      {
+        "id": "Q081",
+        "papers_cited": 6,
+        "gold_shown": 2,
+        "gold_cited": 2,
+        "papers_shown": 15,
+        "citation_precision": 0.3333333333333333,
+        "citation_recall": 1.0,
+        "uncited_sentences": 2,
+        "attempts": 1
+      },
+      {
+        "id": "Q085",
+        "papers_cited": 5,
+        "gold_shown": 2,
+        "gold_cited": 2,
+        "papers_shown": 10,
+        "citation_precision": 0.4,
+        "citation_recall": 1.0,
+        "uncited_sentences": 2,
+        "attempts": 1
+      }
+    ],
+    "cost_usd": 0.002418
+  },
+  "questions": [
+    {
+      "id": "Q059",
+      "request_key_old": "9f1b3ba20988f0ffb53f970364b4e77e7f64ec267be7ae36c21cb24cb5fef053",
+      "request_key_new": "2494a4d3438af88851ff948f093fbd10a1980a7de4df54bff9c8e3dc548144c6",
+      "gold_papers": [
+        "2401.12973",
+        "2401.15422",
+        "2605.22719"
+      ],
+      "gold_in_corpus": [
+        "2401.12973",
+        "2401.15422",
+        "2605.22719"
+      ],
+      "shown": [
+        "1910.13461",
+        "2005.14165",
+        "2210.13623",
+        "2303.00855",
+        "2311.17301",
+        "2312.02251",
+        "2312.10528",
+        "2401.12973",
+        "2401.13085",
+        "2401.15422",
+        "2403.10937",
+        "2403.15512",
+        "2501.13896",
+        "2503.19260",
+        "2506.13923",
+        "2508.11857",
+        "2509.21070",
+        "2605.22719"
+      ],
+      "accepted": true,
+      "answer": "Research has identified several methods and mechanisms for understanding and improving large language model (LLM) capabilities, focusing on data augmentation strategies and architectural designs for in-context learning (ICL), though feature-level failure patterns remain less systematically characterized. Data augmentation enhances LLM capabilities by artificially expanding training data, thereby improving model performance and robustness. Techniques include using teacher models to synthesize novel solutions for existing problems (answer augmentation) or generating entirely new problems and solutions (question augmentation) to expand topical coverage and introduce diverse problem types [2509.21070]. State-of-the-art language models like ChatGPT-3 can also be employed to generate additional training samples while preserving original annotation labels, enhancing dataset diversity and robustness [2312.10528]. More advanced methods combine multiple augmentation strategies, such as shifting latent features toward decision boundaries while using pretrained language models to ensure readability and attribute consistency, thereby constructing more robust decision boundaries [2403.15512]. In terms of architectural designs for in-context learning, pure autoregressive language models have been central to studying ICL performance, with the understanding that incorporating algorithmic advances like denoising-based bidirectionality or prefixLM could further improve downstream task performance [2005.14165]. A novel approach, Q-value-incentive In-context Reinforcement Learning (Q-ICRL), leverages ICL to predict state-action values, combining the adaptability of ICL with reinforcement learning [2501.13896]. Additionally, studying ICL through the lens of in-context language learning (ICLL), where models must generate strings from a formal language based on provided examples, helps bridge the gap between simple model problems and real-world ICL tasks involving free-form language generation [2401.12973]. The papers do not explicitly state a direct connection between feature-level failure patterns and these data augmentation or architectural improvements.",
+      "problem": null,
+      "error": "",
+      "attempts": [
+        {
+          "attempt": 1,
+          "max_tokens": 4000,
+          "finish_reason": "stop",
+          "problem": null
+        }
+      ],
+      "unretrieved_ids_removed": [],
+      "llm_calls": [
+        {
+          "node": "synthesizer",
+          "model": "deepseek/deepseek-v4-flash",
+          "attempt": 1,
+          "try": 1,
+          "max_tokens": 4000,
+          "cache": "off",
+          "request_key": "2494a4d3438af88851ff948f093fbd10a1980a7de4df54bff9c8e3dc548144c6",
+          "extra_body": {
+            "reasoning": {
+              "effort": "none"
+            }
+          },
+          "finish_reason": "stop",
+          "response_model": "deepseek/deepseek-v4-flash",
+          "prompt_tokens": 3843,
+          "completion_tokens": 424,
+          "reasoning_tokens": 0,
+          "cost": 0.00011333,
+          "generation_id": "gen-1797906457-35FNItI1JAoDR4atNlhk",
+          "elapsed_ms": 5752.5,
+          "content_chars": 2290
+        }
+      ],
+      "cost_usd": 0.000113,
+      "cited": [
+        "2005.14165",
+        "2312.10528",
+        "2401.12973",
+        "2403.15512",
+        "2501.13896",
+        "2509.21070"
+      ],
+      "hits": [
+        "2401.12973"
+      ],
+      "citation_recall": 0.3333333333333333,
+      "citation_precision": 0.16666666666666666,
+      "adjusted_recall": 0.3333333333333333,
+      "perfect_recall": false
+    },
+    {
+      "id": "Q054",
+      "request_key_old": "da38216fe3154816d367cf918534b0c2b9a5681dadee815e7bca535463649f02",
+      "request_key_new": "048668ee03f39c9d19ce1a6750c5155c96a0e64b4ef95b06418403b31a6b4c2f",
+      "gold_papers": [
+        "2401.12973",
+        "2501.18837",
+        "2605.22719"
+      ],
+      "gold_in_corpus": [
+        "2401.12973",
+        "2501.18837",
+        "2605.22719"
+      ],
+      "shown": [
+        "2006.05113",
+        "2112.05842",
+        "2210.13979",
+        "2211.05273",
+        "2212.00851",
+        "2311.17633",
+        "2311.17722",
+        "2401.12973",
+        "2403.06644",
+        "2404.09022",
+        "2404.10636",
+        "2501.13896",
+        "2501.18837",
+        "2503.20807",
+        "2504.02858",
+        "2510.08043",
+        "2510.08569",
+        "2605.22719"
+      ],
+      "accepted": true,
+      "answer": "Recent studies have proposed several distinct methods to investigate or enhance language model behavior, focusing on internal feature failures, safety classifiers, and in-context learning mechanisms. To analyze internal feature failures, one approach involves auditing sparse features from model activations to distinguish failed runs from successful ones on specific tasks [2605.22719]. Another method probes internal representations, such as attention maps, to detect linguistic phenomena and emergent abilities [2311.17633]. Additionally, testing for memorization of training data helps identify when a model's performance on a task may be due to contamination rather than genuine generalization [2403.06644]. For enhancing safety, a theoretical framework has been developed to characterize the fundamental limits of the safety-capability trade-off in fine-tuning, showing how data similarity and alignment loss affect safety [2503.20807]. Another approach uses constitutional classifiers that monitor model inputs and outputs to block harmful content, creating multiple layers of protection that have proven effective against universal jailbreaks in red-teaming evaluations [2501.18837]. In terms of in-context learning (ICL) mechanisms, ICL is defined as adapting models to new tasks by providing examples in prompts, enabling generalization to unseen tasks [2501.13896]. This paradigm leverages analogy-based learning and interpretable natural language examples [2404.09022]. A specific mechanism, Q-value-incentive In-context Reinforcement Learning (Q-ICRL), uses ICL to predict state-action values by combining pre-trained LLMs with reinforcement learning [2501.13896]. Furthermore, ICL is understood as the capacity to infer distributions over language strings by performing next-token prediction following examples, which is crucial for steering large pre-trained models [2401.12973].",
+      "problem": null,
+      "error": "",
+      "attempts": [
+        {
+          "attempt": 1,
+          "max_tokens": 4000,
+          "finish_reason": "stop",
+          "problem": null
+        }
+      ],
+      "unretrieved_ids_removed": [],
+      "llm_calls": [
+        {
+          "node": "synthesizer",
+          "model": "deepseek/deepseek-v4-flash",
+          "attempt": 1,
+          "try": 1,
+          "max_tokens": 4000,
+          "cache": "off",
+          "request_key": "048668ee03f39c9d19ce1a6750c5155c96a0e64b4ef95b06418403b31a6b4c2f",
+          "extra_body": {
+            "reasoning": {
+              "effort": "none"
+            }
+          },
+          "finish_reason": "stop",
+          "response_model": "deepseek/deepseek-v4-flash",
+          "prompt_tokens": 3923,
+          "completion_tokens": 421,
+          "reasoning_tokens": 0,
+          "cost": 0.00042885,
+          "generation_id": "gen-1797906463-x1ku1fpB5wV5v3JtbMiG",
+          "elapsed_ms": 2144.5,
+          "content_chars": 2041
+        }
+      ],
+      "cost_usd": 0.000429,
+      "cited": [
+        "2311.17633",
+        "2401.12973",
+        "2403.06644",
+        "2404.09022",
+        "2501.13896",
+        "2501.18837",
+        "2503.20807",
+        "2605.22719"
+      ],
+      "hits": [
+        "2401.12973",
+        "2501.18837",
+        "2605.22719"
+      ],
+      "citation_recall": 1.0,
+      "citation_precision": 0.375,
+      "adjusted_recall": 1.0,
+      "perfect_recall": true
+    },
+    {
+      "id": "Q013",
+      "request_key_old": "08358674b618cced35a0c390cb3240aee1f6116f2d8fdc5c284f27decde520f5",
+      "request_key_new": "1e97fd716e32e6e663efc3a62b16f0ff58a36749ac21d95ec4ca9e86672a2bd6",
+      "gold_papers": [
+        "2401.12406",
+        "2401.12973",
+        "2605.22719"
+      ],
+      "gold_in_corpus": [
+        "2401.12406",
+        "2401.12973",
+        "2605.22719"
+      ],
+      "shown": [
+        "1904.10509",
+        "2212.01692",
+        "2212.06267",
+        "2311.08669",
+        "2312.12655",
+        "2401.03388",
+        "2401.12406",
+        "2401.12973",
+        "2501.13896",
+        "2501.18838",
+        "2504.15133",
+        "2605.22658",
+        "2605.22679",
+        "2605.22719"
+      ],
+      "accepted": true,
+      "answer": "Sparse autoencoder (SAE) features that fire differently on failed versus successful indirect object identification (IOI) trials can inform the design of linear probe calibration for in-context learning (ICL) by providing a mechanistic signal for when the model's internal representations are unreliable. Specifically, SAEs decompose hidden states into interpretable features [2605.22719], and on the IOI task, the activation profile of these features distinguishes failed trials from successful ones [2605.22719]. This distinction is relevant because ICL in transformers is known to rely on n-gram heads\u2014higher-order variants of induction heads that approximate smoothed n-gram models [2401.12973]. When an n-gram head fails to fire correctly, the model's ICL prediction may be unreliable. Linear probe calibration (LinC) improves ICL by adjusting the model's output probabilities using a small set of validation samples, reducing entropy and variance across demonstrations [2401.12406]. The SAE feature differences on failed trials could serve as a diagnostic: if a trial's SAE feature pattern resembles that of a failed IOI trial, the linear probe could be calibrated more aggressively for that input. However, the provided excerpts do not explicitly state a connection between SAE feature differences and the design of linear probe calibration for ICL; they show that SAEs can detect failure modes [2605.22719] and that LinC improves ICL reliability [2401.12406], but the papers do not state how the former informs the latter.",
+      "problem": null,
+      "error": "",
+      "attempts": [
+        {
+          "attempt": 1,
+          "max_tokens": 4000,
+          "finish_reason": "stop",
+          "problem": null
+        }
+      ],
+      "unretrieved_ids_removed": [],
+      "llm_calls": [
+        {
+          "node": "synthesizer",
+          "model": "deepseek/deepseek-v4-flash",
+          "attempt": 1,
+          "try": 1,
+          "max_tokens": 4000,
+          "cache": "off",
+          "request_key": "1e97fd716e32e6e663efc3a62b16f0ff58a36749ac21d95ec4ca9e86672a2bd6",
+          "extra_body": {
+            "reasoning": {
+              "effort": "none"
+            }
+          },
+          "finish_reason": "stop",
+          "response_model": "deepseek/deepseek-v4-flash",
+          "prompt_tokens": 3907,
+          "completion_tokens": 346,
+          "reasoning_tokens": 0,
+          "cost": 0.00013743,
+          "generation_id": "gen-1797906466-EBfTwoNG3NQ0mwKhPPRc",
+          "elapsed_ms": 2153.5,
+          "content_chars": 1606
+        }
+      ],
+      "cost_usd": 0.000137,
+      "cited": [
+        "2401.12406",
+        "2401.12973",
+        "2605.22719"
+      ],
+      "hits": [
+        "2401.12406",
+        "2401.12973",
+        "2605.22719"
+      ],
+      "citation_recall": 1.0,
+      "citation_precision": 1.0,
+      "adjusted_recall": 1.0,
+      "perfect_recall": true
+    },
+    {
+      "id": "Q005",
+      "request_key_old": "4d0924df167992fabd66b8d56ca1a8f3d7abcaa27b0a0bb31d6f6218e6ae05fc",
+      "request_key_new": "a2f7e37e6c1b721e5e10b9d0a28c8439fd9de448a12612c8b32db73c4e9750c8",
+      "gold_papers": [
+        "1910.10683",
+        "2401.12973",
+        "2605.22719"
+      ],
+      "gold_in_corpus": [
+        "1910.10683",
+        "2401.12973",
+        "2605.22719"
+      ],
+      "shown": [
+        "1910.10683",
+        "2007.08557",
+        "2010.02616",
+        "2012.07587",
+        "2112.08692",
+        "2201.03546",
+        "2209.06243",
+        "2312.12655",
+        "2401.03515",
+        "2401.12181",
+        "2401.12973",
+        "2402.01739",
+        "2403.02938",
+        "2506.06382",
+        "2506.23990",
+        "2509.11155",
+        "2605.22658",
+        "2605.22719",
+        "2605.22774"
+      ],
+      "accepted": true,
+      "answer": "Induction head mechanisms, which arise from pairs of attention heads where the first head copies information from the previous token and the second head searches in that context, are a key driver of in-context learning in transformer models [2312.12655]. In GPT-2 small, these heads enable the model to attend to tokens following matching n-grams, such as attending to the C position in patterns like ABC\u2022AB [2401.12973]. Pre-training objectives in text-to-text transfer learning frameworks, such as the span corruption objective used in T5, teach the model generalizable knowledge by masking and reconstructing spans of tokens [1910.10683]. This objective, along with variants like UL2 that combine span corruption and prefix language modeling, shapes the model's feature representations by encouraging the learning of diverse patterns [2402.01739]. On the indirect object identification (IOI) task, GPT-2 small exhibits feature-level failure patterns that can be distinguished from successful runs using sparse autoencoder (SAE) audits [2605.22719]. These audits collect activations of approximately monosemantic features from both successful and failed runs, revealing a distinguishable feature profile for failures, some of which may have a causal role [2605.22719]. However, the provided excerpts do not explicitly state the connection between induction head mechanisms or pre-training objectives and the specific failure patterns diagnosed by SAE audits; they describe each component separately without linking them causally or mechanistically.",
+      "problem": null,
+      "error": "",
+      "attempts": [
+        {
+          "attempt": 1,
+          "max_tokens": 4000,
+          "finish_reason": "stop",
+          "problem": null
+        }
+      ],
+      "unretrieved_ids_removed": [],
+      "llm_calls": [
+        {
+          "node": "synthesizer",
+          "model": "deepseek/deepseek-v4-flash",
+          "attempt": 1,
+          "try": 1,
+          "max_tokens": 4000,
+          "cache": "off",
+          "request_key": "a2f7e37e6c1b721e5e10b9d0a28c8439fd9de448a12612c8b32db73c4e9750c8",
+          "extra_body": {
+            "reasoning": {
+              "effort": "none"
+            }
+          },
+          "finish_reason": "stop",
+          "response_model": "deepseek/deepseek-v4-flash",
+          "prompt_tokens": 4569,
+          "completion_tokens": 348,
+          "reasoning_tokens": 0,
+          "cost": 0.000160506,
+          "generation_id": "gen-1797906468-DM4epU31sCR2wRde72yK",
+          "elapsed_ms": 2298.4,
+          "content_chars": 1655
+        }
+      ],
+      "cost_usd": 0.000161,
+      "cited": [
+        "1910.10683",
+        "2312.12655",
+        "2401.12973",
+        "2402.01739",
+        "2605.22719"
+      ],
+      "hits": [
+        "1910.10683",
+        "2401.12973",
+        "2605.22719"
+      ],
+      "citation_recall": 1.0,
+      "citation_precision": 0.6,
+      "adjusted_recall": 1.0,
+      "perfect_recall": true
+    },
+    {
+      "id": "Q067",
+      "request_key_old": "b17265e748e593e4a9410f3588ae5ba273755e3fbabf926af408ecad8e80b703",
+      "request_key_new": "ac2077ad5ad14da67e59b7e9bc4ed657c4a85bfe3d95d274bdf60bcdea99f228",
+      "gold_papers": [
+        "2401.12973",
+        "2501.16945",
+        "2605.22719"
+      ],
+      "gold_in_corpus": [
+        "2401.12973",
+        "2501.16945",
+        "2605.22719"
+      ],
+      "shown": [
+        "2005.14165",
+        "2210.03766",
+        "2311.16298",
+        "2311.17593",
+        "2312.06122",
+        "2312.12655",
+        "2401.03388",
+        "2401.06832",
+        "2401.12973",
+        "2401.15422",
+        "2501.16945",
+        "2508.00083",
+        "2605.22658",
+        "2605.22719",
+        "2605.22794"
+      ],
+      "accepted": true,
+      "answer": "The development of automated tool generation from REST API documentation was motivated by limitations in understanding why language models fail on specific tasks, such as the Indirect Object Identification (IOI) task, and by the architectural capacity for in-context learning, particularly via specialized 'n-gram heads,' which explains the need for such external tool integration. On the IOI task, GPT-2 small achieves only about 80% accuracy [2605.22719], indicating that even on a relatively simple, circuit-level benchmark, the model fails a non-trivial fraction of the time. This failure is not fully explained by existing mechanistic interpretability analyses, which have identified specific attention heads (e.g., 'name-mover heads' and 'S-inhibition heads') responsible for correct and incorrect outputs [2605.22719], but do not provide a complete understanding of why the model errs on particular instances. These limitations in understanding model failures motivated the development of automated tool generation from REST API documentation, as exemplified by ToolFactory, which autonomously generates tools from any REST API documentation written in natural language, eliminating the need for human intervention [2501.16945]. This approach addresses the broader challenge of enabling language models to interact with external tools, as tool-augmented language models like Toolformer and ToolLLM have shown that LLMs can learn when to call an API, turning the model from a text generator into a callable executor [2605.22794]. The need for such external tool integration is further explained by the architectural capacity for in-context learning, particularly via specialized 'n-gram heads.' Transformers succeed at in-context learning by implementing in-context n-gram heads (higher-order induction heads) [2401.12973], and inserting simple induction heads for n-gram modeling into neural architectures significantly improves their in-context language learning performance [2401.12973]. However, this architectural mechanism has inherent limitations: the model's ability to learn from context alone is bounded by the information present in the input sequence, and it cannot reliably access or execute external functions without explicit training or tool integration. Thus, while n-gram heads enable powerful in-context learning, they do not provide a mechanism for the model to autonomously acquire new capabilities beyond those encoded in its weights or the immediate context, motivating the integration of external tools generated from REST API documentation to extend the model's functionality.",
+      "problem": null,
+      "error": "",
+      "attempts": [
+        {
+          "attempt": 1,
+          "max_tokens": 4000,
+          "finish_reason": "stop",
+          "problem": null
+        }
+      ],
+      "unretrieved_ids_removed": [],
+      "llm_calls": [
+        {
+          "node": "synthesizer",
+          "model": "deepseek/deepseek-v4-flash",
+          "attempt": 1,
+          "try": 1,
+          "max_tokens": 4000,
+          "cache": "off",
+          "request_key": "ac2077ad5ad14da67e59b7e9bc4ed657c4a85bfe3d95d274bdf60bcdea99f228",
+          "extra_body": {
+            "reasoning": {
+              "effort": "none"
+            }
+          },
+          "finish_reason": "stop",
+          "response_model": "deepseek/deepseek-v4-flash",
+          "prompt_tokens": 3420,
+          "completion_tokens": 526,
+          "reasoning_tokens": 0,
+          "cost": 0.0003693872,
+          "generation_id": "gen-1797906471-8HDexsGjI9MXOiD1LT2C",
+          "elapsed_ms": 4223.0,
+          "content_chars": 2698
+        }
+      ],
+      "cost_usd": 0.000369,
+      "cited": [
+        "2401.12973",
+        "2501.16945",
+        "2605.22719",
+        "2605.22794"
+      ],
+      "hits": [
+        "2401.12973",
+        "2501.16945",
+        "2605.22719"
+      ],
+      "citation_recall": 1.0,
+      "citation_precision": 0.75,
+      "adjusted_recall": 1.0,
+      "perfect_recall": true
+    },
+    {
+      "id": "Q075",
+      "request_key_old": "5307c6d09d956f92e3b5cfbef59f539bf68aab5f1a26d27d549f2ed22e6a8bbb",
+      "request_key_new": "5ad79c715d0e2e8ccc2a43f42311e7068dfa30b934e17092f010cb4809c9887b",
+      "gold_papers": [
+        "2401.12973",
+        "2605.22719",
+        "2605.22732"
+      ],
+      "gold_in_corpus": [
+        "2401.12973",
+        "2605.22719",
+        "2605.22732"
+      ],
+      "shown": [
+        "2005.14165",
+        "2006.07909",
+        "2012.10824",
+        "2201.09486",
+        "2212.06267",
+        "2311.12351",
+        "2312.02227",
+        "2312.12655",
+        "2401.10653",
+        "2402.02255",
+        "2403.02938",
+        "2403.10937",
+        "2505.17114",
+        "2509.20373",
+        "2605.22719",
+        "2605.22732"
+      ],
+      "accepted": true,
+      "answer": "Transformer-based in-context learning mechanisms, as identified through sparse feature analysis of GPT-2's failures on the indirect object identification (IOI) task, exhibit limitations in capturing nuanced contextual and emotional cues. Specifically, GPT-2 small achieves only about 80% accuracy on the IOI task, indicating that even with specialized attention heads (e.g., name-mover heads and S-inhibition heads), the model can fail to correctly identify the indirect object [2605.22719]. This suggests that transformers may struggle with tasks requiring fine-grained relational understanding, which is critical for political speech analysis where emotional and rhetorical intent are key. Sparse attention mechanisms, while offering computational efficiency, can lead to under-confident predictions and performance drops in hierarchical models, as they may assign weights to only a few sentences, missing broader context [2212.06267]. These limitations motivated the development of multimodal LLM pipelines that integrate acoustic emotion recognition (SER) to provide richer, context-aware analysis. Multimodal LLMs, such as those using Gemini, integrate lexical content, rhetorical structure, and political context, substantially outperforming acoustic SER alone as a proxy for Pathos (emotional appeal) in naturalistic political speech [2605.22732]. Acoustic emotion recognition is particularly relevant for political speech analysis because it captures real information about the acoustic signal properties (e.g., pitch, intensity), but LLM-based multimodal analysis leverages semantic-pragmatic understanding to better assess emotional dimensions like Pathos, which are crucial for understanding political communication [2605.22732]. Thus, the integration of acoustic emotion recognition into multimodal LLM pipelines addresses the limitations of transformer-based in-context learning by combining acoustic cues with deeper contextual and emotional understanding.",
+      "problem": null,
+      "error": "",
+      "attempts": [
+        {
+          "attempt": 1,
+          "max_tokens": 4000,
+          "finish_reason": "stop",
+          "problem": null
+        }
+      ],
+      "unretrieved_ids_removed": [],
+      "llm_calls": [
+        {
+          "node": "synthesizer",
+          "model": "deepseek/deepseek-v4-flash",
+          "attempt": 1,
+          "try": 1,
+          "max_tokens": 4000,
+          "cache": "off",
+          "request_key": "5ad79c715d0e2e8ccc2a43f42311e7068dfa30b934e17092f010cb4809c9887b",
+          "extra_body": {
+            "reasoning": {
+              "effort": "none"
+            }
+          },
+          "finish_reason": "stop",
+          "response_model": "deepseek/deepseek-v4-flash",
+          "prompt_tokens": 3853,
+          "completion_tokens": 382,
+          "reasoning_tokens": 0,
+          "cost": 0.00013905,
+          "generation_id": "gen-1797906476-eUP9mB0szxBB7olF3t3C",
+          "elapsed_ms": 2634.3,
+          "content_chars": 2047
+        }
+      ],
+      "cost_usd": 0.000139,
+      "cited": [
+        "2212.06267",
+        "2605.22719",
+        "2605.22732"
+      ],
+      "hits": [
+        "2605.22719",
+        "2605.22732"
+      ],
+      "citation_recall": 0.6666666666666666,
+      "citation_precision": 0.6666666666666666,
+      "adjusted_recall": 0.6666666666666666,
+      "perfect_recall": false
+    },
+    {
+      "id": "Q039",
+      "request_key_old": "a4d24bfe8a76f647be1e922e6f68adeb488e78dc0f37188092bb163873d96170",
+      "request_key_new": "6b986954614170d95c378e501cce4f839a011b4f2e227d9273df9477066ef7f2",
+      "gold_papers": [
+        "1910.10683",
+        "2605.22658"
+      ],
+      "gold_in_corpus": [
+        "1910.10683",
+        "2605.22658"
+      ],
+      "shown": [
+        "1910.10683",
+        "2007.16008",
+        "2201.03546",
+        "2210.04191",
+        "2212.03297",
+        "2212.05702",
+        "2404.09022",
+        "2501.18838",
+        "2506.09967",
+        "2507.06223",
+        "2508.10993",
+        "2509.05006",
+        "2605.22658",
+        "2605.22679"
+      ],
+      "accepted": true,
+      "answer": "SegCompass and T5 represent two fundamentally different approaches to machine learning, with SegCompass prioritizing interpretability in a specialized vision-language task and T5 prioritizing generalizable performance across diverse NLP tasks. SegCompass's goal is to bridge the interpretability gap in reasoning segmentation by creating a 'white-box' alignment between chain-of-thought (CoT) reasoning and mask prediction [2605.22658]. Its methodology uses sparse autoencoders (SAEs) to map both CoT and visual tokens into a shared sparse concept space, which is then grounded into a multi-slot heatmap to guide the final segmentation [2605.22658]. This framework is jointly trained with GRPO and segmentation supervision, bypassing the opacity of latent queries and the ambiguity of textual readouts [2605.22658]. In contrast, T5's goal is to explore the limits of transfer learning for NLP by casting every task\u2014including translation, question answering, and classification\u2014into a unified text-to-text format, where the model receives text as input and generates target text as output [1910.10683]. T5 uses a standard encoder-decoder Transformer architecture and is pre-trained on a large corpus of roughly 750 GB using a denoising objective, enabling it to be fine-tuned on a multitude of downstream tasks [1910.10683][2007.16008]. The trade-offs between interpretability and generalizable performance are evident: SegCompass achieves state-of-the-art performance across five challenging benchmarks while providing explicit interpretability through its sparse concept space and multi-slot heatmap [2605.22658]. However, its design is specialized for reasoning segmentation and may not generalize to other tasks. T5, by contrast, demonstrates strong generalizable performance, beating all other models on the GLUE and SuperGLUE leaderboards, with its highest-performing model containing 11 billion parameters [2007.16008]. This performance comes at the cost of interpretability, as T5's internal representations are dense and not designed for white-box analysis. The papers do not directly compare the two frameworks, but the evidence shows that SegCompass sacrifices task generality for interpretability, while T5 sacrifices interpretability for broad, high-performance generalization.",
+      "problem": null,
+      "error": "",
+      "attempts": [
+        {
+          "attempt": 1,
+          "max_tokens": 4000,
+          "finish_reason": "stop",
+          "problem": null
+        }
+      ],
+      "unretrieved_ids_removed": [],
+      "llm_calls": [
+        {
+          "node": "synthesizer",
+          "model": "deepseek/deepseek-v4-flash",
+          "attempt": 1,
+          "try": 1,
+          "max_tokens": 4000,
+          "cache": "off",
+          "request_key": "6b986954614170d95c378e501cce4f839a011b4f2e227d9273df9477066ef7f2",
+          "extra_body": {
+            "reasoning": {
+              "effort": "none"
+            }
+          },
+          "finish_reason": "stop",
+          "response_model": "deepseek/deepseek-v4-flash",
+          "prompt_tokens": 3798,
+          "completion_tokens": 488,
+          "reasoning_tokens": 0,
+          "cost": 0.00033418,
+          "generation_id": "gen-1797906479-QZ9dgTnz0kTkG7ztzzeP",
+          "elapsed_ms": 6855.6,
+          "content_chars": 2366
+        }
+      ],
+      "cost_usd": 0.000334,
+      "cited": [
+        "1910.10683",
+        "2007.16008",
+        "2605.22658"
+      ],
+      "hits": [
+        "1910.10683",
+        "2605.22658"
+      ],
+      "citation_recall": 1.0,
+      "citation_precision": 0.6666666666666666,
+      "adjusted_recall": 1.0,
+      "perfect_recall": true
+    },
+    {
+      "id": "Q030",
+      "request_key_old": "67282f67dc25302d0de5358da7e3348dd54b350e0704e360869792d9bd9bbfcb",
+      "request_key_new": "24c2f86ffb4d63449bc2084054a2325c8ec575914f2d1a1f0eb7c9c55b7f05ff",
+      "gold_papers": [
+        "2504.01902",
+        "2605.22658"
+      ],
+      "gold_in_corpus": [
+        "2504.01902",
+        "2605.22658"
+      ],
+      "shown": [
+        "2012.13391",
+        "2201.03546",
+        "2402.03043",
+        "2402.05808",
+        "2403.14003",
+        "2404.00051",
+        "2404.02402",
+        "2503.12803",
+        "2503.20807",
+        "2509.05006",
+        "2510.00374",
+        "2605.22658"
+      ],
+      "accepted": true,
+      "answer": "SegCompass achieves interpretability by using a sparse autoencoder (SAE) to create an explicit \"white-box\" alignment between chain-of-thought (CoT) reasoning and mask prediction, mapping both CoT and visual tokens into a shared sparse concept space that is grounded into a multi-slot heatmap [2605.22658]. This approach bypasses the opacity of latent queries and the ambiguity of textual readouts, and its strong performance is directly linked to the quality of the learned sparse concepts [2605.22658]. In contrast, the retrieved evidence does not describe a GNN-based method for segmentation tasks; the GNN-related excerpts discuss inductive temporal knowledge graph reasoning [2404.00051], interpretable graph representations via a domain-specific language [2510.00374], and aspect-based sentiment classification using a GCN with a dependency parsing layer [2503.12803]. None of these excerpts address interpretability or contextual reasoning in segmentation, nor do they provide a basis for comparison with SegCompass. Regarding trade-offs between transparent alignment and structured conversational context, the evidence shows that intent-first architectures offer better control and interpretability, while direct generation models handle ambiguous requests more resiliently [2509.05006]. Additionally, a structured utterance-based approach for dialogue consistency is more robust and transferable than an unstructured model, which overfits to superficial patterns [2012.13391]. However, the retrieved papers do not state a connection between these trade-offs and the specific approaches of SegCompass or any GNN-based segmentation method.",
+      "problem": null,
+      "error": "",
+      "attempts": [
+        {
+          "attempt": 1,
+          "max_tokens": 4000,
+          "finish_reason": "stop",
+          "problem": null
+        }
+      ],
+      "unretrieved_ids_removed": [],
+      "llm_calls": [
+        {
+          "node": "synthesizer",
+          "model": "deepseek/deepseek-v4-flash",
+          "attempt": 1,
+          "try": 1,
+          "max_tokens": 4000,
+          "cache": "off",
+          "request_key": "24c2f86ffb4d63449bc2084054a2325c8ec575914f2d1a1f0eb7c9c55b7f05ff",
+          "extra_body": {
+            "reasoning": {
+              "effort": "none"
+            }
+          },
+          "finish_reason": "stop",
+          "response_model": "deepseek/deepseek-v4-flash",
+          "prompt_tokens": 3275,
+          "completion_tokens": 369,
+          "reasoning_tokens": 0,
+          "cost": 0.00036117,
+          "generation_id": "gen-1797906486-FnVJ7b0ZbWHWC8f5S5lA",
+          "elapsed_ms": 1901.3,
+          "content_chars": 1766
+        }
+      ],
+      "cost_usd": 0.000361,
+      "cited": [
+        "2012.13391",
+        "2404.00051",
+        "2503.12803",
+        "2509.05006",
+        "2510.00374",
+        "2605.22658"
+      ],
+      "hits": [
+        "2605.22658"
+      ],
+      "citation_recall": 0.5,
+      "citation_precision": 0.16666666666666666,
+      "adjusted_recall": 0.5,
+      "perfect_recall": false
+    },
+    {
+      "id": "Q081",
+      "request_key_old": "eb8822b35e014cb5971682af175dda0f6553f54878c78dc0b6e7b12fea352f7f",
+      "request_key_new": "474f3c97f9adc966c8dd535eaf06d6039b70ddbe291c66d7a065ffc32bf513ef",
+      "gold_papers": [
+        "1910.10683",
+        "2312.14184"
+      ],
+      "gold_in_corpus": [
+        "1910.10683",
+        "2312.14184"
+      ],
+      "shown": [
+        "1910.10683",
+        "2007.16008",
+        "2009.12565",
+        "2012.07587",
+        "2210.06324",
+        "2210.12770",
+        "2212.05702",
+        "2311.10697",
+        "2312.14184",
+        "2401.15222",
+        "2401.15780",
+        "2402.01690",
+        "2403.08664",
+        "2501.14701",
+        "2506.23990"
+      ],
+      "accepted": true,
+      "answer": "The text-to-text transfer learning paradigm in NLP, exemplified by the Text-to-Text Transfer Transformer (T5), reframes all NLP tasks\u2014including translation, question answering, and classification\u2014into a unified format where both input and output are text strings [1910.10683]. This approach allows the same model, loss function, and hyperparameters to be used across diverse tasks, facilitating systematic comparison of transfer learning methods [1910.10683]. T5 is pre-trained on a large corpus (approximately 750 GB) using a denoising objective where parts of the input text are corrupted and the model learns to reconstruct the original text [2212.05702, 2007.16008]. This paradigm has been applied to classify medical conditions such as mild cognitive impairment (MCI) from discharge summaries using large language models (LLMs). Specifically, LLMs are used to analyze unstructured clinical narratives, including discharge summaries, to identify patient comorbidities like MCI, which is often misrepresented in ICD codes [2312.14184]. A deep learning framework using two transformer-based modules\u2014Sentence Embedding (SE) and Sentence Cross Attention (SCA)\u2014has been proposed to distinguish between MCI and normal cognitive conditions from transcripts of video interviews, with the SE module capturing contextual relationships within sentences and the SCA module extracting temporal features across sentences [2402.01690]. Additionally, transfer learning and multi-task training have been extended to entity modifier classification in clinical texts, outperforming existing benchmarks [2401.15222]. The papers do not explicitly state a direct connection between the T5 text-to-text framework and the specific MCI detection approaches described; however, they show that both the text-to-text paradigm and LLMs are applied to clinical text classification tasks.",
+      "problem": null,
+      "error": "",
+      "attempts": [
+        {
+          "attempt": 1,
+          "max_tokens": 4000,
+          "finish_reason": "stop",
+          "problem": null
+        }
+      ],
+      "unretrieved_ids_removed": [],
+      "llm_calls": [
+        {
+          "node": "synthesizer",
+          "model": "deepseek/deepseek-v4-flash",
+          "attempt": 1,
+          "try": 1,
+          "max_tokens": 4000,
+          "cache": "off",
+          "request_key": "474f3c97f9adc966c8dd535eaf06d6039b70ddbe291c66d7a065ffc32bf513ef",
+          "extra_body": {
+            "reasoning": {
+              "effort": "none"
+            }
+          },
+          "finish_reason": "stop",
+          "response_model": "deepseek/deepseek-v4-flash",
+          "prompt_tokens": 3807,
+          "completion_tokens": 412,
+          "reasoning_tokens": 0,
+          "cost": 0.000238113,
+          "generation_id": "gen-1797906488-LyNwN7gMEVeGOqWtbb3k",
+          "elapsed_ms": 2200.6,
+          "content_chars": 1980
+        }
+      ],
+      "cost_usd": 0.000238,
+      "cited": [
+        "1910.10683",
+        "2007.16008",
+        "2212.05702",
+        "2312.14184",
+        "2401.15222",
+        "2402.01690"
+      ],
+      "hits": [
+        "1910.10683",
+        "2312.14184"
+      ],
+      "citation_recall": 1.0,
+      "citation_precision": 0.3333333333333333,
+      "adjusted_recall": 1.0,
+      "perfect_recall": true
+    },
+    {
+      "id": "Q085",
+      "request_key_old": "1d8e55a9509675576fa7154c23e626e24c3d9f765319a8043ad331cd373031ac",
+      "request_key_new": "b6e685cd0e97401cef75ed032a6047d686776405153644ff3010482cc644cdb1",
+      "gold_papers": [
+        "2311.13475",
+        "2605.22658"
+      ],
+      "gold_in_corpus": [
+        "2311.13475",
+        "2605.22658"
+      ],
+      "shown": [
+        "1409.0473",
+        "1508.04025",
+        "2007.08557",
+        "2210.07074",
+        "2311.13475",
+        "2404.10636",
+        "2501.08496",
+        "2506.16078",
+        "2510.01167",
+        "2605.22658"
+      ],
+      "accepted": true,
+      "answer": "Interpretable alignment in machine translation refers to the ability to explicitly model and inspect the correspondence between source and target words during translation. Early neural machine translation models introduced a soft alignment mechanism, where a feedforward neural network computes alignment probabilities between each target word and source words, allowing the gradient of the cost function to be backpropagated through the alignment model for joint training [1409.0473]. This approach produces a weighted sum of source annotations, effectively computing an expected annotation over possible alignments [1409.0473]. The resulting alignments can be extracted by selecting the source word with the highest alignment weight per target word, achieving alignment error rates comparable to traditional aligners [1508.04025]. However, the term \"interpretable alignment\" is also used in broader contexts, such as in reasoning segmentation, where it contrasts with opaque latent query alignment by using discrete localization tokens (e.g., box coordinates) generated via chain-of-thought rollouts, which are then used as an interpretable intermediate step [2605.22658]. In the context of formality control in machine translation, research has demonstrated the successful adoption of formality control strategies, confirming that multilingual models outperform bilingual models for English-to-Hindi translation in formality control settings [2311.13475]. However, the provided excerpts do not explicitly describe how interpretable alignment techniques are utilized to control formality features in machine translation outputs. The papers show that formality control can be achieved through methods such as back-translation to obtain style-independent content representations and style-dependent decoders [2007.08557], or through learned style embeddings and multiple decoders for style-specific generation [2007.08557], but they do not connect these methods to interpretable alignment.",
+      "problem": null,
+      "error": "",
+      "attempts": [
+        {
+          "attempt": 1,
+          "max_tokens": 4000,
+          "finish_reason": "stop",
+          "problem": null
+        }
+      ],
+      "unretrieved_ids_removed": [],
+      "llm_calls": [
+        {
+          "node": "synthesizer",
+          "model": "deepseek/deepseek-v4-flash",
+          "attempt": 1,
+          "try": 1,
+          "max_tokens": 4000,
+          "cache": "off",
+          "request_key": "b6e685cd0e97401cef75ed032a6047d686776405153644ff3010482cc644cdb1",
+          "extra_body": {
+            "reasoning": {
+              "effort": "none"
+            }
+          },
+          "finish_reason": "stop",
+          "response_model": "deepseek/deepseek-v4-flash",
+          "prompt_tokens": 2756,
+          "completion_tokens": 400,
+          "reasoning_tokens": 0,
+          "cost": 0.00013572,
+          "generation_id": "gen-1797906491-autnxrJlnpa1fcEPgd6e",
+          "elapsed_ms": 2259.1,
+          "content_chars": 2095
+        }
+      ],
+      "cost_usd": 0.000136,
+      "cited": [
+        "1409.0473",
+        "1508.04025",
+        "2007.08557",
+        "2311.13475",
+        "2605.22658"
+      ],
+      "hits": [
+        "2311.13475",
+        "2605.22658"
+      ],
+      "citation_recall": 1.0,
+      "citation_precision": 0.4,
+      "adjusted_recall": 1.0,
+      "perfect_recall": true
+    }
+  ]
+}

@@ -1,0 +1,2218 @@
+{
+  "source": "eval/results/agent_v2_dev10_20261221T024613Z_75efe8.json",
+  "citation_rule": "inline",
+  "summary": {
+    "questions": 10,
+    "outcomes": {
+      "answered": 10,
+      "synthesis_failed": 0,
+      "no_evidence": 0,
+      "agent_error": 0
+    },
+    "citation_recall_all": 0.8833,
+    "citation_precision_all": 0.2506,
+    "citation_precision_citing": 0.2506,
+    "citing_answers": 10,
+    "citation_recall_answered": 0.8833,
+    "adjusted_recall_all": 0.8833,
+    "perfect_recall_all": 7,
+    "papers_cited_per_citing_answer": 10.7,
+    "gold_papers_per_question": 2.6,
+    "verification_answered": {
+      "passed": 4,
+      "needs_revision": 6
+    },
+    "verification_unanswered": {},
+    "iterations_used": {
+      "0": 2,
+      "1": 6,
+      "2": 2
+    },
+    "degraded_runs": 0,
+    "degraded_by_node": {},
+    "by_type": {
+      "aggregation": {
+        "questions": 2,
+        "citation_recall_all": 1.0,
+        "citation_precision_all": 0.1771,
+        "not_answered": 0
+      },
+      "bridge": {
+        "questions": 2,
+        "citation_recall_all": 1.0,
+        "citation_precision_all": 0.5,
+        "not_answered": 0
+      },
+      "causal": {
+        "questions": 2,
+        "citation_recall_all": 0.6667,
+        "citation_precision_all": 0.2436,
+        "not_answered": 0
+      },
+      "comparison": {
+        "questions": 2,
+        "citation_recall_all": 0.75,
+        "citation_precision_all": 0.1325,
+        "not_answered": 0
+      },
+      "definition": {
+        "questions": 2,
+        "citation_recall_all": 1.0,
+        "citation_precision_all": 0.2,
+        "not_answered": 0
+      }
+    },
+    "critic": {
+      "questions": 10,
+      "round1_sufficient": 19,
+      "round1_sub_questions": 30,
+      "rounds_per_question": {
+        "1": 2,
+        "2": 6,
+        "3": 2
+      },
+      "questions_with_at_most_1_repeat_round": 8,
+      "incomplete_rounds": 0
+    },
+    "citation_rule": "inline",
+    "listed_not_inline": 0,
+    "inline_not_listed": 0
+  },
+  "questions": [
+    {
+      "id": "Q059",
+      "type": "aggregation",
+      "outcome": "answered",
+      "verification_status": "passed",
+      "iterations_used": 1,
+      "returned_citations": [
+        "1910.13461",
+        "2005.14165",
+        "2210.13623",
+        "2303.00855",
+        "2311.17301",
+        "2312.02251",
+        "2312.10528",
+        "2401.12973",
+        "2401.13085",
+        "2401.15422",
+        "2403.10937",
+        "2403.15512",
+        "2501.13896",
+        "2503.19260",
+        "2506.13923",
+        "2508.11857",
+        "2509.21070",
+        "2605.22719"
+      ],
+      "inline_citations": [
+        "1910.13461",
+        "2005.14165",
+        "2210.13623",
+        "2303.00855",
+        "2311.17301",
+        "2312.02251",
+        "2312.10528",
+        "2401.12973",
+        "2401.13085",
+        "2401.15422",
+        "2403.10937",
+        "2403.15512",
+        "2501.13896",
+        "2503.19260",
+        "2506.13923",
+        "2508.11857",
+        "2509.21070",
+        "2605.22719"
+      ],
+      "listed_not_inline": [],
+      "inline_not_listed": [],
+      "cited_papers": [
+        "1910.13461",
+        "2005.14165",
+        "2210.13623",
+        "2303.00855",
+        "2311.17301",
+        "2312.02251",
+        "2312.10528",
+        "2401.12973",
+        "2401.13085",
+        "2401.15422",
+        "2403.10937",
+        "2403.15512",
+        "2501.13896",
+        "2503.19260",
+        "2506.13923",
+        "2508.11857",
+        "2509.21070",
+        "2605.22719"
+      ],
+      "gold_papers": [
+        "2401.12973",
+        "2401.15422",
+        "2605.22719"
+      ],
+      "degraded": [],
+      "critic_rounds": [
+        {
+          "round": 1,
+          "iteration": 1,
+          "overall_decision": "insufficient",
+          "judged": [
+            "What feature-level failure patterns have been identified in large language models and how do they inform model improvements?",
+            "How do data augmentation strategies enhance the capabilities of large language models?",
+            "What architectural designs have been proposed to improve in-context learning in large language models?"
+          ],
+          "carried": [],
+          "complete": true,
+          "upgrades": 0,
+          "request_key": "758c7f280ded088bfa61d46bcac595b49e8eaeeb805a5b59c41fc1a87941108e",
+          "attempt_keys": [
+            "758c7f280ded088bfa61d46bcac595b49e8eaeeb805a5b59c41fc1a87941108e"
+          ],
+          "evidence": {
+            "What feature-level failure patterns have been identified in large language models and how do they inform model improvements?": {
+              "chunk_ids": [
+                "2605.22719::parent::0018",
+                "2506.11402::parent::0000",
+                "2311.17301::parent::0000",
+                "2508.11857::parent::0035",
+                "2402.04335::parent::0027",
+                "2503.20807::abstract"
+              ],
+              "evidence_key": "2c4b377ec78e9428f2ec5c7105f7ffb52bc22f9aa9fd96451160ab6b9b8feedd"
+            },
+            "How do data augmentation strategies enhance the capabilities of large language models?": {
+              "chunk_ids": [
+                "2401.15422::parent::0002",
+                "2401.13085::parent::0000",
+                "2509.21070::parent::0021",
+                "2403.10937::parent::0000",
+                "2312.10528::parent::0011",
+                "2403.15512::parent::0003"
+              ],
+              "evidence_key": "7cbb9fc9429b7fdb90a38a53bcc15f26f79cb0ec2987b57c3702fd32843d5d2f"
+            },
+            "What architectural designs have been proposed to improve in-context learning in large language models?": {
+              "chunk_ids": [
+                "2401.12973::abstract",
+                "1910.13461::parent::0013",
+                "2210.13623::parent::0131",
+                "2501.13896::parent::0007",
+                "2005.14165::parent::0106",
+                "2312.02251::parent::0000"
+              ],
+              "evidence_key": "ef362d0814575c9ddcc43b5e968733e98d2af63d7146684ea5a8702f0495ccf6"
+            }
+          },
+          "per_question_results": {
+            "What feature-level failure patterns have been identified in large language models and how do they inform model improvements?": {
+              "decision": "insufficient",
+              "reason": "The excerpts discuss seed robustness and spurious correlations but do not directly identify specific feature-level failure patterns in LLMs or how they inform model improvements.",
+              "missing_evidence": [
+                "specific feature-level failure patterns",
+                "how these patterns inform model improvements"
+              ],
+              "carried": false
+            },
+            "How do data augmentation strategies enhance the capabilities of large language models?": {
+              "decision": "sufficient",
+              "reason": "The excerpts provide direct evidence on data augmentation strategies, including the use of large language models for generating diverse and augmented data, and how these strategies enhance model performance.",
+              "missing_evidence": [],
+              "carried": false
+            },
+            "What architectural designs have been proposed to improve in-context learning in large language models?": {
+              "decision": "sufficient",
+              "reason": "The excerpts discuss in-context learning (ICL) and its application in various architectures, including the use of pre-trained LLMs for novel tasks and the combination of ICL with reinforcement learning.",
+              "missing_evidence": [],
+              "carried": false
+            }
+          }
+        },
+        {
+          "round": 2,
+          "iteration": 2,
+          "overall_decision": "insufficient",
+          "judged": [
+            "What feature-level failure patterns have been identified in large language models and how do they inform model improvements?"
+          ],
+          "carried": [
+            "How do data augmentation strategies enhance the capabilities of large language models?",
+            "What architectural designs have been proposed to improve in-context learning in large language models?"
+          ],
+          "complete": true,
+          "upgrades": 0,
+          "request_key": "abf09b2f0665cada058bab541070e83b92e67c2042943ef110b3b27b49fa284c",
+          "attempt_keys": [
+            "abf09b2f0665cada058bab541070e83b92e67c2042943ef110b3b27b49fa284c"
+          ],
+          "evidence": {
+            "What feature-level failure patterns have been identified in large language models and how do they inform model improvements?": {
+              "chunk_ids": [
+                "2605.22719::parent::0018",
+                "2503.19260::abstract",
+                "2506.13923::parent::0021",
+                "2311.17301::parent::0000",
+                "2303.00855::parent::0029",
+                "2508.11857::parent::0035"
+              ],
+              "evidence_key": "fd6f8420bb9eb349dafe39a6b4ea4461a5a631a280b9a88d6b82432066c4cd20"
+            },
+            "How do data augmentation strategies enhance the capabilities of large language models?": {
+              "chunk_ids": [
+                "2401.15422::parent::0002",
+                "2401.13085::parent::0000",
+                "2509.21070::parent::0021",
+                "2403.10937::parent::0000",
+                "2312.10528::parent::0011",
+                "2403.15512::parent::0003"
+              ],
+              "evidence_key": "7cbb9fc9429b7fdb90a38a53bcc15f26f79cb0ec2987b57c3702fd32843d5d2f"
+            },
+            "What architectural designs have been proposed to improve in-context learning in large language models?": {
+              "chunk_ids": [
+                "2401.12973::abstract",
+                "1910.13461::parent::0013",
+                "2210.13623::parent::0131",
+                "2501.13896::parent::0007",
+                "2005.14165::parent::0106",
+                "2312.02251::parent::0000"
+              ],
+              "evidence_key": "ef362d0814575c9ddcc43b5e968733e98d2af63d7146684ea5a8702f0495ccf6"
+            }
+          },
+          "per_question_results": {
+            "What feature-level failure patterns have been identified in large language models and how do they inform model improvements?": {
+              "decision": "insufficient",
+              "reason": "No excerpts directly address feature-level failure patterns in large language models or how they inform model improvements. The excerpts discuss seed robustness, linguistic annotation tasks, reinforcement learning, and tokenization, but none provide specific evidence on failure patterns or their implications for model improvements.",
+              "missing_evidence": [
+                "specific feature-level failure patterns",
+                "how these patterns inform model improvements"
+              ],
+              "carried": false
+            },
+            "How do data augmentation strategies enhance the capabilities of large language models?": {
+              "decision": "sufficient",
+              "reason": "The excerpts provide direct evidence on data augmentation strategies, including the use of large language models for generating diverse and augmented data, and how these strategies enhance model performance.",
+              "missing_evidence": [],
+              "carried": true
+            },
+            "What architectural designs have been proposed to improve in-context learning in large language models?": {
+              "decision": "sufficient",
+              "reason": "The excerpts discuss in-context learning (ICL) and its application in various architectures, including the use of pre-trained LLMs for novel tasks and the combination of ICL with reinforcement learning.",
+              "missing_evidence": [],
+              "carried": true
+            }
+          }
+        }
+      ],
+      "hits": [
+        "2401.12973",
+        "2401.15422",
+        "2605.22719"
+      ],
+      "citation_recall": 1.0,
+      "citation_precision": 0.16666666666666666,
+      "adjusted_recall": 1.0,
+      "perfect_recall": true
+    },
+    {
+      "id": "Q054",
+      "type": "aggregation",
+      "outcome": "answered",
+      "verification_status": "needs_revision",
+      "iterations_used": 0,
+      "returned_citations": [
+        "2006.05113",
+        "2210.13979",
+        "2211.05273",
+        "2212.00851",
+        "2311.17633",
+        "2311.17722",
+        "2401.12973",
+        "2403.06644",
+        "2404.09022",
+        "2404.10636",
+        "2501.13896",
+        "2501.18837",
+        "2503.20807",
+        "2510.08043",
+        "2510.08569",
+        "2605.22719"
+      ],
+      "inline_citations": [
+        "2006.05113",
+        "2210.13979",
+        "2211.05273",
+        "2212.00851",
+        "2311.17633",
+        "2311.17722",
+        "2401.12973",
+        "2403.06644",
+        "2404.09022",
+        "2404.10636",
+        "2501.13896",
+        "2501.18837",
+        "2503.20807",
+        "2510.08043",
+        "2510.08569",
+        "2605.22719"
+      ],
+      "listed_not_inline": [],
+      "inline_not_listed": [],
+      "cited_papers": [
+        "2006.05113",
+        "2210.13979",
+        "2211.05273",
+        "2212.00851",
+        "2311.17633",
+        "2311.17722",
+        "2401.12973",
+        "2403.06644",
+        "2404.09022",
+        "2404.10636",
+        "2501.13896",
+        "2501.18837",
+        "2503.20807",
+        "2510.08043",
+        "2510.08569",
+        "2605.22719"
+      ],
+      "gold_papers": [
+        "2401.12973",
+        "2501.18837",
+        "2605.22719"
+      ],
+      "degraded": [],
+      "critic_rounds": [
+        {
+          "round": 1,
+          "iteration": 1,
+          "overall_decision": "sufficient",
+          "judged": [
+            "What methods have been proposed to analyze internal feature failures in language models?",
+            "How have recent studies enhanced language model safety through classifier-based approaches?",
+            "What in-context learning mechanisms have been developed to improve language model behavior?"
+          ],
+          "carried": [],
+          "complete": true,
+          "upgrades": 0,
+          "request_key": "f6e242bb0c3e2240d85ece42747acc813205a846062ee538da1aa1956e668ae7",
+          "attempt_keys": [
+            "f6e242bb0c3e2240d85ece42747acc813205a846062ee538da1aa1956e668ae7"
+          ],
+          "evidence": {
+            "What methods have been proposed to analyze internal feature failures in language models?": {
+              "chunk_ids": [
+                "2605.22719::parent::0000",
+                "2403.06644::parent::0000",
+                "2112.05842::parent::0016",
+                "2311.17633::parent::0042",
+                "2210.13979::parent::0040",
+                "2510.08043::parent::0000"
+              ],
+              "evidence_key": "3d18a52c1ecc23997b205992bb7df76f4f8dd6e612f6435ed299924df8f5a4e2"
+            },
+            "How have recent studies enhanced language model safety through classifier-based approaches?": {
+              "chunk_ids": [
+                "2503.20807::abstract",
+                "2212.00851::parent::0014",
+                "2501.18837::parent::0001",
+                "2504.02858::parent::0005",
+                "2510.08569::parent::0002",
+                "2006.05113::parent::0004"
+              ],
+              "evidence_key": "4df1cdcf3807ded40b9faee63f9211515aca144d6821ef6c1d87f54d9af625c0"
+            },
+            "What in-context learning mechanisms have been developed to improve language model behavior?": {
+              "chunk_ids": [
+                "2501.13896::parent::0007",
+                "2404.10636::parent::0062",
+                "2404.09022::parent::0066",
+                "2211.05273::parent::0009",
+                "2401.12973::parent::0001",
+                "2311.17722::parent::0004"
+              ],
+              "evidence_key": "0c9f78ef49bc5985f2fce03e81b51091bc3707df81c174b38846ea8a50404297"
+            }
+          },
+          "per_question_results": {
+            "What methods have been proposed to analyze internal feature failures in language models?": {
+              "decision": "sufficient",
+              "reason": "The excerpt from arXiv:2605.22719 discusses mechanistic interpretability work, specifically mentioning Anthropic's circuit-tracing report, which directly addresses methods for analyzing internal feature failures in language models.",
+              "missing_evidence": [],
+              "carried": false
+            },
+            "How have recent studies enhanced language model safety through classifier-based approaches?": {
+              "decision": "sufficient",
+              "reason": "The excerpt from arXiv:2501.18837 describes augmenting LLMs with classifiers to monitor inputs and outputs, blocking potentially harmful content, which directly addresses enhancing language model safety through classifier-based approaches.",
+              "missing_evidence": [],
+              "carried": false
+            },
+            "What in-context learning mechanisms have been developed to improve language model behavior?": {
+              "decision": "sufficient",
+              "reason": "The excerpt from arXiv:2501.13896 discusses in-context learning (ICL) mechanisms, specifically Q-value-incentive In-context Reinforcement Learning (Q-ICRL), which directly addresses improving language model behavior through in-context learning.",
+              "missing_evidence": [],
+              "carried": false
+            }
+          }
+        }
+      ],
+      "hits": [
+        "2401.12973",
+        "2501.18837",
+        "2605.22719"
+      ],
+      "citation_recall": 1.0,
+      "citation_precision": 0.1875,
+      "adjusted_recall": 1.0,
+      "perfect_recall": true
+    },
+    {
+      "id": "Q013",
+      "type": "bridge",
+      "outcome": "answered",
+      "verification_status": "needs_revision",
+      "iterations_used": 1,
+      "returned_citations": [
+        "2311.08669",
+        "2401.12406",
+        "2401.12973",
+        "2504.15133",
+        "2605.22658",
+        "2605.22719"
+      ],
+      "inline_citations": [
+        "2311.08669",
+        "2401.12406",
+        "2401.12973",
+        "2504.15133",
+        "2605.22658",
+        "2605.22719"
+      ],
+      "listed_not_inline": [],
+      "inline_not_listed": [],
+      "cited_papers": [
+        "2311.08669",
+        "2401.12406",
+        "2401.12973",
+        "2504.15133",
+        "2605.22658",
+        "2605.22719"
+      ],
+      "gold_papers": [
+        "2401.12406",
+        "2401.12973",
+        "2605.22719"
+      ],
+      "degraded": [],
+      "critic_rounds": [
+        {
+          "round": 1,
+          "iteration": 1,
+          "overall_decision": "insufficient",
+          "judged": [
+            "How do sparse autoencoder features differ between failed and successful indirect object identification trials?",
+            "What is the relationship between n-gram heads and in-context learning (ICL) in transformers?",
+            "How can the differences in sparse autoencoder features inform the calibration of linear probes for ICL?"
+          ],
+          "carried": [],
+          "complete": true,
+          "upgrades": 0,
+          "request_key": "ee4dc11e19bd76d80d2827f96ec8ea268923494b0cfc7fbf4e2ad97362a6aa9d",
+          "attempt_keys": [
+            "ee4dc11e19bd76d80d2827f96ec8ea268923494b0cfc7fbf4e2ad97362a6aa9d"
+          ],
+          "evidence": {
+            "How do sparse autoencoder features differ between failed and successful indirect object identification trials?": {
+              "chunk_ids": [
+                "2605.22719::parent::0001",
+                "2605.22658::parent::0002",
+                "2501.18838::parent::0000",
+                "2605.22679::parent::0013",
+                "2401.03388::parent::0019",
+                "1904.10509::parent::0022"
+              ],
+              "evidence_key": "e3e8935882597bed8578b1d4a918379a82f2ac4bf184a903c27cf816258f5eff"
+            },
+            "What is the relationship between n-gram heads and in-context learning (ICL) in transformers?": {
+              "chunk_ids": [
+                "2401.12973::parent::0004",
+                "2312.12655::parent::0000",
+                "2401.12406::parent::0029",
+                "2501.13896::parent::0007",
+                "2212.01692::parent::0000"
+              ],
+              "evidence_key": "d0ab11f2fbcec04ab05e59ac5ed1f9edb8a5f3bddb7764e03e08720c491f4121"
+            },
+            "How can the differences in sparse autoencoder features inform the calibration of linear probes for ICL?": {
+              "chunk_ids": [
+                "2311.08669::parent::0016",
+                "2401.12406::parent::0016",
+                "2212.06267::parent::0008",
+                "2307.11316::parent::0012",
+                "2605.22658::parent::0013",
+                "2312.16257::parent::0018"
+              ],
+              "evidence_key": "d6a2ebd0017b6fad9fdd4169bf12fea37f7bb506698196866e34e1d8e49b874a"
+            }
+          },
+          "per_question_results": {
+            "How do sparse autoencoder features differ between failed and successful indirect object identification trials?": {
+              "decision": "sufficient",
+              "reason": "The excerpt from '2605.22719' directly addresses the sub-question by discussing the experiment on GPT-2 small for the Indirect Object Identification (IOI) task, specifically comparing sparse autoencoder features between successful and failed trials.",
+              "missing_evidence": [],
+              "carried": false
+            },
+            "What is the relationship between n-gram heads and in-context learning (ICL) in transformers?": {
+              "decision": "sufficient",
+              "reason": "The excerpt from '2401.12973' directly addresses the sub-question by discussing how Transformers develop 'n-gram heads' and encode in-context n-gram counts, which are higher-order variants of induction heads in in-context learning.",
+              "missing_evidence": [],
+              "carried": false
+            },
+            "How can the differences in sparse autoencoder features inform the calibration of linear probes for ICL?": {
+              "decision": "insufficient",
+              "reason": "The excerpts do not directly address how differences in sparse autoencoder features inform the calibration of linear probes for in-context learning. They discuss calibration and sparse autoencoders separately but do not connect them.",
+              "missing_evidence": [
+                "relationship between sparse autoencoder features and linear probe calibration",
+                "specific methods for using sparse features to calibrate probes"
+              ],
+              "carried": false
+            }
+          }
+        },
+        {
+          "round": 2,
+          "iteration": 2,
+          "overall_decision": "insufficient",
+          "judged": [
+            "How can the differences in sparse autoencoder features inform the calibration of linear probes for ICL?"
+          ],
+          "carried": [
+            "How do sparse autoencoder features differ between failed and successful indirect object identification trials?",
+            "What is the relationship between n-gram heads and in-context learning (ICL) in transformers?"
+          ],
+          "complete": true,
+          "upgrades": 0,
+          "request_key": "c3ebf6b3a98491e3e898789abce7d56ccc8b693d32175f06767b43c3fbdcd4f4",
+          "attempt_keys": [
+            "c3ebf6b3a98491e3e898789abce7d56ccc8b693d32175f06767b43c3fbdcd4f4"
+          ],
+          "evidence": {
+            "How do sparse autoencoder features differ between failed and successful indirect object identification trials?": {
+              "chunk_ids": [
+                "2605.22719::parent::0001",
+                "2605.22658::parent::0002",
+                "2501.18838::parent::0000",
+                "2605.22679::parent::0013",
+                "2401.03388::parent::0019",
+                "1904.10509::parent::0022"
+              ],
+              "evidence_key": "e3e8935882597bed8578b1d4a918379a82f2ac4bf184a903c27cf816258f5eff"
+            },
+            "What is the relationship between n-gram heads and in-context learning (ICL) in transformers?": {
+              "chunk_ids": [
+                "2401.12973::parent::0004",
+                "2312.12655::parent::0000",
+                "2401.12406::parent::0029",
+                "2501.13896::parent::0007",
+                "2212.01692::parent::0000"
+              ],
+              "evidence_key": "d0ab11f2fbcec04ab05e59ac5ed1f9edb8a5f3bddb7764e03e08720c491f4121"
+            },
+            "How can the differences in sparse autoencoder features inform the calibration of linear probes for ICL?": {
+              "chunk_ids": [
+                "2605.22658::parent::0013",
+                "2311.08669::parent::0016",
+                "2401.12406::parent::0016",
+                "2401.12406::parent::0032",
+                "2504.15133::parent::0023",
+                "2212.06267::parent::0008"
+              ],
+              "evidence_key": "2b50f39e0a670b9a8db6ed6d6594fcc8ae18ef6618da15f382503820b4d20f66"
+            }
+          },
+          "per_question_results": {
+            "How do sparse autoencoder features differ between failed and successful indirect object identification trials?": {
+              "decision": "sufficient",
+              "reason": "The excerpt from '2605.22719' directly addresses the sub-question by discussing the experiment on GPT-2 small for the Indirect Object Identification (IOI) task, specifically comparing sparse autoencoder features between successful and failed trials.",
+              "missing_evidence": [],
+              "carried": true
+            },
+            "What is the relationship between n-gram heads and in-context learning (ICL) in transformers?": {
+              "decision": "sufficient",
+              "reason": "The excerpt from '2401.12973' directly addresses the sub-question by discussing how Transformers develop 'n-gram heads' and encode in-context n-gram counts, which are higher-order variants of induction heads in in-context learning.",
+              "missing_evidence": [],
+              "carried": true
+            },
+            "How can the differences in sparse autoencoder features inform the calibration of linear probes for ICL?": {
+              "decision": "insufficient",
+              "reason": "The excerpts describe sparse autoencoders and their general functionality, but do not directly address how differences in sparse autoencoder features inform the calibration of linear probes for ICL. Missing specific evidence on the relationship between SAE features and linear probe calibration.",
+              "missing_evidence": [
+                "relationship between SAE features and linear probe calibration",
+                "specific methods or results on calibration"
+              ],
+              "carried": false
+            }
+          }
+        }
+      ],
+      "hits": [
+        "2401.12406",
+        "2401.12973",
+        "2605.22719"
+      ],
+      "citation_recall": 1.0,
+      "citation_precision": 0.5,
+      "adjusted_recall": 1.0,
+      "perfect_recall": true
+    },
+    {
+      "id": "Q005",
+      "type": "bridge",
+      "outcome": "answered",
+      "verification_status": "passed",
+      "iterations_used": 2,
+      "returned_citations": [
+        "1910.10683",
+        "2312.12655",
+        "2401.12973",
+        "2402.01739",
+        "2605.22658",
+        "2605.22719"
+      ],
+      "inline_citations": [
+        "1910.10683",
+        "2312.12655",
+        "2401.12973",
+        "2402.01739",
+        "2605.22658",
+        "2605.22719"
+      ],
+      "listed_not_inline": [],
+      "inline_not_listed": [],
+      "cited_papers": [
+        "1910.10683",
+        "2312.12655",
+        "2401.12973",
+        "2402.01739",
+        "2605.22658",
+        "2605.22719"
+      ],
+      "gold_papers": [
+        "1910.10683",
+        "2401.12973",
+        "2605.22719"
+      ],
+      "degraded": [],
+      "critic_rounds": [
+        {
+          "round": 1,
+          "iteration": 1,
+          "overall_decision": "insufficient",
+          "judged": [
+            "What are induction head mechanisms and how do they contribute to in-context learning in transformer models?",
+            "How do pre-training objectives in text-to-text transfer learning frameworks affect model feature representations?",
+            "What feature-level failure patterns are observed in GPT-2 small on the indirect object identification task?",
+            "How do sparse autoencoder audits diagnose these failure patterns in relation to induction heads and pre-training objectives?"
+          ],
+          "carried": [],
+          "complete": true,
+          "upgrades": 0,
+          "request_key": "bb74314038191241455585be4e0c49f5acfc24b5b0cf618149d046b3a33b24e3",
+          "attempt_keys": [
+            "bb74314038191241455585be4e0c49f5acfc24b5b0cf618149d046b3a33b24e3"
+          ],
+          "evidence": {
+            "What are induction head mechanisms and how do they contribute to in-context learning in transformer models?": {
+              "chunk_ids": [
+                "2312.12655::parent::0004",
+                "2401.12973::parent::0034",
+                "2209.06243::parent::0002",
+                "2506.06382::parent::0086",
+                "2509.11155::parent::0008",
+                "2012.07587::parent::0019"
+              ],
+              "evidence_key": "1bbe50ba5f1b055ce9416b633fc7aae93626b1077b78ef4a0f9f28cc9302020f"
+            },
+            "How do pre-training objectives in text-to-text transfer learning frameworks affect model feature representations?": {
+              "chunk_ids": [
+                "1910.10683::parent::0036",
+                "2112.08692::parent::0004",
+                "2404.09022::parent::0088",
+                "2403.10499::parent::0015",
+                "2506.23990::parent::0187",
+                "2212.00851::parent::0042"
+              ],
+              "evidence_key": "3c2c8f7c9cd4df177d407eba50e5e223926f3fdfcf73ca2604ab6e03beb15b03"
+            },
+            "What feature-level failure patterns are observed in GPT-2 small on the indirect object identification task?": {
+              "chunk_ids": [
+                "2605.22719::parent::0001",
+                "2312.12655::parent::0014",
+                "2401.12181::parent::0039",
+                "2506.23990::parent::0314",
+                "2201.03546::parent::0020",
+                "2007.08557::parent::0015"
+              ],
+              "evidence_key": "428f1b5584228d1959ca6b7e3e527e852d6c524d9eefdad2cd62c8ec64d460cf"
+            },
+            "How do sparse autoencoder audits diagnose these failure patterns in relation to induction heads and pre-training objectives?": {
+              "chunk_ids": [
+                "2605.22658::parent::0013",
+                "2605.22719::parent::0012"
+              ],
+              "evidence_key": "2421796502f6ced30ed956ce66be78d90bab7350152f14f75cb31379d433d0ef"
+            }
+          },
+          "per_question_results": {
+            "What are induction head mechanisms and how do they contribute to in-context learning in transformer models?": {
+              "decision": "sufficient",
+              "reason": "The excerpt from 2312.12655 provides direct evidence about induction head mechanisms, describing how they work in pairs to contribute to in-context learning by copying and searching token information.",
+              "missing_evidence": [],
+              "carried": false
+            },
+            "How do pre-training objectives in text-to-text transfer learning frameworks affect model feature representations?": {
+              "decision": "insufficient",
+              "reason": "The excerpts do not directly address how pre-training objectives affect model feature representations in text-to-text transfer learning frameworks. They mention pre-training and transfer learning but lack specific details on feature representation changes.",
+              "missing_evidence": [
+                "specific pre-training objectives",
+                "feature representation analysis"
+              ],
+              "carried": false
+            },
+            "What feature-level failure patterns are observed in GPT-2 small on the indirect object identification task?": {
+              "decision": "sufficient",
+              "reason": "The excerpt from 2605.22719 directly discusses feature-level failure patterns in GPT-2 small on the indirect object identification task, mentioning the use of sparse autoencoders to analyze these failures.",
+              "missing_evidence": [],
+              "carried": false
+            },
+            "How do sparse autoencoder audits diagnose these failure patterns in relation to induction heads and pre-training objectives?": {
+              "decision": "insufficient",
+              "reason": "The excerpts provide information on sparse autoencoders and their use in diagnosing model behaviors but do not specifically link these diagnostics to induction heads or pre-training objectives.",
+              "missing_evidence": [
+                "link to induction heads",
+                "link to pre-training objectives"
+              ],
+              "carried": false
+            }
+          }
+        },
+        {
+          "round": 2,
+          "iteration": 2,
+          "overall_decision": "insufficient",
+          "judged": [
+            "How do pre-training objectives in text-to-text transfer learning frameworks affect model feature representations?",
+            "How do sparse autoencoder audits diagnose these failure patterns in relation to induction heads and pre-training objectives?"
+          ],
+          "carried": [
+            "What are induction head mechanisms and how do they contribute to in-context learning in transformer models?",
+            "What feature-level failure patterns are observed in GPT-2 small on the indirect object identification task?"
+          ],
+          "complete": true,
+          "upgrades": 1,
+          "request_key": "36f5cef760de1c59a2dc573af4890191ed8f07885b8a3ee95eff58614f51aa68",
+          "attempt_keys": [
+            "36f5cef760de1c59a2dc573af4890191ed8f07885b8a3ee95eff58614f51aa68"
+          ],
+          "evidence": {
+            "What are induction head mechanisms and how do they contribute to in-context learning in transformer models?": {
+              "chunk_ids": [
+                "2312.12655::parent::0004",
+                "2401.12973::parent::0034",
+                "2209.06243::parent::0002",
+                "2506.06382::parent::0086",
+                "2509.11155::parent::0008",
+                "2012.07587::parent::0019"
+              ],
+              "evidence_key": "1bbe50ba5f1b055ce9416b633fc7aae93626b1077b78ef4a0f9f28cc9302020f"
+            },
+            "How do pre-training objectives in text-to-text transfer learning frameworks affect model feature representations?": {
+              "chunk_ids": [
+                "1910.10683::parent::0036",
+                "2403.02938::parent::0013",
+                "2112.08692::parent::0004",
+                "2010.02616::parent::0024",
+                "2402.01739::parent::0011",
+                "2401.03515::parent::0001"
+              ],
+              "evidence_key": "b188cea6bd724df40194114e68f6b677a9486def15d9325cd4da4d79461b3d63"
+            },
+            "What feature-level failure patterns are observed in GPT-2 small on the indirect object identification task?": {
+              "chunk_ids": [
+                "2605.22719::parent::0001",
+                "2312.12655::parent::0014",
+                "2401.12181::parent::0039",
+                "2506.23990::parent::0314",
+                "2201.03546::parent::0020",
+                "2007.08557::parent::0015"
+              ],
+              "evidence_key": "428f1b5584228d1959ca6b7e3e527e852d6c524d9eefdad2cd62c8ec64d460cf"
+            },
+            "How do sparse autoencoder audits diagnose these failure patterns in relation to induction heads and pre-training objectives?": {
+              "chunk_ids": [
+                "2605.22658::parent::0013",
+                "2605.22719::parent::0012"
+              ],
+              "evidence_key": "2421796502f6ced30ed956ce66be78d90bab7350152f14f75cb31379d433d0ef"
+            }
+          },
+          "per_question_results": {
+            "What are induction head mechanisms and how do they contribute to in-context learning in transformer models?": {
+              "decision": "sufficient",
+              "reason": "The excerpt from 2312.12655 provides direct evidence about induction head mechanisms, describing how they work in pairs to contribute to in-context learning by copying and searching token information.",
+              "missing_evidence": [],
+              "carried": true
+            },
+            "How do pre-training objectives in text-to-text transfer learning frameworks affect model feature representations?": {
+              "decision": "sufficient",
+              "reason": "The excerpts provide direct evidence on how pre-training objectives affect model feature representations. Specifically, they discuss masked language modeling, span corruption, and dynamic masking techniques used in models like BERT, RoBERTa, and UL2, which directly influence feature representations.",
+              "missing_evidence": [],
+              "carried": false
+            },
+            "What feature-level failure patterns are observed in GPT-2 small on the indirect object identification task?": {
+              "decision": "sufficient",
+              "reason": "The excerpt from 2605.22719 directly discusses feature-level failure patterns in GPT-2 small on the indirect object identification task, mentioning the use of sparse autoencoders to analyze these failures.",
+              "missing_evidence": [],
+              "carried": true
+            },
+            "How do sparse autoencoder audits diagnose these failure patterns in relation to induction heads and pre-training objectives?": {
+              "decision": "insufficient",
+              "reason": "The excerpts do not directly address how sparse autoencoder audits diagnose failure patterns in relation to induction heads and pre-training objectives. They describe the architecture and functionality of sparse autoencoders but lack specific evidence on failure diagnosis or induction heads.",
+              "missing_evidence": [
+                "induction heads",
+                "failure diagnosis mechanisms"
+              ],
+              "carried": false
+            }
+          }
+        },
+        {
+          "round": 3,
+          "iteration": 3,
+          "overall_decision": "insufficient",
+          "judged": [
+            "How do sparse autoencoder audits diagnose these failure patterns in relation to induction heads and pre-training objectives?"
+          ],
+          "carried": [
+            "What are induction head mechanisms and how do they contribute to in-context learning in transformer models?",
+            "How do pre-training objectives in text-to-text transfer learning frameworks affect model feature representations?",
+            "What feature-level failure patterns are observed in GPT-2 small on the indirect object identification task?"
+          ],
+          "complete": true,
+          "upgrades": 0,
+          "request_key": "f674615f91b3e19edefbe02604b277a7cbaa7105def916038572829d3a03ee8e",
+          "attempt_keys": [
+            "f674615f91b3e19edefbe02604b277a7cbaa7105def916038572829d3a03ee8e"
+          ],
+          "evidence": {
+            "What are induction head mechanisms and how do they contribute to in-context learning in transformer models?": {
+              "chunk_ids": [
+                "2312.12655::parent::0004",
+                "2401.12973::parent::0034",
+                "2209.06243::parent::0002",
+                "2506.06382::parent::0086",
+                "2509.11155::parent::0008",
+                "2012.07587::parent::0019"
+              ],
+              "evidence_key": "1bbe50ba5f1b055ce9416b633fc7aae93626b1077b78ef4a0f9f28cc9302020f"
+            },
+            "How do pre-training objectives in text-to-text transfer learning frameworks affect model feature representations?": {
+              "chunk_ids": [
+                "1910.10683::parent::0036",
+                "2403.02938::parent::0013",
+                "2112.08692::parent::0004",
+                "2010.02616::parent::0024",
+                "2402.01739::parent::0011",
+                "2401.03515::parent::0001"
+              ],
+              "evidence_key": "b188cea6bd724df40194114e68f6b677a9486def15d9325cd4da4d79461b3d63"
+            },
+            "What feature-level failure patterns are observed in GPT-2 small on the indirect object identification task?": {
+              "chunk_ids": [
+                "2605.22719::parent::0001",
+                "2312.12655::parent::0014",
+                "2401.12181::parent::0039",
+                "2506.23990::parent::0314",
+                "2201.03546::parent::0020",
+                "2007.08557::parent::0015"
+              ],
+              "evidence_key": "428f1b5584228d1959ca6b7e3e527e852d6c524d9eefdad2cd62c8ec64d460cf"
+            },
+            "How do sparse autoencoder audits diagnose these failure patterns in relation to induction heads and pre-training objectives?": {
+              "chunk_ids": [
+                "2605.22774::parent::0049",
+                "2605.22658::parent::0013"
+              ],
+              "evidence_key": "a67962b0213730723951ed60d6c742dbf052e0e87e65783a38eb1ee5e06eb553"
+            }
+          },
+          "per_question_results": {
+            "What are induction head mechanisms and how do they contribute to in-context learning in transformer models?": {
+              "decision": "sufficient",
+              "reason": "The excerpt from 2312.12655 provides direct evidence about induction head mechanisms, describing how they work in pairs to contribute to in-context learning by copying and searching token information.",
+              "missing_evidence": [],
+              "carried": true
+            },
+            "How do pre-training objectives in text-to-text transfer learning frameworks affect model feature representations?": {
+              "decision": "sufficient",
+              "reason": "The excerpts provide direct evidence on how pre-training objectives affect model feature representations. Specifically, they discuss masked language modeling, span corruption, and dynamic masking techniques used in models like BERT, RoBERTa, and UL2, which directly influence feature representations.",
+              "missing_evidence": [],
+              "carried": true
+            },
+            "What feature-level failure patterns are observed in GPT-2 small on the indirect object identification task?": {
+              "decision": "sufficient",
+              "reason": "The excerpt from 2605.22719 directly discusses feature-level failure patterns in GPT-2 small on the indirect object identification task, mentioning the use of sparse autoencoders to analyze these failures.",
+              "missing_evidence": [],
+              "carried": true
+            },
+            "How do sparse autoencoder audits diagnose these failure patterns in relation to induction heads and pre-training objectives?": {
+              "decision": "insufficient",
+              "reason": "The excerpts do not mention sparse autoencoder audits, induction heads, or pre-training objectives. They discuss sparse autoencoders in general and catastrophic forgetting in transfer learning, but these topics do not directly address the sub-question.",
+              "missing_evidence": [
+                "sparse autoencoder audits",
+                "induction heads",
+                "pre-training objectives"
+              ],
+              "carried": false
+            }
+          }
+        }
+      ],
+      "hits": [
+        "1910.10683",
+        "2401.12973",
+        "2605.22719"
+      ],
+      "citation_recall": 1.0,
+      "citation_precision": 0.5,
+      "adjusted_recall": 1.0,
+      "perfect_recall": true
+    },
+    {
+      "id": "Q067",
+      "type": "causal",
+      "outcome": "answered",
+      "verification_status": "needs_revision",
+      "iterations_used": 0,
+      "returned_citations": [
+        "2210.03766",
+        "2401.06832",
+        "2401.12973",
+        "2605.22658",
+        "2605.22719",
+        "2605.22794"
+      ],
+      "inline_citations": [
+        "2210.03766",
+        "2401.06832",
+        "2401.12973",
+        "2605.22658",
+        "2605.22719",
+        "2605.22794"
+      ],
+      "listed_not_inline": [],
+      "inline_not_listed": [],
+      "cited_papers": [
+        "2210.03766",
+        "2401.06832",
+        "2401.12973",
+        "2605.22658",
+        "2605.22719",
+        "2605.22794"
+      ],
+      "gold_papers": [
+        "2401.12973",
+        "2501.16945",
+        "2605.22719"
+      ],
+      "degraded": [],
+      "critic_rounds": [
+        {
+          "round": 1,
+          "iteration": 1,
+          "overall_decision": "sufficient",
+          "judged": [
+            "What are the limitations of language models in understanding and performing the Indirect Object Identification (IOI) task?",
+            "How did these limitations motivate the development of automated tool generation from REST API documentation?",
+            "How does the architectural capacity for in-context learning, particularly via specialized 'n-gram heads,' influence the need for external tool integration in language models?"
+          ],
+          "carried": [],
+          "complete": true,
+          "upgrades": 0,
+          "request_key": "ccb179c1eeff5a003da04d0a990de6334898800f8630f9c30a85b4c6f31e4e43",
+          "attempt_keys": [
+            "ccb179c1eeff5a003da04d0a990de6334898800f8630f9c30a85b4c6f31e4e43"
+          ],
+          "evidence": {
+            "What are the limitations of language models in understanding and performing the Indirect Object Identification (IOI) task?": {
+              "chunk_ids": [
+                "2605.22719::parent::0007",
+                "2401.03388::abstract",
+                "2605.22658::parent::0000",
+                "2311.17593::parent::0013",
+                "2312.06122::parent::0030",
+                "2401.15422::parent::0116"
+              ],
+              "evidence_key": "c1594ae18f9950f679465c0a5e4966c46d9dc3228e3ec3b83635fedd9f48a348"
+            },
+            "How did these limitations motivate the development of automated tool generation from REST API documentation?": {
+              "chunk_ids": [
+                "2501.16945::parent::0003",
+                "2508.00083::parent::0054",
+                "2605.22794::parent::0036"
+              ],
+              "evidence_key": "9fdca592957b93293984aab32107ce5fa5aff789f13961a35a43cd19a6467817"
+            },
+            "How does the architectural capacity for in-context learning, particularly via specialized 'n-gram heads,' influence the need for external tool integration in language models?": {
+              "chunk_ids": [
+                "2401.12973::parent::0047",
+                "2312.12655::parent::0020",
+                "2401.06832::parent::0017",
+                "2311.16298::parent::0029",
+                "2210.03766::parent::0020",
+                "2005.14165::parent::0004"
+              ],
+              "evidence_key": "d3fb05bd50eb4bece3196e85b4482e8f767130f1fd6542cda2ba8d2f005be162"
+            }
+          },
+          "per_question_results": {
+            "What are the limitations of language models in understanding and performing the Indirect Object Identification (IOI) task?": {
+              "decision": "sufficient",
+              "reason": "The excerpt from '2605.22719' provides direct evidence on the limitations of language models in performing the IOI task, specifically mentioning GPT-2 small's accuracy of roughly 80% and identifying specific attention heads responsible for correct and incorrect answers.",
+              "missing_evidence": [],
+              "carried": false
+            },
+            "How did these limitations motivate the development of automated tool generation from REST API documentation?": {
+              "decision": "sufficient",
+              "reason": "The excerpt from '2501.16945' directly addresses the motivation for developing automated tool generation from REST API documentation, proposing ToolFactory as a solution to eliminate human intervention in tool agent development.",
+              "missing_evidence": [],
+              "carried": false
+            },
+            "How does the architectural capacity for in-context learning, particularly via specialized 'n-gram heads,' influence the need for external tool integration in language models?": {
+              "decision": "sufficient",
+              "reason": "The excerpt from '2401.12973' discusses the architectural capacity for in-context learning via specialized 'n-gram heads' and their influence on improving language modeling abilities, which directly relates to the need for external tool integration in language models.",
+              "missing_evidence": [],
+              "carried": false
+            }
+          }
+        }
+      ],
+      "hits": [
+        "2401.12973",
+        "2605.22719"
+      ],
+      "citation_recall": 0.6666666666666666,
+      "citation_precision": 0.3333333333333333,
+      "adjusted_recall": 0.6666666666666666,
+      "perfect_recall": false
+    },
+    {
+      "id": "Q075",
+      "type": "causal",
+      "outcome": "answered",
+      "verification_status": "needs_revision",
+      "iterations_used": 1,
+      "returned_citations": [
+        "2005.14165",
+        "2006.07909",
+        "2201.09486",
+        "2212.06267",
+        "2312.02227",
+        "2312.12655",
+        "2401.10653",
+        "2402.02255",
+        "2403.10937",
+        "2505.17114",
+        "2509.20373",
+        "2605.22719",
+        "2605.22732"
+      ],
+      "inline_citations": [
+        "2005.14165",
+        "2006.07909",
+        "2201.09486",
+        "2212.06267",
+        "2312.02227",
+        "2312.12655",
+        "2401.10653",
+        "2402.02255",
+        "2403.10937",
+        "2505.17114",
+        "2509.20373",
+        "2605.22719",
+        "2605.22732"
+      ],
+      "listed_not_inline": [],
+      "inline_not_listed": [],
+      "cited_papers": [
+        "2005.14165",
+        "2006.07909",
+        "2201.09486",
+        "2212.06267",
+        "2312.02227",
+        "2312.12655",
+        "2401.10653",
+        "2402.02255",
+        "2403.10937",
+        "2505.17114",
+        "2509.20373",
+        "2605.22719",
+        "2605.22732"
+      ],
+      "gold_papers": [
+        "2401.12973",
+        "2605.22719",
+        "2605.22732"
+      ],
+      "degraded": [],
+      "critic_rounds": [
+        {
+          "round": 1,
+          "iteration": 1,
+          "overall_decision": "insufficient",
+          "judged": [
+            "What are the limitations of transformer-based in-context learning mechanisms identified through sparse feature analysis of GPT-2's failures on indirect object identification?",
+            "How do multimodal LLM pipelines address these limitations by integrating acoustic emotion recognition?",
+            "Why is acoustic emotion recognition particularly relevant for improving political speech analysis in LLMs?"
+          ],
+          "carried": [],
+          "complete": true,
+          "upgrades": 0,
+          "request_key": "d22bb0171e250d659af3cd26ac13be37e60e74eca88c7f103b0a8f7e27f1e90b",
+          "attempt_keys": [
+            "d22bb0171e250d659af3cd26ac13be37e60e74eca88c7f103b0a8f7e27f1e90b"
+          ],
+          "evidence": {
+            "What are the limitations of transformer-based in-context learning mechanisms identified through sparse feature analysis of GPT-2's failures on indirect object identification?": {
+              "chunk_ids": [
+                "2605.22719::parent::0007",
+                "2212.06267::parent::0010",
+                "2312.12655::parent::0006",
+                "2311.12351::parent::0030",
+                "2402.02255::parent::0016",
+                "2005.14165::parent::0016"
+              ],
+              "evidence_key": "c3b67e45f609f457eed94a300d95a4c3feb679631f93386726b7beaba7db948b"
+            },
+            "How do multimodal LLM pipelines address these limitations by integrating acoustic emotion recognition?": {
+              "chunk_ids": [
+                "2605.22732::parent::0001",
+                "2006.07909::parent::0007",
+                "2505.17114::parent::0004",
+                "2401.10653::parent::0004",
+                "2504.09354::parent::0004",
+                "2503.04713::parent::0017"
+              ],
+              "evidence_key": "4f6a157d846270dc686e5e4ffec3d4b6a9a8566fc70ab09a3a12f6563fb88754"
+            },
+            "Why is acoustic emotion recognition particularly relevant for improving political speech analysis in LLMs?": {
+              "chunk_ids": [
+                "2605.22732::parent::0026",
+                "2509.20373::parent::0000",
+                "2403.10937::parent::0008",
+                "2403.02938::parent::0015",
+                "2201.09486::parent::0018",
+                "2006.07909::parent::0007"
+              ],
+              "evidence_key": "a2d44c9a9bc2b82dbc85e6208e39f017e576fa27e2bf8a1a77ad6953dafb6828"
+            }
+          },
+          "per_question_results": {
+            "What are the limitations of transformer-based in-context learning mechanisms identified through sparse feature analysis of GPT-2's failures on indirect object identification?": {
+              "decision": "sufficient",
+              "reason": "The excerpt from [2605.22719] provides direct evidence on the limitations of transformer-based in-context learning mechanisms by analyzing GPT-2's failures on the Indirect Object Identification (IOI) task, including specific attention heads and their roles.",
+              "missing_evidence": [],
+              "carried": false
+            },
+            "How do multimodal LLM pipelines address these limitations by integrating acoustic emotion recognition?": {
+              "decision": "insufficient",
+              "reason": "The excerpts do not directly address how multimodal LLM pipelines integrate acoustic emotion recognition to address the limitations of transformer-based in-context learning mechanisms. They discuss multimodal emotion recognition and LLM capabilities but lack specific integration details.",
+              "missing_evidence": [
+                "integration of acoustic emotion recognition in multimodal LLM pipelines",
+                "specific methods or mechanisms addressing transformer limitations"
+              ],
+              "carried": false
+            },
+            "Why is acoustic emotion recognition particularly relevant for improving political speech analysis in LLMs?": {
+              "decision": "sufficient",
+              "reason": "The excerpt from [2605.22732] directly addresses the relevance of acoustic emotion recognition for political speech analysis by comparing LLM-based multimodal emotion analysis with acoustic SER, highlighting the semantic-pragmatic understanding advantage of LLMs.",
+              "missing_evidence": [],
+              "carried": false
+            }
+          }
+        },
+        {
+          "round": 2,
+          "iteration": 2,
+          "overall_decision": "sufficient",
+          "judged": [
+            "How do multimodal LLM pipelines address these limitations by integrating acoustic emotion recognition?"
+          ],
+          "carried": [
+            "What are the limitations of transformer-based in-context learning mechanisms identified through sparse feature analysis of GPT-2's failures on indirect object identification?",
+            "Why is acoustic emotion recognition particularly relevant for improving political speech analysis in LLMs?"
+          ],
+          "complete": true,
+          "upgrades": 1,
+          "request_key": "0008c4ebbf274ab2f0b6487b4f3eaca3ea832ad9b5246a5cef7c7b8d4385aab1",
+          "attempt_keys": [
+            "0008c4ebbf274ab2f0b6487b4f3eaca3ea832ad9b5246a5cef7c7b8d4385aab1"
+          ],
+          "evidence": {
+            "What are the limitations of transformer-based in-context learning mechanisms identified through sparse feature analysis of GPT-2's failures on indirect object identification?": {
+              "chunk_ids": [
+                "2605.22719::parent::0007",
+                "2212.06267::parent::0010",
+                "2312.12655::parent::0006",
+                "2311.12351::parent::0030",
+                "2402.02255::parent::0016",
+                "2005.14165::parent::0016"
+              ],
+              "evidence_key": "c3b67e45f609f457eed94a300d95a4c3feb679631f93386726b7beaba7db948b"
+            },
+            "How do multimodal LLM pipelines address these limitations by integrating acoustic emotion recognition?": {
+              "chunk_ids": [
+                "2605.22732::parent::0001",
+                "2006.07909::parent::0007",
+                "2505.17114::parent::0004",
+                "2401.10653::parent::0004",
+                "2312.02227::parent::0027",
+                "2012.10824::parent::0001"
+              ],
+              "evidence_key": "59c684e3301036bdd41f980b92aa214a0fb8b09eda2f6ab249390423f39445bb"
+            },
+            "Why is acoustic emotion recognition particularly relevant for improving political speech analysis in LLMs?": {
+              "chunk_ids": [
+                "2605.22732::parent::0026",
+                "2509.20373::parent::0000",
+                "2403.10937::parent::0008",
+                "2403.02938::parent::0015",
+                "2201.09486::parent::0018",
+                "2006.07909::parent::0007"
+              ],
+              "evidence_key": "a2d44c9a9bc2b82dbc85e6208e39f017e576fa27e2bf8a1a77ad6953dafb6828"
+            }
+          },
+          "per_question_results": {
+            "What are the limitations of transformer-based in-context learning mechanisms identified through sparse feature analysis of GPT-2's failures on indirect object identification?": {
+              "decision": "sufficient",
+              "reason": "The excerpt from [2605.22719] provides direct evidence on the limitations of transformer-based in-context learning mechanisms by analyzing GPT-2's failures on the Indirect Object Identification (IOI) task, including specific attention heads and their roles.",
+              "missing_evidence": [],
+              "carried": true
+            },
+            "How do multimodal LLM pipelines address these limitations by integrating acoustic emotion recognition?": {
+              "decision": "sufficient",
+              "reason": "The excerpt from arXiv:2605.22732 directly addresses the integration of acoustic emotion recognition in multimodal LLM pipelines. It compares LLM-based emotion analysis with acoustic SER and demonstrates that LLM-based analysis correlates better with Pathos scoring.",
+              "missing_evidence": [],
+              "carried": false
+            },
+            "Why is acoustic emotion recognition particularly relevant for improving political speech analysis in LLMs?": {
+              "decision": "sufficient",
+              "reason": "The excerpt from [2605.22732] directly addresses the relevance of acoustic emotion recognition for political speech analysis by comparing LLM-based multimodal emotion analysis with acoustic SER, highlighting the semantic-pragmatic understanding advantage of LLMs.",
+              "missing_evidence": [],
+              "carried": true
+            }
+          }
+        }
+      ],
+      "hits": [
+        "2605.22719",
+        "2605.22732"
+      ],
+      "citation_recall": 0.6666666666666666,
+      "citation_precision": 0.15384615384615385,
+      "adjusted_recall": 0.6666666666666666,
+      "perfect_recall": false
+    },
+    {
+      "id": "Q039",
+      "type": "comparison",
+      "outcome": "answered",
+      "verification_status": "needs_revision",
+      "iterations_used": 1,
+      "returned_citations": [
+        "1910.10683",
+        "2007.16008",
+        "2210.04191",
+        "2212.03297",
+        "2212.05702",
+        "2404.09022",
+        "2501.18838",
+        "2506.09967",
+        "2507.06223",
+        "2508.10993",
+        "2509.05006",
+        "2605.22658",
+        "2605.22679"
+      ],
+      "inline_citations": [
+        "1910.10683",
+        "2007.16008",
+        "2210.04191",
+        "2212.03297",
+        "2212.05702",
+        "2404.09022",
+        "2501.18838",
+        "2506.09967",
+        "2507.06223",
+        "2508.10993",
+        "2509.05006",
+        "2605.22658",
+        "2605.22679"
+      ],
+      "listed_not_inline": [],
+      "inline_not_listed": [],
+      "cited_papers": [
+        "1910.10683",
+        "2007.16008",
+        "2210.04191",
+        "2212.03297",
+        "2212.05702",
+        "2404.09022",
+        "2501.18838",
+        "2506.09967",
+        "2507.06223",
+        "2508.10993",
+        "2509.05006",
+        "2605.22658",
+        "2605.22679"
+      ],
+      "gold_papers": [
+        "1910.10683",
+        "2605.22658"
+      ],
+      "degraded": [],
+      "critic_rounds": [
+        {
+          "round": 1,
+          "iteration": 1,
+          "overall_decision": "insufficient",
+          "judged": [
+            "What are the goals and methodologies of SegCompass's interpretable alignment via sparse autoencoders for reasoning segmentation?",
+            "What are the key characteristics of T5's unified text-to-text transfer learning approach?",
+            "What are the trade-offs between interpretability and generalizable performance in SegCompass versus T5?"
+          ],
+          "carried": [],
+          "complete": true,
+          "upgrades": 0,
+          "request_key": "5c5c499037872b5036fada33b52c47c336f09bb4bce6852fc654f6b0bf2bd090",
+          "attempt_keys": [
+            "5c5c499037872b5036fada33b52c47c336f09bb4bce6852fc654f6b0bf2bd090"
+          ],
+          "evidence": {
+            "What are the goals and methodologies of SegCompass's interpretable alignment via sparse autoencoders for reasoning segmentation?": {
+              "chunk_ids": [
+                "2605.22658::parent::0002",
+                "2506.09967::parent::0001",
+                "2201.03546::parent::0008",
+                "2501.18838::parent::0000",
+                "2605.22679::parent::0005"
+              ],
+              "evidence_key": "1013ccf2321c9f0cb6cee6000fe1d009a791736a56c5405232e6f9022764f17d"
+            },
+            "What are the key characteristics of T5's unified text-to-text transfer learning approach?": {
+              "chunk_ids": [
+                "1910.10683::parent::0004",
+                "2007.16008::parent::0032",
+                "2212.05702::parent::0018",
+                "2404.09022::parent::0021",
+                "2212.03297::parent::0010",
+                "2508.10993::parent::0035"
+              ],
+              "evidence_key": "b1d0557689c0fd357116c27813d53bceb0de064eaa2952402c667a9de60efff9"
+            },
+            "What are the trade-offs between interpretability and generalizable performance in SegCompass versus T5?": {
+              "chunk_ids": [
+                "2605.22658::parent::0025",
+                "2507.06223::parent::0016",
+                "2509.05006::parent::0002",
+                "2210.04191::parent::0016",
+                "2506.06382::parent::0004",
+                "2506.11402::parent::0050"
+              ],
+              "evidence_key": "4d2a86fa35a555a3b109244b24b6f5f89e1fafee148a8224d3b233399a8b8b28"
+            }
+          },
+          "per_question_results": {
+            "What are the goals and methodologies of SegCompass's interpretable alignment via sparse autoencoders for reasoning segmentation?": {
+              "decision": "sufficient",
+              "reason": "The excerpt from 'SegCompass: Exploring Interpretable Alignment with Sparse Autoencoders (2026)' provides direct evidence of the goals and methodologies of SegCompass. It describes the use of Sparse Autoencoders (SAEs) to create a multi-slot heatmap that explicitly links the model's reasoning process to the final segmentation mask, providing a white-box view of how the model comprehends and localizes each instruction part.",
+              "missing_evidence": [],
+              "carried": false
+            },
+            "What are the key characteristics of T5's unified text-to-text transfer learning approach?": {
+              "decision": "sufficient",
+              "reason": "The excerpt from 'Exploring the Limits of Transfer Learning with a Unified Text-to-Text (2019)' provides direct evidence of the key characteristics of T5's unified text-to-text transfer learning approach. It describes how T5 casts every task, including translation, question answering, and classification, as feeding text as input and generating target text, allowing the use of the same model, loss function, and hyperparameters across diverse tasks.",
+              "missing_evidence": [],
+              "carried": false
+            },
+            "What are the trade-offs between interpretability and generalizable performance in SegCompass versus T5?": {
+              "decision": "insufficient",
+              "reason": "The excerpts do not provide direct evidence comparing the trade-offs between interpretability and generalizable performance in SegCompass versus T5. While SegCompass's interpretability is discussed, there is no explicit comparison to T5's performance or interpretability.",
+              "missing_evidence": [
+                "comparison of interpretability",
+                "comparison of generalizable performance"
+              ],
+              "carried": false
+            }
+          }
+        },
+        {
+          "round": 2,
+          "iteration": 2,
+          "overall_decision": "insufficient",
+          "judged": [
+            "What are the trade-offs between interpretability and generalizable performance in SegCompass versus T5?"
+          ],
+          "carried": [
+            "What are the goals and methodologies of SegCompass's interpretable alignment via sparse autoencoders for reasoning segmentation?",
+            "What are the key characteristics of T5's unified text-to-text transfer learning approach?"
+          ],
+          "complete": true,
+          "upgrades": 0,
+          "request_key": "1b1f4f34f3d047eea59594c06b8c0745b6dee28a159a8bbada87a96ed6fa9317",
+          "attempt_keys": [
+            "1b1f4f34f3d047eea59594c06b8c0745b6dee28a159a8bbada87a96ed6fa9317"
+          ],
+          "evidence": {
+            "What are the goals and methodologies of SegCompass's interpretable alignment via sparse autoencoders for reasoning segmentation?": {
+              "chunk_ids": [
+                "2605.22658::parent::0002",
+                "2506.09967::parent::0001",
+                "2201.03546::parent::0008",
+                "2501.18838::parent::0000",
+                "2605.22679::parent::0005"
+              ],
+              "evidence_key": "1013ccf2321c9f0cb6cee6000fe1d009a791736a56c5405232e6f9022764f17d"
+            },
+            "What are the key characteristics of T5's unified text-to-text transfer learning approach?": {
+              "chunk_ids": [
+                "1910.10683::parent::0004",
+                "2007.16008::parent::0032",
+                "2212.05702::parent::0018",
+                "2404.09022::parent::0021",
+                "2212.03297::parent::0010",
+                "2508.10993::parent::0035"
+              ],
+              "evidence_key": "b1d0557689c0fd357116c27813d53bceb0de064eaa2952402c667a9de60efff9"
+            },
+            "What are the trade-offs between interpretability and generalizable performance in SegCompass versus T5?": {
+              "chunk_ids": [
+                "2605.22658::parent::0025",
+                "2507.06223::parent::0016",
+                "1910.10683::parent::0030",
+                "2509.05006::parent::0002",
+                "2007.16008::parent::0032",
+                "2210.04191::parent::0016"
+              ],
+              "evidence_key": "f0188a1f35a2c3b07ca9d5fbc07fe063128b63ae3ce03c786ef4ab12f71b3dbb"
+            }
+          },
+          "per_question_results": {
+            "What are the goals and methodologies of SegCompass's interpretable alignment via sparse autoencoders for reasoning segmentation?": {
+              "decision": "sufficient",
+              "reason": "The excerpt from 'SegCompass: Exploring Interpretable Alignment with Sparse Autoencoders (2026)' provides direct evidence of the goals and methodologies of SegCompass. It describes the use of Sparse Autoencoders (SAEs) to create a multi-slot heatmap that explicitly links the model's reasoning process to the final segmentation mask, providing a white-box view of how the model comprehends and localizes each instruction part.",
+              "missing_evidence": [],
+              "carried": true
+            },
+            "What are the key characteristics of T5's unified text-to-text transfer learning approach?": {
+              "decision": "sufficient",
+              "reason": "The excerpt from 'Exploring the Limits of Transfer Learning with a Unified Text-to-Text (2019)' provides direct evidence of the key characteristics of T5's unified text-to-text transfer learning approach. It describes how T5 casts every task, including translation, question answering, and classification, as feeding text as input and generating target text, allowing the use of the same model, loss function, and hyperparameters across diverse tasks.",
+              "missing_evidence": [],
+              "carried": true
+            },
+            "What are the trade-offs between interpretability and generalizable performance in SegCompass versus T5?": {
+              "decision": "insufficient",
+              "reason": "No direct evidence comparing interpretability and generalizable performance between SegCompass and T5. The excerpts discuss SegCompass's interpretability and T5's performance separately, but do not address trade-offs between the two.",
+              "missing_evidence": [
+                "comparison of interpretability",
+                "comparison of generalizable performance"
+              ],
+              "carried": false
+            }
+          }
+        }
+      ],
+      "hits": [
+        "1910.10683",
+        "2605.22658"
+      ],
+      "citation_recall": 1.0,
+      "citation_precision": 0.15384615384615385,
+      "adjusted_recall": 1.0,
+      "perfect_recall": true
+    },
+    {
+      "id": "Q030",
+      "type": "comparison",
+      "outcome": "answered",
+      "verification_status": "passed",
+      "iterations_used": 1,
+      "returned_citations": [
+        "2012.13391",
+        "2403.14003",
+        "2404.00051",
+        "2404.02402",
+        "2503.12803",
+        "2503.20807",
+        "2509.05006",
+        "2510.00374",
+        "2605.22658"
+      ],
+      "inline_citations": [
+        "2012.13391",
+        "2403.14003",
+        "2404.00051",
+        "2404.02402",
+        "2503.12803",
+        "2503.20807",
+        "2509.05006",
+        "2510.00374",
+        "2605.22658"
+      ],
+      "listed_not_inline": [],
+      "inline_not_listed": [],
+      "cited_papers": [
+        "2012.13391",
+        "2403.14003",
+        "2404.00051",
+        "2404.02402",
+        "2503.12803",
+        "2503.20807",
+        "2509.05006",
+        "2510.00374",
+        "2605.22658"
+      ],
+      "gold_papers": [
+        "2504.01902",
+        "2605.22658"
+      ],
+      "degraded": [],
+      "critic_rounds": [
+        {
+          "round": 1,
+          "iteration": 1,
+          "overall_decision": "insufficient",
+          "judged": [
+            "How does SegCompass approach interpretability and contextual reasoning in segmentation tasks?",
+            "How does the GNN-based method handle interpretability and contextual reasoning compared to SegCompass?",
+            "What are the trade-offs between transparent alignment and structured conversational context in these approaches?"
+          ],
+          "carried": [],
+          "complete": true,
+          "upgrades": 0,
+          "request_key": "8b0ba77a6334775291d1a718942b723a4a9e7c41da8002b7b2a4b6256ba65956",
+          "attempt_keys": [
+            "8b0ba77a6334775291d1a718942b723a4a9e7c41da8002b7b2a4b6256ba65956"
+          ],
+          "evidence": {
+            "How does SegCompass approach interpretability and contextual reasoning in segmentation tasks?": {
+              "chunk_ids": [
+                "2605.22658::parent::0025",
+                "2402.03043::parent::0029",
+                "2201.03546::parent::0003"
+              ],
+              "evidence_key": "219371fb171599cdfe09c42869dcf17205eaedf74622c00d1cdf3d9f5431c9a2"
+            },
+            "How does the GNN-based method handle interpretability and contextual reasoning compared to SegCompass?": {
+              "chunk_ids": [
+                "2605.22658::parent::0025",
+                "2404.00051::parent::0005",
+                "2510.00374::parent::0002",
+                "2503.12803::parent::0013",
+                "2402.05808::parent::0018",
+                "2006.01854::parent::0020"
+              ],
+              "evidence_key": "0c28f1805a94abefb5a2d8a3390ac5309d6db301d045da2441050ec7289e49cb"
+            },
+            "What are the trade-offs between transparent alignment and structured conversational context in these approaches?": {
+              "chunk_ids": [
+                "2012.13391::parent::0022",
+                "2503.20807::parent::0012",
+                "2403.14003::parent::0006",
+                "2509.05006::parent::0002",
+                "2404.02402::parent::0007",
+                "2502.08788::parent::0004"
+              ],
+              "evidence_key": "a2d3f50d15bf43b0491b28141fca433716cb394363c7cb798df3c79f9ee2f2f8"
+            }
+          },
+          "per_question_results": {
+            "How does SegCompass approach interpretability and contextual reasoning in segmentation tasks?": {
+              "decision": "sufficient",
+              "reason": "The excerpt from '2605.22658' directly describes SegCompass's approach to interpretability and contextual reasoning, detailing its use of a sparse autoencoder (SAE) to align CoT reasoning and mask prediction in a shared sparse concept space, which is then used to guide segmentation.",
+              "missing_evidence": [],
+              "carried": false
+            },
+            "How does the GNN-based method handle interpretability and contextual reasoning compared to SegCompass?": {
+              "decision": "insufficient",
+              "reason": "The excerpts do not provide direct evidence on how a GNN-based method specifically handles interpretability and contextual reasoning compared to SegCompass. The provided excerpts discuss GNN-based methods in other contexts but do not compare them to SegCompass in terms of interpretability and contextual reasoning.",
+              "missing_evidence": [
+                "GNN-based method's interpretability",
+                "comparison with SegCompass"
+              ],
+              "carried": false
+            },
+            "What are the trade-offs between transparent alignment and structured conversational context in these approaches?": {
+              "decision": "insufficient",
+              "reason": "The excerpts do not directly address the trade-offs between transparent alignment and structured conversational context in the approaches mentioned. They discuss related topics like safety-capability trade-offs and context-dependent decodings but do not specifically cover the requested trade-offs.",
+              "missing_evidence": [
+                "transparent alignment",
+                "structured conversational context",
+                "trade-offs between these in the approaches"
+              ],
+              "carried": false
+            }
+          }
+        },
+        {
+          "round": 2,
+          "iteration": 2,
+          "overall_decision": "insufficient",
+          "judged": [
+            "How does the GNN-based method handle interpretability and contextual reasoning compared to SegCompass?",
+            "What are the trade-offs between transparent alignment and structured conversational context in these approaches?"
+          ],
+          "carried": [
+            "How does SegCompass approach interpretability and contextual reasoning in segmentation tasks?"
+          ],
+          "complete": true,
+          "upgrades": 0,
+          "request_key": "a9edf8eddcdefa1e0bd256bb787bd841fb2d9cafff55390f8eead5b526d87b96",
+          "attempt_keys": [
+            "a9edf8eddcdefa1e0bd256bb787bd841fb2d9cafff55390f8eead5b526d87b96"
+          ],
+          "evidence": {
+            "How does SegCompass approach interpretability and contextual reasoning in segmentation tasks?": {
+              "chunk_ids": [
+                "2605.22658::parent::0025",
+                "2402.03043::parent::0029",
+                "2201.03546::parent::0003"
+              ],
+              "evidence_key": "219371fb171599cdfe09c42869dcf17205eaedf74622c00d1cdf3d9f5431c9a2"
+            },
+            "How does the GNN-based method handle interpretability and contextual reasoning compared to SegCompass?": {
+              "chunk_ids": [
+                "2605.22658::parent::0025",
+                "2605.22658::parent::0020",
+                "2404.00051::parent::0005",
+                "2510.00374::parent::0002",
+                "2503.12803::parent::0013",
+                "2402.05808::parent::0018"
+              ],
+              "evidence_key": "2b8f2c69edbdd3bae97a63e65041cc16883df94ebbd43966242ac4f0f5bf28f4"
+            },
+            "What are the trade-offs between transparent alignment and structured conversational context in these approaches?": {
+              "chunk_ids": [
+                "2605.22658::parent::0020",
+                "2012.13391::parent::0022",
+                "2503.20807::parent::0012",
+                "2403.14003::parent::0006",
+                "2509.05006::parent::0002",
+                "2404.02402::parent::0007"
+              ],
+              "evidence_key": "5f4a0284f06ff66f8819cf071a7eb51bb29c206690e48a7ba70f73c875b8a3cc"
+            }
+          },
+          "per_question_results": {
+            "How does SegCompass approach interpretability and contextual reasoning in segmentation tasks?": {
+              "decision": "sufficient",
+              "reason": "The excerpt from '2605.22658' directly describes SegCompass's approach to interpretability and contextual reasoning, detailing its use of a sparse autoencoder (SAE) to align CoT reasoning and mask prediction in a shared sparse concept space, which is then used to guide segmentation.",
+              "missing_evidence": [],
+              "carried": true
+            },
+            "How does the GNN-based method handle interpretability and contextual reasoning compared to SegCompass?": {
+              "decision": "insufficient",
+              "reason": "The excerpts provide details about SegCompass's interpretability and performance but do not directly compare its interpretability and contextual reasoning to GNN-based methods.",
+              "missing_evidence": [
+                "comparison of interpretability between GNN-based methods and SegCompass",
+                "contextual reasoning comparison between GNN-based methods and SegCompass"
+              ],
+              "carried": false
+            },
+            "What are the trade-offs between transparent alignment and structured conversational context in these approaches?": {
+              "decision": "insufficient",
+              "reason": "The excerpts discuss various aspects of model performance and dialogue consistency but do not directly address the trade-offs between transparent alignment and structured conversational context in the approaches mentioned.",
+              "missing_evidence": [
+                "trade-offs between transparent alignment and structured conversational context",
+                "specific comparisons of these trade-offs in different approaches"
+              ],
+              "carried": false
+            }
+          }
+        }
+      ],
+      "hits": [
+        "2605.22658"
+      ],
+      "citation_recall": 0.5,
+      "citation_precision": 0.1111111111111111,
+      "adjusted_recall": 0.5,
+      "perfect_recall": false
+    },
+    {
+      "id": "Q081",
+      "type": "definition",
+      "outcome": "answered",
+      "verification_status": "passed",
+      "iterations_used": 2,
+      "returned_citations": [
+        "1910.10683",
+        "2007.16008",
+        "2210.12770",
+        "2212.05702",
+        "2312.14184",
+        "2401.15222",
+        "2401.15780",
+        "2402.01690",
+        "2403.08664",
+        "2506.23990"
+      ],
+      "inline_citations": [
+        "1910.10683",
+        "2007.16008",
+        "2210.12770",
+        "2212.05702",
+        "2312.14184",
+        "2401.15222",
+        "2401.15780",
+        "2402.01690",
+        "2403.08664",
+        "2506.23990"
+      ],
+      "listed_not_inline": [],
+      "inline_not_listed": [],
+      "cited_papers": [
+        "1910.10683",
+        "2007.16008",
+        "2210.12770",
+        "2212.05702",
+        "2312.14184",
+        "2401.15222",
+        "2401.15780",
+        "2402.01690",
+        "2403.08664",
+        "2506.23990"
+      ],
+      "gold_papers": [
+        "1910.10683",
+        "2312.14184"
+      ],
+      "degraded": [],
+      "critic_rounds": [
+        {
+          "round": 1,
+          "iteration": 1,
+          "overall_decision": "insufficient",
+          "judged": [
+            "What is the text-to-text transfer learning paradigm in NLP and how does it work?",
+            "How have large language models been applied to classify medical conditions from discharge summaries?",
+            "What specific approaches have been used to detect mild cognitive impairment using text-to-text transfer learning?"
+          ],
+          "carried": [],
+          "complete": true,
+          "upgrades": 0,
+          "request_key": "b5e6cb37ada2a1651109bbdb18ce515c195a8d1fddce0fde30342009800e5760",
+          "attempt_keys": [
+            "b5e6cb37ada2a1651109bbdb18ce515c195a8d1fddce0fde30342009800e5760"
+          ],
+          "evidence": {
+            "What is the text-to-text transfer learning paradigm in NLP and how does it work?": {
+              "chunk_ids": [
+                "2506.23990::parent::0013",
+                "2212.05702::parent::0018",
+                "1910.10683::parent::0004",
+                "2007.16008::parent::0032",
+                "2012.07587::parent::0019",
+                "2210.06324::parent::0015"
+              ],
+              "evidence_key": "4b38ed650a3e74f5199995150ef652e627278979c00d08f1706f8a3fcf6f0bba"
+            },
+            "How have large language models been applied to classify medical conditions from discharge summaries?": {
+              "chunk_ids": [
+                "2501.14701::parent::0014",
+                "2403.08664::parent::0002",
+                "2312.14184::parent::0002",
+                "2311.10697::parent::0000",
+                "2007.08749::abstract",
+                "2402.01713::abstract"
+              ],
+              "evidence_key": "87dcd97be01d6a859d95c47a7f957f1179582ada49bba71b204fb6f0ec2d8f9a"
+            },
+            "What specific approaches have been used to detect mild cognitive impairment using text-to-text transfer learning?": {
+              "chunk_ids": [
+                "2402.01690::parent::0005",
+                "2312.14184::parent::0002",
+                "2509.10538::parent::0028",
+                "2010.06579::abstract",
+                "2504.09354::parent::0016",
+                "2008.03843::parent::0003"
+              ],
+              "evidence_key": "9f7fb0e5373d862ce3d9674bbb562a313b5185c43188c44e3dc2f33530678904"
+            }
+          },
+          "per_question_results": {
+            "What is the text-to-text transfer learning paradigm in NLP and how does it work?": {
+              "decision": "sufficient",
+              "reason": "The excerpt from [1910.10683] provides direct evidence of the text-to-text transfer learning paradigm, explaining how it recasts all NLP tasks into a text-to-text format, using the same model and loss function across diverse tasks. The excerpt from [2212.05702] further elaborates on the T5 model's application in this paradigm, detailing its pre-training and fine-tuning processes.",
+              "missing_evidence": [],
+              "carried": false
+            },
+            "How have large language models been applied to classify medical conditions from discharge summaries?": {
+              "decision": "insufficient",
+              "reason": "The excerpts provided do not directly address the application of large language models to classify medical conditions from discharge summaries. While they mention the use of transformers and LLMs in clinical NLP, they lack specific examples or methodologies related to discharge summary classification.",
+              "missing_evidence": [
+                "specific methodologies for discharge summary classification",
+                "examples of LLM applications in medical condition classification"
+              ],
+              "carried": false
+            },
+            "What specific approaches have been used to detect mild cognitive impairment using text-to-text transfer learning?": {
+              "decision": "insufficient",
+              "reason": "The excerpts discuss mild cognitive impairment (MCI) and the use of LLMs in clinical narratives but do not provide specific approaches using text-to-text transfer learning for MCI detection. The focus is more on general applications of LLMs rather than specific methodologies or results from text-to-text transfer learning models.",
+              "missing_evidence": [
+                "specific text-to-text transfer learning approaches for MCI detection",
+                "results or comparisons of such approaches"
+              ],
+              "carried": false
+            }
+          }
+        },
+        {
+          "round": 2,
+          "iteration": 2,
+          "overall_decision": "insufficient",
+          "judged": [
+            "How have large language models been applied to classify medical conditions from discharge summaries?",
+            "What specific approaches have been used to detect mild cognitive impairment using text-to-text transfer learning?"
+          ],
+          "carried": [
+            "What is the text-to-text transfer learning paradigm in NLP and how does it work?"
+          ],
+          "complete": true,
+          "upgrades": 1,
+          "request_key": "3ba5e597f71f8a2634c983a96d7d0700eb49a477859b3d423d5a7210590f3aea",
+          "attempt_keys": [
+            "3ba5e597f71f8a2634c983a96d7d0700eb49a477859b3d423d5a7210590f3aea"
+          ],
+          "evidence": {
+            "What is the text-to-text transfer learning paradigm in NLP and how does it work?": {
+              "chunk_ids": [
+                "2506.23990::parent::0013",
+                "2212.05702::parent::0018",
+                "1910.10683::parent::0004",
+                "2007.16008::parent::0032",
+                "2012.07587::parent::0019",
+                "2210.06324::parent::0015"
+              ],
+              "evidence_key": "4b38ed650a3e74f5199995150ef652e627278979c00d08f1706f8a3fcf6f0bba"
+            },
+            "How have large language models been applied to classify medical conditions from discharge summaries?": {
+              "chunk_ids": [
+                "2403.08664::parent::0002",
+                "2501.14701::parent::0014",
+                "2312.14184::parent::0002",
+                "2311.10697::parent::0000",
+                "2401.15780::abstract",
+                "2210.12770::parent::0004"
+              ],
+              "evidence_key": "6bf86a7691703e9c3bf49ca8a9f0c7285e588a5ac12a2b139681898942abcb6a"
+            },
+            "What specific approaches have been used to detect mild cognitive impairment using text-to-text transfer learning?": {
+              "chunk_ids": [
+                "2402.01690::parent::0005",
+                "2009.12565::parent::0001",
+                "2312.14184::parent::0002",
+                "2401.15222::parent::0006",
+                "2402.01690::abstract",
+                "2509.10538::parent::0028"
+              ],
+              "evidence_key": "76bfc1442258b9d528b7f180a368e93434468620df9fb6353944058dfb6db0ad"
+            }
+          },
+          "per_question_results": {
+            "What is the text-to-text transfer learning paradigm in NLP and how does it work?": {
+              "decision": "sufficient",
+              "reason": "The excerpt from [1910.10683] provides direct evidence of the text-to-text transfer learning paradigm, explaining how it recasts all NLP tasks into a text-to-text format, using the same model and loss function across diverse tasks. The excerpt from [2212.05702] further elaborates on the T5 model's application in this paradigm, detailing its pre-training and fine-tuning processes.",
+              "missing_evidence": [],
+              "carried": true
+            },
+            "How have large language models been applied to classify medical conditions from discharge summaries?": {
+              "decision": "sufficient",
+              "reason": "The excerpts provide direct evidence of large language models being applied to classify medical conditions from discharge summaries. Specifically, the excerpt from [2312.14184] mentions applying LLMs to analyze clinical narratives, including patient discharge summaries, for MCI diagnosis. Additionally, [2210.12770] discusses ClinicalBERT trained on clinical text and discharge summaries for medical language inference tasks.",
+              "missing_evidence": [],
+              "carried": false
+            },
+            "What specific approaches have been used to detect mild cognitive impairment using text-to-text transfer learning?": {
+              "decision": "insufficient",
+              "reason": "The excerpts do not provide direct evidence of specific approaches using text-to-text transfer learning for detecting mild cognitive impairment. While [2312.14184] mentions applying LLMs to analyze clinical narratives for MCI diagnosis, it does not detail specific text-to-text transfer learning approaches. Similarly, [2402.01690] discusses NLP techniques for MCI detection but does not focus on text-to-text transfer learning.",
+              "missing_evidence": [
+                "specific text-to-text transfer learning approaches",
+                "detailed methods for MCI detection using transfer learning"
+              ],
+              "carried": false
+            }
+          }
+        },
+        {
+          "round": 3,
+          "iteration": 3,
+          "overall_decision": "sufficient",
+          "judged": [
+            "What specific approaches have been used to detect mild cognitive impairment using text-to-text transfer learning?"
+          ],
+          "carried": [
+            "What is the text-to-text transfer learning paradigm in NLP and how does it work?",
+            "How have large language models been applied to classify medical conditions from discharge summaries?"
+          ],
+          "complete": true,
+          "upgrades": 1,
+          "request_key": "52028d7da38578ad5f1b00f1e9568b8d1c5b909222cec76f78a40a3cb419fb78",
+          "attempt_keys": [
+            "52028d7da38578ad5f1b00f1e9568b8d1c5b909222cec76f78a40a3cb419fb78"
+          ],
+          "evidence": {
+            "What is the text-to-text transfer learning paradigm in NLP and how does it work?": {
+              "chunk_ids": [
+                "2506.23990::parent::0013",
+                "2212.05702::parent::0018",
+                "1910.10683::parent::0004",
+                "2007.16008::parent::0032",
+                "2012.07587::parent::0019",
+                "2210.06324::parent::0015"
+              ],
+              "evidence_key": "4b38ed650a3e74f5199995150ef652e627278979c00d08f1706f8a3fcf6f0bba"
+            },
+            "How have large language models been applied to classify medical conditions from discharge summaries?": {
+              "chunk_ids": [
+                "2403.08664::parent::0002",
+                "2501.14701::parent::0014",
+                "2312.14184::parent::0002",
+                "2311.10697::parent::0000",
+                "2401.15780::abstract",
+                "2210.12770::parent::0004"
+              ],
+              "evidence_key": "6bf86a7691703e9c3bf49ca8a9f0c7285e588a5ac12a2b139681898942abcb6a"
+            },
+            "What specific approaches have been used to detect mild cognitive impairment using text-to-text transfer learning?": {
+              "chunk_ids": [
+                "2402.01690::parent::0005",
+                "2403.08664::parent::0002",
+                "2009.12565::parent::0001",
+                "2312.14184::parent::0002",
+                "2401.15222::parent::0006",
+                "2402.01690::abstract"
+              ],
+              "evidence_key": "cf43ab77857b47756f075cb179b68cfab3b4eb37a189216dde0e2d1b57ab23ae"
+            }
+          },
+          "per_question_results": {
+            "What is the text-to-text transfer learning paradigm in NLP and how does it work?": {
+              "decision": "sufficient",
+              "reason": "The excerpt from [1910.10683] provides direct evidence of the text-to-text transfer learning paradigm, explaining how it recasts all NLP tasks into a text-to-text format, using the same model and loss function across diverse tasks. The excerpt from [2212.05702] further elaborates on the T5 model's application in this paradigm, detailing its pre-training and fine-tuning processes.",
+              "missing_evidence": [],
+              "carried": true
+            },
+            "How have large language models been applied to classify medical conditions from discharge summaries?": {
+              "decision": "sufficient",
+              "reason": "The excerpts provide direct evidence of large language models being applied to classify medical conditions from discharge summaries. Specifically, the excerpt from [2312.14184] mentions applying LLMs to analyze clinical narratives, including patient discharge summaries, for MCI diagnosis. Additionally, [2210.12770] discusses ClinicalBERT trained on clinical text and discharge summaries for medical language inference tasks.",
+              "missing_evidence": [],
+              "carried": true
+            },
+            "What specific approaches have been used to detect mild cognitive impairment using text-to-text transfer learning?": {
+              "decision": "sufficient",
+              "reason": "The excerpt from '2402.01690' provides direct evidence of specific approaches used to detect mild cognitive impairment using text-to-text transfer learning. It describes a deep learning method using NLP techniques, including Transformer-based modules (Sentence Embedding and Sentence Cross Attention) and a Multi-Layer Perceptron (MLP) for classification.",
+              "missing_evidence": [],
+              "carried": false
+            }
+          }
+        }
+      ],
+      "hits": [
+        "1910.10683",
+        "2312.14184"
+      ],
+      "citation_recall": 1.0,
+      "citation_precision": 0.2,
+      "adjusted_recall": 1.0,
+      "perfect_recall": true
+    },
+    {
+      "id": "Q085",
+      "type": "definition",
+      "outcome": "answered",
+      "verification_status": "needs_revision",
+      "iterations_used": 1,
+      "returned_citations": [
+        "1409.0473",
+        "1508.04025",
+        "2007.08557",
+        "2210.07074",
+        "2311.13475",
+        "2404.10636",
+        "2501.08496",
+        "2506.16078",
+        "2510.01167",
+        "2605.22658"
+      ],
+      "inline_citations": [
+        "1409.0473",
+        "1508.04025",
+        "2007.08557",
+        "2210.07074",
+        "2311.13475",
+        "2404.10636",
+        "2501.08496",
+        "2506.16078",
+        "2510.01167",
+        "2605.22658"
+      ],
+      "listed_not_inline": [],
+      "inline_not_listed": [],
+      "cited_papers": [
+        "1409.0473",
+        "1508.04025",
+        "2007.08557",
+        "2210.07074",
+        "2311.13475",
+        "2404.10636",
+        "2501.08496",
+        "2506.16078",
+        "2510.01167",
+        "2605.22658"
+      ],
+      "gold_papers": [
+        "2311.13475",
+        "2605.22658"
+      ],
+      "degraded": [],
+      "critic_rounds": [
+        {
+          "round": 1,
+          "iteration": 1,
+          "overall_decision": "insufficient",
+          "judged": [
+            "What is interpretable alignment in the context of machine translation?",
+            "How can interpretable alignment be applied to control formality features in machine translation outputs?"
+          ],
+          "carried": [],
+          "complete": true,
+          "upgrades": 0,
+          "request_key": "ee733c2558e7971f28dfc719b186269428583d46d8cf04f223ff9714fa0497fa",
+          "attempt_keys": [
+            "ee733c2558e7971f28dfc719b186269428583d46d8cf04f223ff9714fa0497fa"
+          ],
+          "evidence": {
+            "What is interpretable alignment in the context of machine translation?": {
+              "chunk_ids": [
+                "1409.0473::parent::0007",
+                "2605.22658::parent::0001",
+                "1508.04025::parent::0027",
+                "2210.07074::parent::0039",
+                "2510.01167::parent::0022",
+                "2404.10636::parent::0028"
+              ],
+              "evidence_key": "05b2335d4e8fcdbed13273122ea7b86fbd8c1a4ef6b53e41c7e55a89946f9cb9"
+            },
+            "How can interpretable alignment be applied to control formality features in machine translation outputs?": {
+              "chunk_ids": [
+                "2311.13475::parent::0034",
+                "1409.0473::parent::0007",
+                "1508.04025::parent::0027",
+                "2010.14233::parent::0002",
+                "2210.07074::parent::0039",
+                "2501.08496::abstract"
+              ],
+              "evidence_key": "9657f4a5fb61defb5392d41ccab6359d0a635e020056ec65914ea48f0b24d1f4"
+            }
+          },
+          "per_question_results": {
+            "What is interpretable alignment in the context of machine translation?": {
+              "decision": "sufficient",
+              "reason": "The excerpt from 'Neural Machine Translation by Jointly Learning to Align and Translate' provides direct evidence by explaining how interpretable alignment is achieved through a soft alignment model that computes probabilities of word alignments, making the process transparent and differentiable.",
+              "missing_evidence": [],
+              "carried": false
+            },
+            "How can interpretable alignment be applied to control formality features in machine translation outputs?": {
+              "decision": "insufficient",
+              "reason": "No excerpt directly addresses how interpretable alignment can be specifically applied to control formality features in machine translation outputs. The excerpts discuss alignment models and formality control in general but do not connect interpretable alignment to formality features.",
+              "missing_evidence": [
+                "specific methods for controlling formality via alignment",
+                "examples of formality feature alignment"
+              ],
+              "carried": false
+            }
+          }
+        },
+        {
+          "round": 2,
+          "iteration": 2,
+          "overall_decision": "insufficient",
+          "judged": [
+            "How can interpretable alignment be applied to control formality features in machine translation outputs?"
+          ],
+          "carried": [
+            "What is interpretable alignment in the context of machine translation?"
+          ],
+          "complete": true,
+          "upgrades": 0,
+          "request_key": "a0920681ea0f81d88ca97bf3d6037c40558e6f25d8bda772fb17dd6970d4592e",
+          "attempt_keys": [
+            "a0920681ea0f81d88ca97bf3d6037c40558e6f25d8bda772fb17dd6970d4592e"
+          ],
+          "evidence": {
+            "What is interpretable alignment in the context of machine translation?": {
+              "chunk_ids": [
+                "1409.0473::parent::0007",
+                "2605.22658::parent::0001",
+                "1508.04025::parent::0027",
+                "2210.07074::parent::0039",
+                "2510.01167::parent::0022",
+                "2404.10636::parent::0028"
+              ],
+              "evidence_key": "05b2335d4e8fcdbed13273122ea7b86fbd8c1a4ef6b53e41c7e55a89946f9cb9"
+            },
+            "How can interpretable alignment be applied to control formality features in machine translation outputs?": {
+              "chunk_ids": [
+                "2311.13475::parent::0034",
+                "2311.13475::parent::0026",
+                "2007.08557::parent::0035",
+                "2210.07074::parent::0039",
+                "2501.08496::abstract",
+                "2506.16078::parent::0000"
+              ],
+              "evidence_key": "0c55c7e483a5b25e686883fe185e778e399a2ae14448f9e432c4a1189ca89890"
+            }
+          },
+          "per_question_results": {
+            "What is interpretable alignment in the context of machine translation?": {
+              "decision": "sufficient",
+              "reason": "The excerpt from 'Neural Machine Translation by Jointly Learning to Align and Translate' provides direct evidence by explaining how interpretable alignment is achieved through a soft alignment model that computes probabilities of word alignments, making the process transparent and differentiable.",
+              "missing_evidence": [],
+              "carried": true
+            },
+            "How can interpretable alignment be applied to control formality features in machine translation outputs?": {
+              "decision": "insufficient",
+              "reason": "No direct evidence found on how interpretable alignment is applied to control formality features in machine translation outputs. The excerpts discuss formality control strategies, multilingual models, and code implementation but do not specifically address interpretable alignment.",
+              "missing_evidence": [
+                "interpretable alignment",
+                "specific methods for controlling formality features"
+              ],
+              "carried": false
+            }
+          }
+        }
+      ],
+      "hits": [
+        "2311.13475",
+        "2605.22658"
+      ],
+      "citation_recall": 1.0,
+      "citation_precision": 0.2,
+      "adjusted_recall": 1.0,
+      "perfect_recall": true
+    }
+  ]
+}

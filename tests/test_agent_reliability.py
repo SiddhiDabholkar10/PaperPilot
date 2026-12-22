@@ -15,7 +15,7 @@ from opentelemetry.trace import StatusCode
 from eval import agent_eval
 from src.agents import graph, llm_client
 from tests.test_agent_measurement import (  # noqa: F401 - the fixtures are used by name
-    REAL_CHAT_MODEL, FakeChat, FakeRetriever, _fakes, chunk, default_script, hooks, msgs, spans,
+    REAL_CHAT_MODEL, FakeChat, FakeRetriever, _fakes, chunk, critic_by_text, default_script, hooks, msgs, spans,
 )
 
 
@@ -118,12 +118,8 @@ def test_the_real_client_has_its_own_retries_off():
 
 # ── 4.1: nodes fall back once, retry malformed replies once ──────────────────
 
-def critic_once_insufficient(m, n):
-    decision = "insufficient" if n == 0 else "sufficient"
-    return json.dumps({"results": [
-        {"sub_question_index": 0, "decision": "sufficient", "reason": "ok", "missing_evidence": []},
-        {"sub_question_index": 1, "decision": decision, "reason": "thin", "missing_evidence": ["memory"]}],
-        "overall_decision": decision})
+critic_once_insufficient = critic_by_text(
+    lambda text, n: "insufficient" if text == "What is B?" and n == 0 else "sufficient")
 
 
 NODES = ["decomposer", "critic", "reformulator", "synthesizer", "verifier"]
@@ -314,11 +310,7 @@ def test_compare_names_each_difference():
 
 # ── 4.4: synthesizer state bugs ──────────────────────────────────────────────
 
-def always_insufficient_for_b(m, n):
-    return json.dumps({"results": [
-        {"sub_question_index": 0, "decision": "sufficient", "reason": "ok", "missing_evidence": []},
-        {"sub_question_index": 1, "decision": "insufficient", "reason": "thin", "missing_evidence": ["memory"]}],
-        "overall_decision": "insufficient"})
+always_insufficient_for_b = critic_by_text(lambda text, n: "insufficient" if text == "What is B?" else "sufficient")
 
 
 def test_evidence_gaps_reach_the_result():
@@ -629,12 +621,21 @@ def test_a_recovered_429_fails_the_gate_in_a_run(tmp_path, monkeypatch, waits):
     assert gate["passed"] is False and gate["live_errors"] == 1 and gate["questions_with_live_synthesis"] == 1
 
 
-class WriterOnlyChange(FakeRetriever):
-    """Text the critic never sees (after its 500 chars) changes; the synthesizer sees 800."""
+class ChangeAfter600(FakeRetriever):
+    """Text after character 600 changes: the writer sees 800 characters, and since plan 4.5 so does the critic."""
     def retrieve(self, query, **kwargs):
         chunks = super().retrieve(query, **kwargs)
         if "A" in query:
             chunks[0].text = chunks[0].text[:600] + "CHANGED " * 90
+        return chunks
+
+
+class ChangePast800(FakeRetriever):
+    """Text after character 900 changes: past what the writer (and the critic) is shown."""
+    def retrieve(self, query, **kwargs):
+        chunks = super().retrieve(query, **kwargs)
+        if "A" in query:
+            chunks[0].text = chunks[0].text[:900] + "CHANGED " * 90
         return chunks
 
 
@@ -669,11 +670,19 @@ def test_a_variant_run_with_the_same_evidence_is_comparable(tmp_path, monkeypatc
     assert by_node["synthesizer"] == {"write": 2}                       # the writer is fresh
 
 
-def test_writer_only_evidence_changes_are_caught_although_the_critic_hits(tmp_path, monkeypatch):
-    code, report = _evidence_runs(tmp_path, monkeypatch, WriterOnlyChange)
+def test_a_writer_visible_change_reaches_the_critic_too(tmp_path, monkeypatch):
+    """Before plan 4.5 the critic saw 500 characters and hit the cache here; now it sees the writer's 800."""
+    code, report = _evidence_runs(tmp_path, monkeypatch, ChangeAfter600)
     c = report["comparability"]
-    assert report["summary"]["llm"]["cache_by_node"]["critic"] == {"hit": 2}    # the critic saw no change
+    assert report["summary"]["llm"]["cache_by_node"]["critic"] == {"miss": 1, "hit": 1}   # Q054 hits Q059's new entry
     assert code == 9 and not c["comparable"] and c["evidence_mismatches"] == ["Q059", "Q054"]
+
+
+def test_a_change_past_what_the_writer_sees_changes_neither_prompt(tmp_path, monkeypatch):
+    code, report = _evidence_runs(tmp_path, monkeypatch, ChangePast800)
+    c = report["comparability"]
+    assert report["summary"]["llm"]["cache_by_node"]["critic"] == {"hit": 2}
+    assert code == 0 and c["comparable"] and c["evidence_mismatches"] == []
 
 
 def test_a_replayed_node_that_misses_makes_the_run_not_comparable(tmp_path, monkeypatch):

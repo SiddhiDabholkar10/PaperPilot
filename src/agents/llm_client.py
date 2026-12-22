@@ -33,6 +33,10 @@ The client keeps the `.invoke(messages)` the nodes already call, and adds:
    - write-only: every call is paid and stored, nothing is read (a measuring run);
    - replay (strict): every call must be answered from the cache; a miss raises
      CacheMissInReplay *before* any paid call, and nodes can't catch it (review of Stage B).
+   - required hits (plan 4.5, Stage C step 2): read-write with `read_nodes`, but a read node's
+     miss raises CacheMissInReplay before that request is paid for, instead of calling the
+     provider and storing the reply. Calls of the other nodes are live (and stored). Earlier
+     questions of the same run may already have been paid for.
    The key is the SHA-256 of the whole request: endpoint, model, every generation setting
    (temperature, max_tokens, extra_body such as a reasoning setting) and every message's role
    and text. The same settings build the real request, so the key can't describe a request
@@ -89,8 +93,9 @@ class LLMUnavailable(Exception):
 
 class CacheMissInReplay(BaseException):
     """
-    A strict replay found no cached reply. A BaseException on purpose: the nodes' `except
-    Exception` fallbacks can't swallow it, so the run stops before any paid call.
+    A strict replay, or a read node with required hits, found no cached reply. A BaseException on
+    purpose: the nodes' `except Exception` fallbacks can't swallow it, so the run stops before
+    that request is paid for.
     """
 
 
@@ -105,13 +110,17 @@ def request_fingerprint(request: dict) -> str:
 class LLMCache:
     """Completed LLM responses keyed by request fingerprint, in one SQLite file."""
 
-    def __init__(self, path, write_only: bool = False, read_nodes=None, replay: bool = False):
+    def __init__(self, path, write_only: bool = False, read_nodes=None, replay: bool = False,
+                 require_hits: bool = False):
         if write_only and (replay or read_nodes is not None):
             raise ValueError("a write-only cache reads nothing: no replay, no read_nodes")
+        if require_hits and (replay or not read_nodes):
+            raise ValueError("required hits need read_nodes and no replay (a replay already requires every hit)")
         self.path = Path(path)
         self.write_only = write_only
         self.read_nodes = frozenset(read_nodes) if read_nodes is not None else None
         self.replay = replay
+        self.require_hits = require_hits
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as conn:
             conn.execute(
@@ -121,7 +130,11 @@ class LLMCache:
 
     @property
     def mode(self) -> str:
-        return "write-only" if self.write_only else "replay" if self.replay else "read-write"
+        if self.write_only:
+            return "write-only"
+        if self.replay:
+            return "replay"
+        return "read-write, read nodes must hit" if self.require_hits else "read-write"
 
     def can_read(self, node: str) -> bool:
         return not self.write_only and (self.read_nodes is None or node in self.read_nodes)
@@ -148,14 +161,17 @@ class LLMCache:
             return conn.execute("SELECT COUNT(*) FROM responses").fetchone()[0]
 
 
-def set_llm_cache(path, write_only: bool = False, read_nodes=None, replay: bool = False) -> Optional[LLMCache]:
+def set_llm_cache(path, write_only: bool = False, read_nodes=None, replay: bool = False,
+                  require_hits: bool = False) -> Optional[LLMCache]:
     """
     Turn the response cache on (a file path) or off (None). write_only stores replies without
-    reading; read_nodes limits reading to those nodes; replay makes every call a required hit.
+    reading; read_nodes limits reading to those nodes; replay makes every call a required hit;
+    require_hits makes every call of a read node a required hit (the others are live).
     Returns the active cache.
     """
     global _cache
-    _cache = LLMCache(path, write_only=write_only, read_nodes=read_nodes, replay=replay) if path else None
+    _cache = (LLMCache(path, write_only=write_only, read_nodes=read_nodes, replay=replay, require_hits=require_hits)
+              if path else None)
     return _cache
 
 
@@ -315,8 +331,9 @@ class TracedLLM:
         status = CACHE_OFF if cache is None else CACHE_MISS if reads else CACHE_WRITE
 
         stored = cache.get(key) if reads else None
-        if stored is None and reads and cache.replay:
-            raise CacheMissInReplay(f"replay: no cached reply for {self.node} (attempt {self.calls}, key {key[:12]})")
+        if stored is None and reads and (cache.replay or cache.require_hits):
+            what = "replay" if cache.replay else "required hit"
+            raise CacheMissInReplay(f"{what}: no cached reply for {self.node} (attempt {self.calls}, key {key[:12]})")
 
         try_no = 0
         while True:

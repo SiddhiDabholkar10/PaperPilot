@@ -173,7 +173,8 @@ def run_reformulator(state: AgentState) -> AgentState:
     Strategy:
     - Preflight check for OPENROUTER_API_KEY
     - Use global context (all sub-questions + critic feedback)
-    - Use 8B model - reformulation is mechanical, not reasoning-heavy
+    - Use the reformulator's model (config LLM_MODELS) - reformulation is mechanical, not reasoning-heavy
+    - Only the reformulated sub-questions are searched again (plan 4.6); the rest keep their chunks
     - Expand vocabulary using missing_evidence terms
     - Track tried queries to avoid repetition
     - Fall back to keyword-expanded query if LLM fails

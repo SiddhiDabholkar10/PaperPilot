@@ -66,14 +66,61 @@ def default_script():
         "synthesizer": lambda m, n: json.dumps({
             "answer": "A improves speed [2401.00001]. B reduces memory [2401.00002].",
             "citations": ["2401.00001", "2401.00002"]}),
-        "verifier": lambda m, n: json.dumps({"claims": [
-            {"claim_index": 0, "claim": "A improves speed [2401.00001].", "citations": ["2401.00001"],
-             "status": "supported", "reason": "chunk says so"},
-            {"claim_index": 1, "claim": "B reduces memory [2401.00002].", "citations": ["2401.00002"],
-             "status": "supported", "reason": "chunk says so"}],
-            "verification_status": "passed", "verified_answer": ""}),
+        "verifier": verifier_by_text(),
         "other": lambda m, n: "hello",
     }
+
+
+def verifier_by_text(verdict=None, covered=None, part=None, relevant=None, covered_relevant=None, part_relevant=None):
+    """
+    A verifier reply (plan 4.7) for the claims it was sent, read from its message: verdict(sentence,
+    arxiv_id, n) per citation (default "supported"), covered(sentence, n) (default True),
+    part(sentence, n) the unsupported part (default ""), relevant(sentence, arxiv_id, n) (default
+    True; a relevant citation names the whole question as its question_part, an irrelevant one "");
+    covered_relevant(sentence, n) and part_relevant(sentence, n) are added only when given (step 2c).
+    n counts earlier verifier calls.
+    """
+    import re
+
+    def script(m, n):
+        question = re.search(r"^User's question \(context only\): (.*)$", m[1].content, re.M).group(1)
+        sent = re.findall(r"^\[(\d+)\] Sentence: (.*)\n    Citations: (.*)$", m[1].content, re.M)
+        claims = []
+        for i, sentence, cits in sent:
+            ids = [x.strip() for x in cits.split(",") if x.strip()]
+            citations = []
+            for a in ids:
+                rel = relevant(sentence, a, n) if relevant else True
+                citations.append({"arxiv_id": a, "verdict": verdict(sentence, a, n) if verdict else "supported",
+                                  "reason": "fake", "relevant": rel, "question_part": question if rel else ""})
+            entry = {"claim_index": int(i), "citations": citations,
+                     "covered": covered(sentence, n) if covered else True,
+                     "unsupported_part": part(sentence, n) if part else ""}
+            if covered_relevant:
+                entry["covered_relevant"] = covered_relevant(sentence, n)
+                entry["unsupported_part_relevant"] = part_relevant(sentence, n) if part_relevant else ""
+            claims.append(entry)
+        return json.dumps({"claims": claims})
+    return script
+
+
+def critic_by_text(decide):
+    """
+    A critic reply that judges each sub-question it was sent by its text: decide(text, n) gives
+    the decision, n counting earlier critic calls. Since plan 4.5 the critic is sent only the
+    sub-questions without a carried verdict, indexed from 0, so a fake can't judge by index.
+    """
+    import re
+
+    def script(m, n):
+        sent = re.findall(r"^\[(\d+)\] Sub-question: (.*)$", m[1].content, re.M)
+        results = []
+        for i, text in sent:
+            decision = decide(text, n)
+            results.append({"sub_question_index": int(i), "decision": decision, "reason": f"{decision} for {text}",
+                            "missing_evidence": [] if decision == "sufficient" else ["memory"]})
+        return json.dumps({"results": results})
+    return script
 
 
 def chunk(arxiv_id, n, text, method="hybrid", score=0.5):
@@ -403,13 +450,8 @@ def test_spans_one_per_node_with_llm_calls_under_their_node(spans):
 
 
 def test_spans_follow_the_reformulation_loop(spans):
-    def critic_once_insufficient(m, n):
-        decision = "insufficient" if n == 0 else "sufficient"
-        return json.dumps({"results": [
-            {"sub_question_index": 0, "decision": "sufficient", "reason": "ok", "missing_evidence": []},
-            {"sub_question_index": 1, "decision": decision, "reason": "thin", "missing_evidence": ["memory"]}],
-            "overall_decision": decision})
-    FakeChat.script["critic"] = critic_once_insufficient
+    FakeChat.script["critic"] = critic_by_text(
+        lambda text, n: "insufficient" if text == "What is B?" and n == 0 else "sufficient")
     with llm_client.track_usage() as calls:
         result = graph.run_agent("Compare A and B")
     assert result["iterations_used"] == 1
@@ -454,7 +496,7 @@ def test_graph_failure_is_an_agent_error(monkeypatch):
 def test_rescore_reproduces_the_frozen_v1_figures():
     s = agent_eval.rescore(agent_eval.FROZEN_AGENT_RESULTS)["summary"]
     assert s["questions"] == 100
-    assert s["outcomes"] == {"answered": 77, "synthesis_failed": 23, "no_evidence": 0, "agent_error": 0}
+    assert s["outcomes"] == {"answered": 77, "withdrawn": 0, "synthesis_failed": 23, "no_evidence": 0, "agent_error": 0}
     assert round(s["citation_precision_citing"], 3) == 0.253 and s["citing_answers"] == 77
     assert round(s["citation_precision_all"], 3) == 0.195
     assert round(s["citation_recall_all"], 3) == 0.627
@@ -527,9 +569,11 @@ def test_rescore_of_an_agent_report_with_the_inline_rule(tmp_path):
 def test_rescore_listed_reproduces_a_real_reports_citation_figures():
     report = json.loads(B1_REPORT.read_text(encoding="utf-8"))["summary"]
     s = agent_eval.rescore(B1_REPORT)["summary"]
-    for key in ("questions", "outcomes", "citation_recall_all", "citation_precision_all",
+    for key in ("questions", "citation_recall_all", "citation_precision_all",
                 "citation_precision_citing", "citing_answers", "papers_cited_per_citing_answer"):
         assert s[key] == report[key], key
+    # plan 4.7 added the "withdrawn" outcome; that report predates it (and had none)
+    assert s["outcomes"].pop("withdrawn") == 0 and s["outcomes"] == report["outcomes"]
 
 
 def test_citation_rule_needs_rescore(capsys):
@@ -630,14 +674,15 @@ def test_paid_run_writes_a_report_with_evidence_and_checked_spans(tmp_path, monk
     assert "text" not in q["evidence"]["retrieved"]["What is A?"][0]       # IDs only in the report
     assert q["llm"]["calls"] == 4 and q["llm"]["cache_hits"] == 0
     assert q["llm"]["finish_reasons"]["synthesizer"] == {"stop": 1}
-    # The second question's decomposer and synthesizer prompts contain its own text, so they
-    # miss; its critic and verifier prompts equal the first question's, so the cache answers them.
+    # The second question's decomposer, synthesizer and verifier prompts contain its own text (the
+    # verifier's holds the user's question since plan 4.7), so they miss; its critic prompt equals
+    # the first question's, so the cache answers it.
     q2 = report["questions"][1]
     assert [(c["node"], c["cache"]) for c in q2["llm_calls"]] == [
-        ("decomposer", "miss"), ("critic", "hit"), ("synthesizer", "miss"), ("verifier", "hit")]
-    assert q2["llm"]["cache_hits"] == 2 and q2["llm"]["provider_calls"] == 2
-    assert q2["llm"]["cost_usd"] == 0.0002 and q2["llm"]["cost_saved_usd"] == 0.0002
-    assert report["summary"]["llm"]["cache_hits"] == 2 and report["summary"]["llm"]["provider_calls"] == 6
+        ("decomposer", "miss"), ("critic", "hit"), ("synthesizer", "miss"), ("verifier", "miss")]
+    assert q2["llm"]["cache_hits"] == 1 and q2["llm"]["provider_calls"] == 3
+    assert q2["llm"]["cost_usd"] == 0.0003 and q2["llm"]["cost_saved_usd"] == 0.0001
+    assert report["summary"]["llm"]["cache_hits"] == 1 and report["summary"]["llm"]["provider_calls"] == 7
     assert report["run"]["llm_cache"]["entries_at_start"] == 0
     assert not out.with_name(out.name + ".partial.jsonl").exists()
 
