@@ -32,7 +32,8 @@ pydantic==2.13.4
 
 # --- API
 fastapi==0.111.0
-uvicorn==0.30.0
+# 0.58.0 (was 0.30.0): the MCP pilot's mcp 2.x needs >=0.31.1 (plan 4.9, Stage A)
+uvicorn==0.58.0
 
 # --- Tracing (OpenTelemetry)
 opentelemetry-api==1.42.1

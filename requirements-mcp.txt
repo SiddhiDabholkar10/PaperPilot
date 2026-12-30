@@ -1,0 +1,8 @@
+# The local MCP server pilot (plan 4.9: python -m src.mcp_server). Install after requirements.txt:
+#   pip install -r requirements-mcp.txt
+#
+# mcp 2.x needs uvicorn>=0.31.1; requirements.txt pins uvicorn 0.58.0 for it (checked 2026-12-29
+# in a fresh Python 3.11 venv with every other runtime pin fixed: pip check clean, the API starts).
+# Fallback if 2.x ever conflicts: mcp==1.12.4 fits the old uvicorn==0.30.0, but it runs
+# synchronous tools on the event loop, so the tools would have to become async.
+mcp==2.4.1

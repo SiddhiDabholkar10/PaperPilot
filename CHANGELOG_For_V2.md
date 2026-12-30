@@ -16,6 +16,282 @@ The record of **what changed in v2, why, and how we know it worked**. The plan (
 
 **Status:** 🔄 In progress (started 2026-12-19). Three stages agreed (user, 2026-12-19): **A measure** (4.0, plus 4.8's compile-once and docstring), **B a reliable, honest writer** (4.1 → 4.4 → 4.3 → 4.2, measured one at a time), **C the loop, the verifier and Checkpoint 4** (4.5 + 4.6, then 4.7). Models stay as today throughout (choice per agent at 5.0). **Stage A: offline work done; review round 1 fixed (2 blockers, 1 nitpick); Checkpoint 4 thresholds frozen; the two paid "before" runs done ($0.138: failures 4 and 1 of 10, precision on citing answers 0.389 / 0.308); ✅ signed off (2026-12-20)**, committed as `26171d0`. **Stage B: steps 0–2 (cache tooling, 4.1, 4.4) done, $0; free replays of Run 1: 85/85 hits, 0 differences; review blocker (content on spans) fixed; 4.1 signed off; 4.3 probe passed ($0.0015); 4.3 built offline (committed as `f2960cb`); 4.3 variant runs done ($0.086): A failed the writer gate in both runs (3 replies cut off by reasoning, all rescued at 8,000), B passed both (20/20 `stop` first try, 0 reasoning tokens, 0 failures); B made the config default; 4.3 ✅ signed off; committed as `eaebd34`. 4.2 part 1: inline-only re-score of B1 / B2 ($0): recall 0.933 / 0.900, precision on citing answers 0.339 / 0.297 (gate 0.50); baseline signed off; re-score fallback blocker fixed; 4.2 part 1 ✅ signed off, committed as `1a4b148`. 4.2 part 2a (grouped citations in the synthesizer): review blockers (2) fixed, ✅ signed off, committed as `ea05f1e`. 4.2 part 2b: evidence gaps shown in the API and the frontend, committed as `7b66ac3`; the new writer prompt (two drafts, $0.0295 in paid runs) closed as measured and rejected (draft 1: precision 0.733, recall 0.533; draft 2: 0.417 / 0.750; gates 0.50 / 0.80), the committed prompt stays, and evidence selection and citation support move to 4.5 and 4.7. Step 5, a fully fresh dev run ($0.0646): 10/10 answered, writer gate passed, 0 degraded; inline precision 0.345, recall 0.917 (similar to B1 / B2, descriptively). **Stage B ✅ signed off (2026-12-20). Stage C plan ✅ approved; step 1 built offline ($0: 4.6, 4.5, the replay controls); review: 2 blockers fixed (strict critic indexes; per-round critic verdicts with request keys and evidence in the report); 45 new tests, 28/28 mutations, 957 pass; ✅ step 1 signed off; step 2 run 1 ($0.0432): loop and recall gates passed (8 of 10 with ≤ 1 repeat round; recall 0.883), inline precision 0.251 < 0.30 ❌; run 2 not made; review chose a free audit ((c)): my repeat-excerpt explanation corrected; step 2b offline: a critic rule for relation sub-questions (Q067) and `eval/critic_probe.py` to test it on run 1's exact requests (dry run: checks passed, about $0.013); 966 pass; review: ✅ relation rule approved, 2 probe blockers fixed (flips count explicit verdicts only, unjudged / failed / not sent counted apart; a fatal provider error stops the probe, exit 7), output path checked first and published without overwriting; 973 pass; ✅ step 2b signed off; paid probe ($0.0130): 30/30 judged, sufficient 19 → 17 (3 s→i, 1 i→s); Q067 sub-question 3 now insufficient with the link named, sub-question 2 still sufficient (missing question context is plausible, unchecked); review: rule 5 kept as a candidate, question-context change approved offline, full run held, 4.7 reviewed separately first; question-context change built offline (14 new tests, 16/17 mutations with 1 equivalent, 987 pass); ✅ approved for the second probe; baseline-guard nitpick fixed (988 pass); paid context probe ($0.0124): Q067 sub-question 2 still sufficient (the critic matches the word "limitations" in ToolFactory's own text), 2 i→s reversing rule 5's stricter calls; no measured gain; ✅ review: context change reverted (981 pass; baseline guard and cost fix kept, 7/7 mutations), rule 5 a candidate, full run held, **step 2b closed** and ✅ signed off; next: plan 4.7 (step 3) for review (plan revised after review: 3 blockers fixed; free measurements: the loop rarely helps, 6 upgrades and 3 flip-flops in 60 round steps; the critic sees 2 × 500 characters while the writer sees up to 6 × 800); for review.**
 
+### 4.9 MCP server pilot: plan draft 2 ✅ approved (reviewer, 2026-12-29); Stage A ✅ signed off; Stage B ✅ signed off (the paid-call hold lifted after the failed-synthesis fix); Stage C ✅ signed off; **4.9 ✅ complete** (reviewer, 2026-12-30)
+
+#### Stage C: the live pilot (started 2026-12-29)
+- **Registered** with the user's approval, from the repo:
+  ```
+  claude mcp add paperpilot --scope local -e PYTHONPATH=<repo> -- <repo>\venv\Scripts\python.exe -m src.mcp_server
+  ```
+  The entry is in `%USERPROFILE%\.claude.json`, under this project only; not in git. `PYTHONPATH` lets `-m src.mcp_server` import from any starting folder. The data paths and `.env` are already absolute (`config.BASE_DIR`). To undo: `claude mcp remove paperpilot -s local`.
+- Two shell notes: PowerShell's `claude.ps1` swallows `--`, so the command runs from Bash; and `-e` takes several values, so the server name goes before it.
+- **`claude mcp get paperpilot`:** `✔ Connected`. Claude Code launched the real entry point and completed the handshake.
+- **The free tools, live, through the SDK's stdio client** (2026-12-30, $0; `PYTHONUTF8` unset): the real entry point, the real retriever, the v2 database and Pinecone. This session started before the registration, so its tools weren't loaded yet.
+  - **`corpus_stats`:** `v2`, 803 papers, 27,877 parent chunks, 89,694 child chunks, 803 abstracts (7.2 s on the first call: the database helpers import the retrieval stack).
+  - **`get_paper`:** `1706.03762` and `arXiv:1706.03762v7` both give "Attention Is All You Need" (2017, 177,284 citations); `9999.99999` gives the "not in the corpus" tool error.
+  - **`search_papers`**, `top_k=5`: each returned 5 ranked chunks + 5 abstract supplements; texts cut to 800 characters where longer. 5.7 s for the first (waiting for the warm-up), 0.2 s each after.
+    - "rotary position embeddings": RoFormer (2104.09864) first.
+    - "parameter-efficient fine-tuning with low-rank adapters": rsLoRA (2312.03732) first, then a survey and Shears.
+    - "sparse autoencoders for interpreting language model features": SegCompass (2605.22658), then other SAE and interpretability papers.
+  - **Stdout stayed clean:** the retriever's loading messages ("Embedding model loaded on cuda", "Pinecone connected: paperpilot-v2", "BM25 loaded (parent chunks): 27877 documents") went to the server's stderr, and every reply arrived intact.
+- **`ask_question`, live** (2026-12-30; the user approved 3 calls, about $0.02; through the SDK's stdio client, as above):
+  - **Q1 (comparison), "How does LoRA compare with full fine-tuning in terms of parameter efficiency and performance?"**
+    - 31.9 s; 2 sub-questions, both judged sufficient in round 1 (0 repeat rounds).
+    - A 1,046-character answer with 3 citations (2401.04151, 2404.09022, 2210.04802); verification **passed**, 5 of 5 claims kept.
+    - **The tool worked; my client script didn't:** it printed the answer to its own cp1252 console and crashed on the answer's "ΔW", before saving the result. Recovered from the server's log, which printed the "Δ" correctly. The exact cost was lost (4 LLM calls; about $0.003 at Q2's rate).
+    - Not re-run: that would have been a 4th paid call. The script was fixed (UTF-8 console, saved after every call) before Q2.
+  - **Q2 (bridge), "What did RoFormer propose, and how have later language models used rotary position embeddings?"**
+    - 30.6 s; 4 LLM calls, **$0.002839** (cost complete); 0 repeat rounds, 0 degraded; verification **passed**.
+    - 4 citations: RoFormer 2104.09864, Scavenging Hyena 2401.17574, Found in the Middle 2403.04797, Emergent Abilities 2404.02204.
+    - The answer states RoPE's relative-position rotation, its adoption (GPT-NeoX, Llama, Falcon), and later changes (Ms-PoE, Position Interpolation, base-value tuning).
+  - **Q3 (aggregation), "What methods have been used to interpret language model features with sparse autoencoders?"**
+    - 47.1 s; 7 LLM calls, **$0.004474** (complete); 1 repeat round, 0 degraded; verification **passed**.
+    - 6 citations (2501.18838, 2504.15133, 2506.09967, 2605.22658, 2605.22679, 2605.22719).
+    - The answer covers SAE basics, polysemanticity, Towards/Scaling Monosemanticity, Gemma Scope, SAE-V, SegCompass, Resa and SAE feature steering.
+    - **Session after Q3:** 2 of 5 calls used, $0.007313, complete.
+  - **Spend:** $0.0073 measured, plus Q1's unmeasured about $0.003, so **about $0.010** in all, under the $0.02 estimate. Phase 4 spend was about $1.077 before Stage C.
+  - **Timing:** 31–47 s per call, well inside the client's 900 s read timeout. Inside Claude Code, the tool timeout still has to be checked.
+  - **For 5.3 (answer quality, noted, not changed):**
+    - Q3's evidence-gaps line is cut off mid-word ("…interpret features extrac."): the agent's `evidence_gaps` shortens the sub-question text. Seen through the MCP, not caused by it.
+    - Q3, an aggregation question, cites 6 papers with a long answer, in line with Checkpoint 4's aggregation pattern (7.1 papers cited per answer).
+- **Review of Stage C (reviewer, 2026-12-30): partially approved.** 4.9 is not complete until Claude Code itself calls all four tools successfully, `ask_question` included (one call, about $0.006, with the user's approval).
+- **All four tools called by Claude Code itself** (2026-12-30; a session started after the registration, so the `paperpilot` tools were loaded as `mcp__paperpilot__*`; no client script):
+  - **`corpus_stats`** ($0): `v2`, 803 papers, 27,877 parent chunks, 89,694 child chunks, 803 abstracts (the same as the SDK-client check).
+  - **`get_paper("1706.03762")`** ($0): "Attention Is All You Need", 2017, 8 authors, 177,284 citations, abstract, TL;DR and `https://arxiv.org/abs/1706.03762`.
+  - **`search_papers("rotary position embeddings")`** ($0, default `top_k=10`): 10 ranked chunks + 10 abstract supplements. RoFormer (2104.09864, "Proposed approach") first; then 2404.09022, 2404.02204, 1910.10683, 2401.17574, 2403.04797. Generic positional-embedding chunks (2311.13475, 2211.16934) ranked low. Texts cut to 800 characters, marked `truncated`.
+  - **`ask_question`** (one call, approved by the user; **$0.004786**, cost complete): "What problems does the Transformer's self-attention have with long contexts, and what methods have been proposed to address them?"
+    - 5 LLM calls; 0 repeat rounds (`iterations_used: 0`); 0 degraded; no evidence gaps.
+    - The answer covers the O(n²) cost, Sparse Transformers, Reformer (LSH), Linformer, Performer, and Longformer / BigBird.
+    - 6 citations: 1706.03762, 1904.10509, 2307.07982, 2311.12351, 2402.05964, 2506.15714, each with its title from the database.
+    - **`verification_status: needs_revision`:** the verifier marked the last sentence inline: `(unverified: "reduce the quadratic bottleneck, enabling Transformers to handle longer sequences")`. Q1–Q3 all passed. Here the verifier flagged one weakly supported claim and the answer showed the flag, which is the intended behaviour. It is not a failure of the tool.
+    - **Session:** 1 of 5 calls used, $0.004786. The count started at 1, so this session's server is a new process.
+    - **Timing, from Claude Code's own MCP log** (`%LOCALAPPDATA%\claude-cli-nodejs\Cache\<project>\mcp-logs-paperpilot\2026-12-30T06-10-06-413Z.jsonl`; the session's chat view doesn't show durations):
+      - "Successfully connected (transport: stdio) in 951ms", against a 30,000 ms startup limit; the warm-up runs in the background.
+      - `corpus_stats` 120 ms, `get_paper` 3 ms, `search_papers` 1 s.
+      - `ask_question`: "still running (30s elapsed)", then **"completed successfully in 36s"**. Claude Code received the full result without timing out.
+      - Negotiated protocol **2026-07-28** (the SDK's "modern" era); the raw stdio test uses the 2025-11-25 handshake. Both work.
+  - **Stage C spend:** about $0.010 (Q1–Q3) + $0.0048 = **about $0.015**, under the $0.02 estimate. Phase 4 spend is about $1.092.
+- **For the reviewer:** the hold's condition is met. Claude Code itself called all four tools successfully: the three free tools and one approved `ask_question`, all through the registered `paperpilot` server, with no client script. The one paid call cost $0.0048 and returned within Claude Code's timeout. Its `needs_revision` status is the verifier working: one unsupported closing sentence was flagged in the answer. The cut-off evidence-gaps text and over-citing are still noted for 5.3. Requested: 4.9 sign-off. Nothing is committed yet; the commit waits for the user's approval.
+
+- **Final review (reviewer, 2026-12-30): ✅ approved; Stage C and 4.9 complete, no blockers.**
+  - All three "done when" criteria are met: Claude Code called all four tools through the registered server; 1187 tests pass; the protected-code diff against `2919c40` is empty (the reviewer checked it too).
+  - The paid call ($0.004786) returned before Claude Code's timeout, and `needs_revision` was a valid result.
+  - The cut-off evidence gaps and over-citing stay tracked for 5.3.
+  - Committed locally with the user's approval (no push).
+
+#### Stage B: the four tools (2026-12-29, $0), for review
+**Built** in [server.py](src/mcp_server/server.py), as planned:
+- `Backends`: PaperPilot's existing public functions, imported on first use:
+  - the warm-up `get_retriever()` + `compiled_graph()`;
+  - `pass_budgets`, `AGENT_INCLUDE_ABSTRACTS`, `run_agent` and `track_usage`;
+  - `app.connect_database` / `get_paper_meta` / `DatabaseUnavailable`, looked up at call time;
+  - `active_layout().name`.
+- `PaperPilotTools`: the four tools and the session state.
+- `build_paperpilot_server()`: registers the tools (synchronous; the SDK runs them in worker threads) and gives the client a short `instructions` text: which tools are free, that `ask_question` is paid and limited.
+- [__main__.py](src/mcp_server/__main__.py) now serves the real tools.
+
+**The tools:**
+- **`search_papers`:**
+  - `dict(pass_budgets(retriever.layout.name, 0))` (a copy), then `top_k` set on the copy; `retrieve(query=, top_k=, top_k_dense=, top_k_bm25=, use_parent=True, include_abstracts=AGENT_INCLUDE_ABSTRACTS)`.
+  - `top_k` is `Annotated[int, Field(ge=1, le=20)]`, so the schema shows the bounds and a bad value is refused by validation.
+  - Returns `ranked` and `abstract_supplements` counts with the results; texts cut to 800 characters, with `truncated`.
+- **`get_paper`:** `normalize_arxiv_id()` (whitespace, `arXiv:` in any case, `v<n>`), then `app.get_paper_meta()`; adds the arXiv URL.
+- **`corpus_stats`:** the index name and the four counts through `app.connect_database()`; `null` for a missing table.
+- **`ask_question`:**
+  - `run_agent` inside `track_usage()`; `usage_cost()` sums the replies' costs. A failed try has no reply and costs nothing; a reply without `cost` makes the total incomplete.
+  - Returns the agreed fields, plus `llm_calls` and `session` (calls used / limit, cost, complete).
+  - An `error` result or an exception is a `ToolError` naming the error, this call's cost and the calls used; the cost is kept in the session total.
+  - A citation's title comes from `get_paper_meta` (`null` if the lookup fails; the answer stands).
+
+**Order inside `ask_question`, and two choices the plan left open:**
+1. An empty question is refused, and nothing is counted.
+2. The warm-up is awaited first, so a load failure spends nothing and counts nothing.
+3. **One run at a time, refused rather than queued** (my choice): the run lock is taken without waiting. A call that arrives while another runs gets "another question is still running" and is **not** counted. A queued call would wait out the first run's minute and likely time out the client.
+4. The slot is checked and counted under its lock, before the run; a run that fails still counts.
+5. The run, then the cost added to the session.
+
+The run lock is released only when the worker finishes, so after a client gives up, the slot stays taken until the agent's run is done and accounted.
+
+**A finding about the SDK (test design, no code change):** mcp 2.4.1's in-memory `Client(server)` ignores both `read_timeout_seconds` and cancellation; it waited for the tool (probe: 4.0 s for a 4 s tool with a 0.5 s timeout). Over real stdio both work (`RequestTimeoutError` after 0.50 s). So the client-timeout test runs over stdio, with [mcp_stdio_tools_fake.py](tests/mcp_stdio_tools_fake.py): the real tools, a fake agent that waits for a release file, and a temporary database.
+
+**Tests:** 30 new in [test_mcp_server.py](tests/test_mcp_server.py), through `Client(server)` with a fake retriever and agent, the real `pass_budgets` and config, and the real `app.get_paper_meta` with `app.connect_database` pointed at a temporary SQLite file opened read-only.
+- **The tool list:** the 4 names; `top_k` minimum 1, maximum 20, default 10; `query` required; "PAID" in `ask_question`'s description.
+- **`search_papers`:**
+  - the exact retrieval arguments for a `top_k=20` search and then a default one (`top_k` 10, dense 30, BM25 10, `use_parent=True`, abstracts from config), and `AGENT_RETRIEVAL["v2"]["first"]` unchanged;
+  - 3 ranked + 2 supplements = 5 results, in that order;
+  - 800-character truncation and the result fields;
+  - an empty query and `top_k` 0 or 21 refused without a search;
+  - a failing search's message.
+- **`get_paper`:** 4 spellings found (`arXiv:` prefix, case, spaces, `v5`, `v12`); an old-style ID; not found; empty.
+- **`corpus_stats`:** all 4 counts; `null` without `child_chunks`. Both database tools return the `DatabaseUnavailable` message with its restore hint.
+- **The warm-up:** with a failed warm-up, `corpus_stats` and `get_paper` answer and `search_papers` returns the load error (tried once); one load across 3 searches and an `ask_question`.
+- **`ask_question`:**
+  - the fields, the titles (one missing), cost 0.003 from 3 ledger entries (one a failed try), the session, and no trace or evidence;
+  - a reduced agent (`answer`, `citations` only): `verification_status` `unknown`;
+  - a reply without cost: the call and the session `cost_complete: false`, with the known part kept;
+  - an `error` result and an exception: tool errors, counted, cost kept;
+  - the limit: the 3rd of 2 refused without calling the agent;
+  - an empty question not counted;
+  - the environment setting (valid, default, two invalid);
+  - two concurrent requests for the last slot: the agent runs once, one refused, 1 counted;
+  - `corpus_stats` answered while a fake agent is paused;
+  - **over stdio:** a client timeout (1 s) on a paused run, then `corpus_stats` answered, a second question refused as busy (not counted), the run released, then a third question: calls used 2, session cost $0.004.
+
+**Checks:**
+- **Sabotage**, each reverted, the file compared byte for byte:
+  1. Without the budgets copy: 3 tests fail. The shared configuration really changed, so later searches failed too.
+  2. Counting only successful runs: 2 fail.
+  3. A missing cost read as complete: 2 fail.
+- **The real entry point** (`python -m src.mcp_server`, through the SDK's stdio client): handshake, and the 4 tools listed.
+- `pyflakes` clean.
+- **Full suite: 1181 pass** (1151 + 30).
+- `git diff 2919c40 -- src/agents src/retrieval eval app.py`: empty.
+
+**For the reviewer:** (1) the tools and their tests; (2) the refuse-not-queue choice for a second concurrent `ask_question`, and the order (empty question and warm-up before the count); (3) the timeout test over stdio; (4) then Stage C (live in Claude Code: the free tools, then 2–3 approved `ask_question` calls, about $0.02).
+
+#### Review of Stage B (reviewer, 2026-12-29): the three free tools approved for Stage C; paid calls held for one fix; each claim checked first ($0)
+| Finding (reviewer) | Checked | Resolution |
+|---|---|---|
+| 🔴 Blocker for paid calls: when the writer gives up, the agent returns the fallback text ("Unable to synthesize…") with `synthesis_status="failed"` and `synthesis_error`, but no `error`; the wrapper checked only `error`, so Claude Code would get the fallback as a successful answer | ✅ [synthesizer.py:434-446](src/agents/synthesizer.py#L434) writes the fallback and `SYNTHESIS_FAILED`; [graph.py:278](src/agents/graph.py#L278) passes the status on without an `error` key; the eval's outcome rules ([agent_eval.py:177-203](eval/agent_eval.py#L177)) count it as `synthesis_failed`, and a blank answer too | `agent_failure(result)` applies the eval's rules after the usage is recorded: an `error`; `synthesis_status == "failed"` (with `synthesis_error` when present); a blank answer (added from the same rules). Each is a `ToolError` with the cost; the call counts and the session keeps the cost. A reduced agent without `synthesis_status` is judged by its answer alone; an honest `no_evidence` answer is still an answer. 6 new tests: the fallback text with a recorded $0.002 and no `error` key (tool error naming `synthesis_error`, no fallback text, 1 call used, session $0.002); a failed status without its error text; a blank answer; `ok`, `no_evidence` and no status returned as answers. With the status check removed, the 2 failed-synthesis tests fail; restored, 43/43 pass. Full suite: 1187 pass |
+
+A local MCP server over stdio, so Claude Code (or Claude Desktop) can use PaperPilot as tools. Plan rules from [4.9](paperpilot-v2-plan.md): a thin wrapper (no agent or retriever change), no dependence on a particular agent, separate requirements, load once, a small budget. Built on a new branch `v2/4.9-mcp-pilot` from `2919c40`, in this folder (user, 2026-12-22). Nothing pushed.
+
+#### Stage A: dependencies and skeleton (2026-12-29, $0), for review
+**Throwaway venv** (Python 3.11.9, in the session scratchpad, outside the repo):
+- **Installed:** `requirements.txt` with `uvicorn>=0.31.1` in place of the pin, plus `mcp==2.4.1` and `requirements-dev.txt`. `torch==2.11.0` came from PyPI (CPU, as the file's note says).
+- **Result:** `mcp` 2.4.1 and `uvicorn` **0.58.0**; every other pin kept (fastapi 0.111.0, starlette 0.37.2, pydantic 2.13.4, langchain-core 0.3.63, langgraph 0.2.60, opentelemetry-api 1.42.1, python-dotenv 1.0.0). **`pip check`: no broken requirements.**
+- **Compared with the main venv:** the fresh resolution also picked newer versions of many unpinned packages (for example anyio 4.17.0, httpx 0.29.0, packaging 24.2). Those come from resolving from scratch, not from `mcp`. The changes `mcp` itself brings are the dry run's (below).
+- **The API starts** (`uvicorn app:app`): `GET /` 200, `GET /openapi.json` 200 with the 5 routes.
+- **Tests:** the new tests pass (7/7). The stdio tests ran without `PYTHONUTF8`, so with cp1252 pipes, as Claude Code launches the server on Windows.
+
+**A finding, fixed:** the first stdio run failed. The SDK moves descriptor 1, not Python's encoding, so `sys.stdout` stayed cp1252 and `print("→ α")` raised inside the warm-up before reaching any pipe. `serve_stdio` now makes both `sys.stdout` and `sys.stderr` UTF-8 with `backslashreplace`. That's safe for the protocol, which the SDK claims by its descriptor and writes through its own UTF-8 layer.
+
+**Leak protection, checked by sabotage** (each reverted, files compared byte for byte):
+- a `print` before the transport starts;
+- removing the flush at every line and the lifespan's final flush.
+
+Each put a non-JSON line on stdout and failed the stdio test.
+
+**Main venv, installed after the checks:** `pip install -r requirements-mcp.txt uvicorn==0.58.0`.
+- **`pip freeze` before → after:** exactly the recorded changes. 11 new packages (`mcp`, `mcp-types`, `httpx2`, `httpcore2`, `jsonschema`, `jsonschema-specifications`, `referencing`, `rpds-py`, `PyJWT`, `pywin32`, `truststore`), `uvicorn` 0.30.0 → 0.58.0, `idna` 3.16 → 3.22; nothing else.
+- **`pip check`:** output identical before and after (13 existing lines: the known eval conflicts, ragas and arxiv/requests, and other tools' packages in this venv); nothing new.
+- The API starts with uvicorn 0.58.0.
+
+**What was built:**
+- `src/mcp_server/__init__.py`: a docstring only, imports nothing.
+- `src/mcp_server/server.py`:
+  - `WarmUp`: loads once in a background thread; `wait()` returns the result, re-raises a failure to every waiter, or times out with a message.
+  - `build_server()`: an `MCPServer("paperpilot")`, `log_level="WARNING"`, whose lifespan starts the warm-up (after `stdio_server()` has claimed stdout) and flushes `sys.stdout` on the way out, while descriptor 1 still points at stderr.
+  - `serve_stdio()`: UTF-8 with backslash escapes on both streams, line buffering on `sys.stdout`, `server.run("stdio")` with no stream passed.
+- `src/mcp_server/__main__.py`: `python -m src.mcp_server`, no tools yet (Stage B).
+- `requirements-mcp.txt`: `mcp==2.4.1`, with the fallback note.
+- `requirements.txt`: `uvicorn==0.58.0`, with a comment.
+
+**Tests** ([test_mcp_server.py](tests/test_mcp_server.py); skipped if `mcp` isn't installed):
+- the warm-up (loads once however often it is started or awaited; a failure reaches every waiter; a timeout message);
+- the stream setting;
+- the in-memory `Client(server)` handshake, tool discovery and a call (the lifespan starts the warm-up);
+- **raw stdio** with [mcp_stdio_fake.py](tests/mcp_stdio_fake.py): the 2025-11-25 handshake, `tools/list` and `tools/call`. The warm-up and the tool `print("→ α")`, `os.write(1, …)` and a partial line without a newline. Every stdout line until EOF (shutdown included) is JSON-RPC; all five prints are on stderr and none on stdout;
+- **the SDK's stdio client** (`Client(StdioServerParameters(...))`): handshake, discovery and a call.
+
+**Checks:**
+- **The real entry point** (`python -m src.mcp_server`, through the SDK stdio client): handshake completed, server `paperpilot`, 0 tools.
+- `pyflakes` clean on the new files.
+- **Full suite: 1151 pass** (1144 + 7).
+- `git diff 2919c40 -- src/agents src/retrieval eval app.py`: empty.
+
+**For the reviewer:** (1) Stage A's checks and the `uvicorn` pin; (2) the stdout/stderr UTF-8 finding; (3) then Stage B (the four tools). The throwaway venv stays in the scratchpad until Stage A is signed off.
+
+#### Free checks behind the plan (2026-12-29, nothing installed)
+- **Dependencies** (`pip install --dry-run --report` against the venv):
+  - `mcp` 2.4.1 unconstrained: `uvicorn` 0.30.0 → 0.58.0 (it needs `uvicorn>=0.31.1`), about 12 new packages.
+  - **`mcp` 2.4.1 with every other project pin held** (fastapi, starlette, pydantic, OpenTelemetry, python-dotenv, LangChain, LangGraph) and `uvicorn>=0.31.1`: resolves. It changes `uvicorn` 0.30.0 → 0.58.0 and `idna` 3.16 → 3.22 (not pinned), and adds `mcp`, `mcp-types`, `httpx2`, `httpcore2`, `jsonschema`, `jsonschema-specifications`, `referencing`, `rpds-py`, `PyJWT`, `pywin32` and `truststore`. A dry run against the installed venv, not a full resolution: Stage A does that.
+  - `mcp` with the original pins as constraints: the resolver selected **1.12.4** (5 new packages, nothing changed). **The fallback** if Stage A finds a larger conflict with 2.4.1.
+  - `fastmcp` 4.2.12 (standalone): `starlette` → 1.11.2 (breaks `fastapi 0.111`) and `opentelemetry-api` → 1.46.2. Rejected.
+- **The SDK 2.4.1 source** (wheel downloaded and read, not run):
+  - FastMCP is renamed `MCPServer` (`mcp.server.mcpserver`); `mcp.server.fastmcp` raises with a migration note.
+  - `stdio_server()` points descriptor 1 at stderr while it serves and writes the protocol to a private duplicate, Windows handles included (`stdio.py:166-183`), **only when no `stdout` is passed**.
+  - Synchronous tools run in a worker thread (`anyio.to_thread.run_sync`, `func_metadata.py:211`). In 1.12.4 they are called directly on the event loop (`func_metadata.py:89`).
+  - The in-memory test client is `mcp.client.Client(server)`.
+- **`run_agent` prints progress to stdout** ([graph.py:212](src/agents/graph.py#L212), and every node). Over stdio, stdout is the protocol channel.
+- **The active database (v2):** `papers` 803, `parent_chunks` 27,877, `child_chunks` 89,694, `abstract_chunks` 803. v1's has no `child_chunks`.
+- **The API's read-only helpers** ([app.py](app.py)): `connect_database()`, `get_paper_meta()` (exact `arxiv_id` match) and `get_corpus_stats()`.
+- **`pass_budgets(name, 0)`** returns the shared dict inside `config.AGENT_RETRIEVAL` ([config.py:233](src/config.py#L233)), not a copy.
+- **Abstract supplements** are appended after the `top_k` ranked chunks ([retriever.py:854](src/retrieval/retriever.py#L854)).
+
+#### Design
+- **Package: `mcp==2.4.1`** in `requirements-mcp.txt`, and the `uvicorn` pin in `requirements.txt` moved to the version Stage A records (0.58.0 in the dry run), if Stage A passes. Otherwise `mcp==1.12.4` with the original pins, and then every tool must be `async` and run blocking work in a worker thread (1.12.4 runs synchronous tools on the event loop). The server lives in `src/mcp_server/`, not `src/mcp/`, which would shadow the SDK.
+- **Files:**
+  - New: `src/mcp_server/__init__.py` (empty, imports nothing), `server.py` (the tools, with replaceable backends), `__main__.py` (`python -m src.mcp_server`); `requirements-mcp.txt`; `tests/test_mcp_server.py`; a small stdio script under `tests/` for the subprocess test.
+  - Changed: `requirements.txt` (the `uvicorn` pin only, if Stage A passes), the changelog and the plan.
+  - No change to `src/agents/`, `src/retrieval/`, `eval/` or `app.py`.
+- **Stdout (the SDK's own protection):**
+  - `__main__.py` reconfigures stderr to UTF-8 with `errors="backslashreplace"` and calls `server.run("stdio")` with no explicit `stdout`, so the SDK diverts descriptor 1 to stderr.
+  - Nothing noisy is imported at module level: the agent stack (`src.agents`, `app`) is imported only inside the warm-up and the tools, after the transport owns stdout.
+- **Load once, in the background:** a warm-up thread, started once the server is serving, imports and builds `get_retriever()` and `compiled_graph()`. Tools that need them wait for it in their worker thread. A warm-up failure is recorded, and those tools return it as a tool error.
+- **`get_paper` and `corpus_stats` don't need the models.** They use only the database helpers, so they work when warm-up failed or hasn't finished.
+- **Tools** (synchronous functions, run by the SDK in worker threads; public functions only, no agent internals such as trace step names):
+
+| Tool | Does | Cost | Notes |
+|---|---|---|---|
+| `search_papers(query, top_k=10)` | `budgets = pass_budgets(retriever.layout.name, 0).copy()`, then `budgets["top_k"] = top_k` on the copy; `retriever.retrieve(query, top_k=…, top_k_dense=…, top_k_bm25=…, use_parent=True, include_abstracts=AGENT_INCLUDE_ABSTRACTS)`: the agent's first-pass search | Free (one Pinecone query) | **`top_k` = ranked chunks before abstract supplements** (1–20); supplements come after them, so a response can hold more than `top_k` items, each marked with its `retrieval_method`. Per chunk: `arxiv_id`, `title`, `year`, `section_heading`, `chunk_id`, `rrf_score`, `retrieval_method`, text cut to 800 characters. An empty query is a tool error |
+| `get_paper(arxiv_id)` | Normalize, then `app.get_paper_meta()` | Free | Strips whitespace, an `arXiv:` prefix (any case) and a version suffix (`1706.03762v5` → `1706.03762`) before the exact lookup; not found is a tool error |
+| `corpus_stats()` | Active index name; counts of papers, parent, child and abstract chunks via `app.connect_database()` (read-only) | Free | A missing table gives `null` |
+| `ask_question(question)` | `run_agent(question)` inside `llm_client.track_usage()` | Paid, about $0.006 a call | Returns `answer`, `citations` with titles, `verification_status` (default `unknown`), `evidence_gaps`, `degraded`, `iterations_used`, the call's cost and the session's total. No evidence or trace |
+
+- **`ask_question` failures:**
+  - A result containing `error` (`run_agent` returns it without raising, [graph.py:238](src/agents/graph.py#L238)) and an exception are both tool errors that include the error. The usage record and the cost are kept and added to the session total.
+  - If any ledger entry has no `cost` (a provider omitting it, [llm_client.py:207](src/agents/llm_client.py#L207)), the call's and the session's totals are flagged `cost_complete: false`, so unknown spend never reads as zero.
+- **The `ask_question` limit:** 5 calls per server process, changeable with `PAPERPILOT_MCP_ASK_LIMIT`.
+  - The check and the increment happen under one lock, before the agent runs, so a failed call counts and two requests can't both take the last slot.
+  - A slot is held until its worker finishes, even if the client times out or cancels.
+  - One agent run at a time (a separate run lock).
+  - Each paid run in Stage C, including a retry after a timeout, needs the user's approval.
+- **Errors:** an unavailable database or a failed warm-up is a tool error with the message (for example the restore command from `connect_database()`). The server keeps running.
+
+#### Stages (about 3)
+1. **Stage A, dependencies and skeleton (free):**
+   - **Throwaway Python 3.11 venv** (outside the repo): resolve the full project, `requirements.txt` with `uvicorn>=0.31.1` in place of the pin plus `mcp==2.4.1`, every other pin fixed. The CUDA `torch` install line is replaced by the CPU wheel of the same version, for the resolution only.
+   - Record the exact `uvicorn` version and every dependency change.
+   - Check: `pip check` clean; FastAPI starts (`uvicorn app:app`, then `GET /` without touching the database); an `MCPServer` handshake and tool discovery through `Client`; the stdio subprocess test.
+   - If all pass: pin `uvicorn` in `requirements.txt` and `mcp==2.4.1` in `requirements-mcp.txt`, then install into the main venv with `pip freeze` before and after (the diff must equal the recorded changes). If not: record why and fall back to 1.12.4 (async tools).
+   - **The subprocess test** launches the stdio script with fake backends. It checks that a print during startup (after the transport starts), a Python `print("→ α")` and a direct `os.write(1, …)` inside a tool all reach stderr; every stdout line is a valid JSON-RPC message; and the handshake and the tool's response arrive.
+2. **Stage B, the four tools (free):** tests through `Client(server)` with fake retriever, database and agent stand-ins (no GPU, Pinecone or LLM):
+   - the tool list and schemas;
+   - `search_papers`: the exact arguments the fake receives (`top_k`, `top_k_dense` 30, `top_k_bm25` 10, `use_parent=True`, `include_abstracts` from config); a search with `top_k=20`, then a default search that still requests 10, and `AGENT_RETRIEVAL` unchanged; supplements after `top_k` (a response longer than `top_k`); truncation; the bounds; an empty query;
+   - `get_paper`: found, not found, `arXiv:` prefix and version suffix;
+   - `corpus_stats` with and without `child_chunks` (temporary SQLite files);
+   - with warm-up failed, `get_paper` and `corpus_stats` still answer and `search_papers` returns the warm-up error; warm-up runs once;
+   - `ask_question`:
+     - the fields, and `verification_status` `unknown` from a reduced stand-in (only `answer` and `citations`);
+     - an `error` result and an exception: tool errors with the usage kept;
+     - a ledger entry without `cost`: `cost_complete: false`;
+     - the limit: the 6th call is refused without calling the agent; a failed call counts; two concurrent requests for the last slot (one runs, one is refused);
+     - with a fake agent paused, a `corpus_stats` request completes;
+     - a client timeout while the worker runs: the slot stays taken until the worker finishes.
+   - Full suite passes. Review.
+3. **Stage C, the live pilot (the paid part needs approval):**
+   - Register locally with `claude mcp add --scope local paperpilot -- <venv python> -m src.mcp_server`, working directory the repo, not committed.
+   - Call the three free tools from Claude Code, then `ask_question` 2–3 times (about $0.02; each run approved, a retry too).
+   - Check startup and tool timeouts (an agent call takes about 53 s).
+   - Record results, and weak answers for 5.3, in the changelog.
+   - **Done when** (4.9): each tool works from Claude Code, the tests pass, and `git diff 2919c40 -- src/agents src/retrieval eval app.py` is empty.
+   - A local commit with the user's approval (no push).
+
+#### Review round 1 (reviewer, 2026-12-29): hold for two plan revisions; each claim checked first ($0)
+| Finding (reviewer) | Checked | Resolution |
+|---|---|---|
+| 🔴 `pass_budgets(layout, 0)` passes an `IndexLayout` where an index name is expected; and setting `top_k` on the returned dict would change the shared configuration, so a 20-chunk search would change later agent calls | ✅ [retriever_node.py:48](src/agents/retriever_node.py#L48) takes `index_name`; [config.py:233](src/config.py#L233) returns `AGENT_RETRIEVAL[name]` itself | `pass_budgets(retriever.layout.name, 0).copy()`, `top_k` set on the copy; tests for the exact arguments and a default search after a 20-chunk one |
+| 🔴 Stage A assumed the 1.12.4 API and exactly 6 new packages, which would reject the intended `uvicorn` upgrade and leave 2.x unverified | ✅ The draft's Stage A did | Stage A rewritten: a throwaway Python 3.11 venv resolving the full project with `mcp==2.4.1` and `uvicorn>=0.31.1`, other pins fixed; record the changes; `pip check`, FastAPI start, handshake, tool discovery, the stdio test; `requirements.txt` allowed |
+| (Round 1, first note, withdrawn for 2.4.1) blocking work on the event loop | ✅ 1.12.4 calls synchronous tools directly (`func_metadata.py:89`); 2.4.1 runs them in a worker thread (`:211`) | Synchronous tools on 2.4.1; on the 1.12.4 fallback, `async` tools with worker threads |
+| Prefer `mcp` 2.4.1 if Stage A passes, 1.12.4 as the fallback | ✅ The dry run with other pins held: `uvicorn` → 0.58.0, `idna` → 3.22, 11 new packages | Adopted |
+| Use the SDK's own stdout protection; passing `stdout` skips it; keep `__init__` quiet, defer noisy imports; test startup, `print()` and `os.write(1, …)` | ✅ `stdio.py:166-183` diverts descriptor 1 only when `stdout` is `None` | My own descriptor guard dropped; deferred imports; the subprocess test covers all three |
+| Reuse `app.py`'s helpers; normalize before the exact lookup; database tools work when warm-up fails | ✅ `get_paper_meta` uses `WHERE arxiv_id = ?` | Adopted, with a test for the warm-up-failed case |
+| 5 calls per process, check and increment under one lock; tests for the last slot, a failed call, a client timeout, a database request while the agent is paused; each paid run approved, a retry too | Noted | Adopted |
+| First-pass budgets; `top_k` before supplements, so a response can exceed it | ✅ [retriever.py:854](src/retrieval/retriever.py#L854) | Defined, documented and tested |
+| `run_agent` can return `error` without raising; missing cost must read as incomplete; default `verification_status` to `unknown` | ✅ [graph.py:238](src/agents/graph.py#L238); `usage.get("cost")` can be `None` ([llm_client.py:207](src/agents/llm_client.py#L207)) | Adopted, with tests |
+| 🟡 The progress row called 1.12.4 "the only version that fits every pin"; the dry run only showed what the resolver selected | ✅ It did | Corrected: 1.12.4 the fallback under the original pins, 2.4.1 the candidate awaiting Stage A |
+
 ### After Checkpoint 4: two hardening fixes (built offline, $0; approved by the user 2026-12-29), ✅ signed off (reviewer, 2026-12-29, round 2: the round 1 blocker resolved)
 The two items tracked in the review of Checkpoint 4. Neither changes a prompt, a cache key, the retrieval budgets or the evidence the agent sees. A run without provider errors and without unprintable output behaves exactly as before.
 
