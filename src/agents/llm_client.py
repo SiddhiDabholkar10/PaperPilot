@@ -8,7 +8,7 @@ today `deepseek/deepseek-chat` for the decomposer, critic, reformulator and veri
 The client keeps the `.invoke(messages)` the nodes already call, and adds:
 
 1. **One retry policy for every node (plan 4.1).** A transient failure (HTTP 429, 408, 409,
-   5xx, a connection error or timeout) is retried with exponential backoff and jitter: up to
+   5xx, the same codes reported inside a reply's body, a connection error or timeout) is retried with exponential backoff and jitter: up to
    RETRY_TRIES tries, waiting about 2 → 4 → 8 → 16 s (capped at RETRY_MAX_WAIT, or the
    server's Retry-After when it is longer, up to RETRY_AFTER_CAP). The OpenAI SDK's own
    retries are turned off (SDK_MAX_RETRIES = 0), so every try is visible. When the tries are
@@ -225,11 +225,21 @@ def _set_attributes(span, prefix: str, values: dict) -> None:
 # ── Retry policy (plan 4.1) ───────────────────────────────────────────────────
 
 def error_status(exc: BaseException) -> Optional[int]:
-    """The HTTP status of a provider error, if it has one."""
+    """
+    The HTTP status of a provider error, if it has one.
+
+    OpenRouter can also report an error inside a 200 reply's body, e.g. an upstream timeout:
+    {'message': 'Provider timed out after 5788ms', 'code': 504, 'metadata': {...}}. LangChain
+    then raises ValueError(<that dict>) with no HTTP status (langchain-openai 0.3.18,
+    _create_chat_result). The body's integer `code` counts as the status, so the same retry and
+    fatal rules apply (review of Checkpoint 4: four such 504s were not retried).
+    """
     status = getattr(exc, "status_code", None)
     if status is None:
         status = getattr(getattr(exc, "response", None), "status_code", None)
-    return status if isinstance(status, int) else None
+    if status is None and isinstance(exc, ValueError) and len(exc.args) == 1 and isinstance(exc.args[0], dict):
+        status = exc.args[0].get("code")
+    return status if isinstance(status, int) and not isinstance(status, bool) else None
 
 
 def is_retryable(exc: BaseException) -> bool:

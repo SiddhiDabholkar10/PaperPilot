@@ -101,6 +101,58 @@ def test_connection_errors_and_timeouts_are_retried(waits):
     assert waits == [2.0, 4.0]
 
 
+# ── After Checkpoint 4: errors OpenRouter reports inside a reply's body ───────
+
+def body_error(code, message="Provider timed out after 5788ms"):
+    """What langchain-openai 0.3.18 raises for an error in a 200 reply's body (_create_chat_result)."""
+    error = {"message": message, "metadata": {"error_type": "timeout"}}
+    if code is not None:
+        error["code"] = code
+    return ValueError(error)
+
+
+def test_a_reply_body_504_is_retried_like_an_http_504(waits):
+    def script(m, n):
+        if n < 2:
+            raise body_error(504)
+        return "fine"
+    FakeChat.script["other"] = script
+    with llm_client.track_usage() as calls:
+        assert llm_client.get_llm("verifier").invoke(msgs()).content == "fine"
+    assert waits == [2.0, 4.0]
+    assert [(c["try"], c.get("status"), c.get("retryable")) for c in calls] == [(1, 504, True), (2, 504, True), (3, None, None)]
+    assert "Provider timed out" in calls[0]["error"]
+
+
+def test_reply_body_codes_follow_the_http_rules(waits):
+    for code, tries, retryable, fatal in ((504, 5, True, False), (429, 5, True, False), (400, 1, False, False),
+                                          (402, 1, False, True)):
+        FakeChat.calls = []
+        FakeChat.script["other"] = lambda m, n, code=code: (_ for _ in ()).throw(body_error(code))
+        with pytest.raises(llm_client.LLMUnavailable) as raised:
+            llm_client.get_llm("verifier").invoke(msgs())
+        assert (raised.value.status, raised.value.tries, raised.value.retryable, raised.value.fatal) == (code, tries, retryable, fatal)
+        assert len(FakeChat.calls) == tries
+
+
+@pytest.mark.parametrize("exc", [
+    ValueError("not JSON"),                         # a plain ValueError
+    body_error(None),                               # a body error without a code
+    body_error("504"),                              # a code that is not an integer
+    body_error(True),                               # a bool is not a status
+    ValueError({"code": 504}, "second argument"),   # not the single-dict shape LangChain raises
+])
+def test_other_value_errors_have_no_status_and_are_not_retried(exc):
+    assert llm_client.error_status(exc) is None and not llm_client.is_retryable(exc)
+
+
+def test_a_node_recovers_from_a_reply_body_504_without_a_fallback(waits):
+    good = default_script()["decomposer"]
+    FakeChat.script["decomposer"] = lambda m, n: (_ for _ in ()).throw(body_error(504)) if n == 0 else good(m, n - 1)
+    result = graph.run_agent("Compare A and B")
+    assert result["degraded"] == [] and waits == [2.0]
+
+
 def test_wait_is_capped_and_honours_retry_after():
     assert llm_client.backoff_wait(6, HTTPError(429)) == 30.0               # 2 * 2**5 = 64, capped
     assert llm_client.backoff_wait(1, HTTPError(429, retry_after="45")) == 45.0
@@ -184,6 +236,81 @@ def test_a_retrieval_error_is_a_visible_fallback(monkeypatch):
     result = graph.run_agent("Compare A and B")
     errors = [d for d in result["degraded"] if d["node"] == "retriever"]
     assert errors and errors[0]["kind"] == "retrieval_error" and "pinecone timeout" in errors[0]["reason"]
+
+
+def cp1252_console(monkeypatch):
+    """The retriever node's print behaves like Windows Python with output redirected to a file."""
+    from src.agents import retriever_node
+    printed = []
+    def cp1252_print(*args, **kwargs):
+        text = " ".join(str(a) for a in args)
+        text.encode("cp1252")                       # raises UnicodeEncodeError on "→", like attempt 1
+        printed.append(text)
+    monkeypatch.setattr(retriever_node, "print", cp1252_print, raising=False)
+    return printed
+
+
+def test_an_unprintable_progress_line_is_not_a_retrieval_error(monkeypatch):
+    printed = cp1252_console(monkeypatch)
+    FakeChat.script["critic"] = critic_once_insufficient          # a second round: the merge path too
+    result = graph.run_agent("Compare A and B")
+    assert result["degraded"] == []
+    retrieves = [t for t in result["reasoning_trace"] if t["step"] == "retrieve"]
+    assert {t["iteration"] for t in retrieves} == {1, 2}
+    assert all("error" not in t and t["chunks_found"] > 0 for t in retrieves)
+    assert any(p.startswith("    \\u2192 merged") for p in printed)     # printed, escaped
+    assert any(p.startswith("    \\u2192 ") and "chunks |" in p for p in printed)
+
+
+def test_a_retry_round_keeps_the_merged_chunks_when_printing_fails(monkeypatch):
+    FakeChat.script["critic"] = critic_once_insufficient
+    clean = graph.run_agent("Compare A and B")
+    FakeChat.calls = []                                           # the fakes count calls from 0 again
+    cp1252_console(monkeypatch)
+    redirected = graph.run_agent("Compare A and B")
+    found = lambda r: [(t["iteration"], t["sub_question"], t["chunks_found"]) for t in r["reasoning_trace"] if t["step"] == "retrieve"]
+    assert found(redirected) == found(clean)
+    assert redirected["answer"] == clean["answer"]
+
+
+def test_a_kept_sub_question_with_a_greek_letter_does_not_stop_the_repeat_round(monkeypatch):
+    printed = cp1252_console(monkeypatch)
+    FakeChat.script["decomposer"] = lambda m, n: json.dumps({"sub_questions": ["What is A (α)?", "What is B?"],
+                                                             "question_type": "comparison"})
+    FakeChat.script["critic"] = critic_once_insufficient          # α question sufficient: kept, B re-searched
+    result = graph.run_agent("Compare A and B")
+    assert result["degraded"] == []
+    assert any(p.startswith("  [kept]") and "What is A (\\u03b1)?" in p for p in printed)   # printed, escaped
+    second = [t for t in result["reasoning_trace"] if t["step"] == "retrieve" and t["iteration"] == 2]
+    assert [(t["sub_question"], t["query_used"]) for t in second] == [("What is B?", "B in detail")]
+    assert "error" not in second[0] and second[0]["chunks_found"] > 0     # the second retrieval completed
+
+
+def test_a_real_retrieval_error_is_still_recorded_and_printed(monkeypatch):
+    printed = cp1252_console(monkeypatch)
+    class Broken(FakeRetriever):
+        def retrieve(self, query, **kwargs):
+            if "B" in query:
+                raise RuntimeError("pinecone → timeout")       # even an unprintable message
+            return super().retrieve(query, **kwargs)
+    from src.agents import retriever_node
+    monkeypatch.setattr(retriever_node, "_retriever_instance", Broken())
+    result = graph.run_agent("Compare A and B")
+    errors = [d for d in result["degraded"] if d["node"] == "retriever"]
+    assert len(errors) == 1 and "pinecone → timeout" in errors[0]["reason"]
+    assert any("ERROR retrieving" in p and "\\u2192" in p for p in printed)
+
+
+def test_the_eval_console_never_fails_on_a_character():
+    import io
+    raw = io.BytesIO()
+    stream = io.TextIOWrapper(raw, encoding="cp1252")            # Windows, output redirected
+    with pytest.raises(UnicodeEncodeError):
+        print("→", file=stream)
+    agent_eval.console_never_fails([stream, io.StringIO()])     # StringIO can't be reconfigured: skipped
+    print("→ α", file=stream)
+    stream.flush()
+    assert raw.getvalue().decode("utf-8").rstrip("\r\n") == "→ α"
 
 
 def test_a_clean_run_has_no_degraded_entries():

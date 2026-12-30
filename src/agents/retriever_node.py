@@ -18,7 +18,7 @@ def get_retriever() -> HybridRetriever:
     global _retriever_instance
     if _retriever_instance is None:
         layout = index_layout()
-        print(f"  Initializing HybridRetriever (first call, index {layout.name})...")
+        _progress(f"  Initializing HybridRetriever (first call, index {layout.name})...")
         _retriever_instance = HybridRetriever(layout, **agent_retrieval(layout.name)["retriever"])
     return _retriever_instance
 
@@ -51,6 +51,18 @@ def pass_budgets(index_name: str, retrieval_iterations: int) -> dict:
 
 
 ABSTRACT_SUPPLEMENT = "abstract_supplement"
+
+
+def _progress(text: str) -> None:
+    """
+    Print a progress line; a character the console can't encode never raises. On Windows,
+    Python's output redirected to a file is cp1252, which has no "→" (Checkpoint 4, attempt 1);
+    such a line is printed with backslash escapes instead.
+    """
+    try:
+        print(text)
+    except UnicodeEncodeError:
+        print(text.encode("ascii", "backslashreplace").decode("ascii"))
 
 
 def merge_retrievals(previous: list, new: list) -> list:
@@ -99,11 +111,11 @@ def run_retriever_node(state: AgentState) -> AgentState:
     top_k_bm25 = budgets["top_k_bm25"]
     top_k_final = budgets["top_k"]
 
-    print(f"\n  Retrieval iteration {retrieval_iterations + 1} | index {retriever.layout.name} "
+    _progress(f"\n  Retrieval iteration {retrieval_iterations + 1} | index {retriever.layout.name} "
           f"| dense={top_k_dense} bm25={top_k_bm25} final={top_k_final}")
 
     if not sub_questions:
-        print("  WARNING: No sub-questions in state, skipping retrieval")
+        _progress("  WARNING: No sub-questions in state, skipping retrieval")
         return state
 
     # Start from existing retrieved_chunks if re-retrieving
@@ -113,10 +125,10 @@ def run_retriever_node(state: AgentState) -> AgentState:
 
     # Plan 4.6: a repeat round searches only what the reformulator rewrote
     to_search = sub_questions if retrieval_iterations == 0 else [sq for sq in sub_questions if sq in reformulated_queries]
-    print(f"  Sub-questions to retrieve: {len(to_search)} of {len(sub_questions)}")
+    _progress(f"  Sub-questions to retrieve: {len(to_search)} of {len(sub_questions)}")
     for sq in sub_questions:
         if sq not in to_search:
-            print(f"  [kept]         {sq[:70]} ({len(retrieved_chunks.get(sq, []))} chunks)")
+            _progress(f"  [kept]         {sq[:70]} ({len(retrieved_chunks.get(sq, []))} chunks)")
 
     for sq in to_search:
         # Use reformulated query if available for this sub-question
@@ -124,10 +136,13 @@ def run_retriever_node(state: AgentState) -> AgentState:
         is_reformulated = sq in reformulated_queries
 
         if is_reformulated:
-            print(f"  [reformulated] {query[:70]}")
+            _progress(f"  [reformulated] {query[:70]}")
         else:
-            print(f"  [original]     {query[:70]}")
+            _progress(f"  [original]     {query[:70]}")
 
+        # Progress lines are printed after the try block, so a print can't be mistaken for a
+        # retrieval error or lose the chunks just retrieved (Checkpoint 4, attempt 1)
+        notes = []
         try:
             previous_chunks = retrieved_chunks.get(sq, [])
             chunks = retriever.retrieve(
@@ -141,13 +156,13 @@ def run_retriever_node(state: AgentState) -> AgentState:
             
             # Fall back to previous if new retrieval returns nothing
             if not chunks and previous_chunks:
-                print(f"    WARNING: empty retrieval, keeping previous {len(previous_chunks)} chunks")
+                notes.append(f"    WARNING: empty retrieval, keeping previous {len(previous_chunks)} chunks")
                 degradations.append(("empty_retrieval", f"empty retrieval for {query[:80]!r}; kept the previous {len(previous_chunks)} chunks"))
                 chunks = previous_chunks
             elif is_reformulated and previous_chunks:
                 n_previous, n_new = len(previous_chunks), len(chunks)
                 chunks = merge_retrievals(previous_chunks, chunks)
-                print(f"    → merged {n_previous} previous + {n_new} new = {len(chunks)} unique chunks (re-ranked)")
+                notes.append(f"    → merged {n_previous} previous + {n_new} new = {len(chunks)} unique chunks (re-ranked)")
 
             # Store under original sub-question key for critic consistency
             retrieved_chunks[sq] = chunks
@@ -156,7 +171,7 @@ def run_retriever_node(state: AgentState) -> AgentState:
             papers_found = list({c.arxiv_id for c in chunks if c.retrieval_method == "hybrid"})
             abstract_papers = list({c.arxiv_id for c in chunks if c.retrieval_method == "abstract_supplement"})
 
-            print(f"    → {len(chunks)} chunks | {len(papers_found)} papers | {len(abstract_papers)} abstracts")
+            notes.append(f"    → {len(chunks)} chunks | {len(papers_found)} papers | {len(abstract_papers)} abstracts")
 
             trace_entries.append({
                 "step": "retrieve",
@@ -172,7 +187,7 @@ def run_retriever_node(state: AgentState) -> AgentState:
             })
 
         except Exception as e:
-            print(f"  ERROR retrieving for sub-question: {e}")
+            notes.append(f"  ERROR retrieving for sub-question: {e}")
             degradations.append(("retrieval_error", f"{type(e).__name__}: {e} (sub-question {sq[:80]!r}; kept {len(retrieved_chunks.get(sq, []))} earlier chunks)"))
             retrieved_chunks[sq] = retrieved_chunks.get(sq, [])  # keep previous on error
             trace_entries.append({
@@ -184,6 +199,9 @@ def run_retriever_node(state: AgentState) -> AgentState:
                 "chunks_found": 0,
                 "papers_found": []
             })
+
+        for note in notes:
+            _progress(note)
 
 
     # ── Cross-encoder rerank ───────────────────────────────────────────────────
@@ -254,7 +272,7 @@ def run_retriever_node(state: AgentState) -> AgentState:
         len(retrieved_chunks.get(sq, []))
         for sq in sub_questions
     )
-    print(f"\n  Chunks retrieved this iteration: {this_iteration_chunks} across {len(sub_questions)} sub-questions")
+    _progress(f"\n  Chunks retrieved this iteration: {this_iteration_chunks} across {len(sub_questions)} sub-questions")
     return updated_state
 
 

@@ -995,5 +995,21 @@ def main(argv=None, hooks=None) -> int:
     return 4 if taken else 0
 
 
+def console_never_fails(streams=None) -> None:
+    """
+    Make the run's printed output UTF-8 that never raises on a character (backslash escapes
+    instead). Run as a script only, not from main(), so tests keep their own capture. Without it,
+    Windows Python writes redirected output in cp1252, and a progress line with "→" or a
+    sub-question with a Greek letter raises inside a node (Checkpoint 4, attempt 1, where it was
+    worked around with PYTHONUTF8=1).
+    """
+    for stream in streams if streams is not None else (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+        except (AttributeError, ValueError, OSError):   # not a reconfigurable text stream
+            pass
+
+
 if __name__ == "__main__":
+    console_never_fails()
     sys.exit(main())
